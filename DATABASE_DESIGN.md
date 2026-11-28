@@ -310,21 +310,42 @@ CREATE TABLE agreement_versions (
 ```
 
 #### Table 12: `agreement_documents`
-Binary artifacts (compiled PDFs) generated for preview, dispatch, and final archive.
+Binary artifacts (compiled PDFs) generated for preview, dispatch, and final archive. Includes strict unique version constraint, tenant scoping, error capture, and worker processing lifecycle status.
 ```sql
 CREATE TABLE agreement_documents (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
     agreement_id UUID NOT NULL REFERENCES agreements(id) ON DELETE CASCADE,
-    document_type VARCHAR(50) NOT NULL, -- PREVIEW, SENT_ORIGINAL, EXECUTED_SEALED, AUDIT_CERTIFICATE, ATTACHMENT
-    storage_path TEXT NOT NULL, -- Private S3 storage key
-    file_name VARCHAR(255) NOT NULL,
-    mime_type VARCHAR(100) DEFAULT 'application/pdf' NOT NULL,
-    file_size_bytes BIGINT NOT NULL,
-    sha256_checksum VARCHAR(64) NOT NULL, -- Integrity hash
-    version_number INT DEFAULT 1 NOT NULL,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
+    agreement_version_id UUID NOT NULL REFERENCES agreement_versions(id) ON DELETE CASCADE,
+    document_type VARCHAR(50) DEFAULT 'GENERATED_PDF' NOT NULL,
+    status VARCHAR(50) DEFAULT 'PENDING' NOT NULL, -- PENDING, PROCESSING, READY, FAILED
+    storage_key TEXT,                              -- S3 private object path (null until READY)
+    file_size_bytes BIGINT,                        -- File size in bytes (BigInt in Prisma)
+    sha256 VARCHAR(64),                            -- SHA-256 integrity hash of compiled PDF
+    page_count INTEGER,                            -- Exact page count extracted via pdf-lib
+    error_code VARCHAR(100),                       -- Failure code (e.g., TIMEOUT, RENDER_ERROR)
+    error_message TEXT,                            -- Detailed failure diagnostics
+    requested_by UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    template_version VARCHAR(50) DEFAULT 'standard' NOT NULL,
+    generated_at TIMESTAMP WITH TIME ZONE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
+
+    CONSTRAINT uq_agreement_version_doc UNIQUE (agreement_id, agreement_version_id, document_type, template_version)
 );
+CREATE INDEX idx_documents_org ON agreement_documents(organization_id);
 CREATE INDEX idx_documents_agreement ON agreement_documents(agreement_id);
+CREATE INDEX idx_documents_status ON agreement_documents(status);
+```
+
+#### Trigram GIN Search Indexes (`pg_trgm`)
+To support lightning-fast sub-millisecond substring and fuzzy search across agreement titles, reference numbers, and counterparty entities without full table scans, the `pg_trgm` PostgreSQL extension is enabled with GIN trigram indexes:
+```sql
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+CREATE INDEX idx_agreements_title_trgm ON agreements USING gin (title gin_trgm_ops);
+CREATE INDEX idx_agreements_ref_trgm ON agreements USING gin (reference_number gin_trgm_ops);
+CREATE INDEX idx_parties_name_trgm ON agreement_parties USING gin (name gin_trgm_ops);
+CREATE INDEX idx_parties_company_trgm ON agreement_parties USING gin (company_name gin_trgm_ops);
 ```
 
 #### Table 13: `signature_requests`
