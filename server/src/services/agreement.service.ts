@@ -274,6 +274,7 @@ export class AgreementService {
   public async createAgreement(
     organizationId: string,
     userId: string,
+    userRole: string = 'OWNER',
     actorName: string,
     actorEmail: string,
     data: CreateAgreementDraftInput,
@@ -281,6 +282,9 @@ export class AgreementService {
     ipAddress?: string,
     userAgent?: string
   ) {
+    if (userRole === 'VIEWER') {
+      throw new ForbiddenError('Viewers do not have permission to create agreements.');
+    }
     // 1. Idempotency Check
     if (idempotencyKey) {
       const requestPayload = { body: data, organizationId };
@@ -493,6 +497,7 @@ export class AgreementService {
   public async updateAgreement(
     organizationId: string,
     userId: string,
+    userRole: string = 'OWNER',
     actorName: string,
     actorEmail: string,
     agreementId: string,
@@ -500,6 +505,10 @@ export class AgreementService {
     ipAddress?: string,
     userAgent?: string
   ) {
+    if (userRole === 'VIEWER') {
+      throw new ForbiddenError('Viewers do not have permission to modify agreements.');
+    }
+
     const existing = await prisma.agreement.findUnique({
       where: { id: agreementId },
       include: {
@@ -515,6 +524,10 @@ export class AgreementService {
 
     if (!isEditableStatus(existing.status as AgreementStatus)) {
       throw new BadRequestError(`Agreements in status '${existing.status}' cannot be modified.`);
+    }
+
+    if (userRole === 'MEMBER' && existing.creatorId !== userId) {
+      throw new ForbiddenError('Members can only edit their own draft agreements.');
     }
 
     // Optimistic locking conflict check
@@ -538,7 +551,33 @@ export class AgreementService {
     }));
 
     return prisma.$transaction(async (tx) => {
-      const nextVersion = existing.rowVersion + 1;
+      // Row-level lock FOR UPDATE to guarantee atomic concurrency across parallel requests
+      const lockedRows = await tx.$queryRaw<Array<{ id: string; rowVersion: number; status: string; creatorId: string; organizationId: string }>>`
+        SELECT id, row_version AS "rowVersion", status, creator_id AS "creatorId", organization_id AS "organizationId"
+        FROM agreements
+        WHERE id = ${agreementId}::uuid
+        FOR UPDATE
+      `;
+      const locked = lockedRows[0];
+      if (!locked || locked.organizationId !== organizationId) {
+        throw new NotFoundError('Agreement not found.');
+      }
+      if (!isEditableStatus(locked.status as AgreementStatus)) {
+        throw new BadRequestError(`Agreements in status '${locked.status}' cannot be modified.`);
+      }
+      if (userRole === 'MEMBER' && locked.creatorId !== userId) {
+        throw new ForbiddenError('Members can only edit their own draft agreements.');
+      }
+      if (locked.rowVersion !== data.expectedRowVersion) {
+        throw new AppError(
+          'This agreement was modified by another session or user. Please reload the latest changes before saving.',
+          409,
+          'VERSION_CONFLICT',
+          [{ currentVersion: locked.rowVersion, serverAgreement: existing }]
+        );
+      }
+
+      const nextVersion = locked.rowVersion + 1;
 
       // Update agreement core fields
       await tx.agreement.update({
@@ -677,14 +716,21 @@ export class AgreementService {
    */
   public async autosaveAgreement(
     organizationId: string,
+    userId: string,
+    userRole: string = 'OWNER',
     agreementId: string,
     data: AutosaveAgreementInput
   ) {
+    if (userRole === 'VIEWER') {
+      throw new ForbiddenError('Viewers do not have permission to modify agreements.');
+    }
+
     const existing = await prisma.agreement.findUnique({
       where: { id: agreementId },
       select: {
         id: true,
         organizationId: true,
+        creatorId: true,
         status: true,
         rowVersion: true,
         deletedAt: true,
@@ -699,6 +745,10 @@ export class AgreementService {
       throw new BadRequestError(`Agreements in status '${existing.status}' cannot be autosaved.`);
     }
 
+    if (userRole === 'MEMBER' && existing.creatorId !== userId) {
+      throw new ForbiddenError('Members can only edit their own draft agreements.');
+    }
+
     if (existing.rowVersion !== data.expectedRowVersion) {
       throw new AppError(
         'Version conflict detected during autosave. The document was updated elsewhere.',
@@ -708,9 +758,34 @@ export class AgreementService {
       );
     }
 
-    const nextRowVersion = existing.rowVersion + 1;
+    return prisma.$transaction(async (tx) => {
+      // Row-level lock FOR UPDATE to guarantee atomic concurrency check
+      const lockedRows = await tx.$queryRaw<Array<{ id: string; rowVersion: number; status: string; creatorId: string; organizationId: string }>>`
+        SELECT id, row_version AS "rowVersion", status, creator_id AS "creatorId", organization_id AS "organizationId"
+        FROM agreements
+        WHERE id = ${agreementId}::uuid
+        FOR UPDATE
+      `;
+      const locked = lockedRows[0];
+      if (!locked || locked.organizationId !== organizationId) {
+        throw new NotFoundError('Agreement not found.');
+      }
+      if (!isEditableStatus(locked.status as AgreementStatus)) {
+        throw new BadRequestError(`Agreements in status '${locked.status}' cannot be autosaved.`);
+      }
+      if (userRole === 'MEMBER' && locked.creatorId !== userId) {
+        throw new ForbiddenError('Members can only edit their own draft agreements.');
+      }
+      if (locked.rowVersion !== data.expectedRowVersion) {
+        throw new AppError(
+          'Version conflict detected during autosave. The document was updated elsewhere.',
+          409,
+          'VERSION_CONFLICT',
+          [{ currentVersion: locked.rowVersion }]
+        );
+      }
 
-    await prisma.$transaction(async (tx) => {
+      const nextRowVersion = locked.rowVersion + 1;
       // Core fields update
       const updateData: any = {
         rowVersion: nextRowVersion,
@@ -802,13 +877,13 @@ export class AgreementService {
           await tx.agreementPaymentTerm.deleteMany({ where: { agreementId } });
         }
       }
-    });
 
-    return {
-      id: agreementId,
-      rowVersion: nextRowVersion,
-      savedAt: new Date().toISOString(),
-    };
+      return {
+        id: agreementId,
+        rowVersion: nextRowVersion,
+        savedAt: new Date().toISOString(),
+      };
+    });
   }
 
   /**
@@ -962,12 +1037,16 @@ export class AgreementService {
   public async duplicateAgreement(
     organizationId: string,
     userId: string,
+    userRole: string = 'OWNER',
     actorName: string,
     actorEmail: string,
     agreementId: string,
     ipAddress?: string,
     userAgent?: string
   ) {
+    if (userRole === 'VIEWER') {
+      throw new ForbiddenError('Viewers do not have permission to duplicate agreements.');
+    }
     const source = await prisma.agreement.findUnique({
       where: { id: agreementId },
       include: {
@@ -1115,6 +1194,7 @@ export class AgreementService {
   public async archiveAgreement(
     organizationId: string,
     userId: string,
+    userRole: string = 'OWNER',
     actorName: string,
     actorEmail: string,
     agreementId: string,
@@ -1122,6 +1202,9 @@ export class AgreementService {
     ipAddress?: string,
     userAgent?: string
   ) {
+    if (userRole === 'VIEWER') {
+      throw new ForbiddenError(`Viewers do not have permission to ${archive ? 'archive' : 'unarchive'} agreements.`);
+    }
     const agreement = await prisma.agreement.findUnique({
       where: { id: agreementId },
     });

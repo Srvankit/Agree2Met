@@ -55,6 +55,7 @@ export class AgreementController {
       const body = createAgreementDraftSchema.parse(req.body);
       const orgId = req.organization!.id;
       const userId = req.user!.id;
+      const userRole = req.orgMember!.role;
       const actorName = req.user!.profile?.displayName || `${req.user!.profile?.firstName} ${req.user!.profile?.lastName}`.trim() || req.user!.email;
       const actorEmail = req.user!.email;
       const idempotencyKey = req.header('Idempotency-Key');
@@ -64,6 +65,7 @@ export class AgreementController {
       const result = await agreementService.createAgreement(
         orgId,
         userId,
+        userRole,
         actorName,
         actorEmail,
         body,
@@ -88,6 +90,7 @@ export class AgreementController {
       const body = updateAgreementSchema.parse(req.body);
       const orgId = req.organization!.id;
       const userId = req.user!.id;
+      const userRole = req.orgMember!.role;
       const actorName = req.user!.profile?.displayName || `${req.user!.profile?.firstName} ${req.user!.profile?.lastName}`.trim() || req.user!.email;
       const actorEmail = req.user!.email;
       const ipAddress = req.ip;
@@ -96,6 +99,7 @@ export class AgreementController {
       const updated = await agreementService.updateAgreement(
         orgId,
         userId,
+        userRole,
         actorName,
         actorEmail,
         params.id,
@@ -115,8 +119,10 @@ export class AgreementController {
       const params = getAgreementParamsSchema.parse(req.params);
       const body = autosaveAgreementSchema.parse(req.body);
       const orgId = req.organization!.id;
+      const userId = req.user!.id;
+      const userRole = req.orgMember!.role;
 
-      const result = await agreementService.autosaveAgreement(orgId, params.id, body);
+      const result = await agreementService.autosaveAgreement(orgId, userId, userRole, params.id, body);
       sendSuccess(res, result, 'Draft autosaved successfully.');
     } catch (error) {
       next(error);
@@ -159,6 +165,7 @@ export class AgreementController {
       const params = getAgreementParamsSchema.parse(req.params);
       const orgId = req.organization!.id;
       const userId = req.user!.id;
+      const userRole = req.orgMember!.role;
       const actorName = req.user!.profile?.displayName || `${req.user!.profile?.firstName} ${req.user!.profile?.lastName}`.trim() || req.user!.email;
       const actorEmail = req.user!.email;
       const ipAddress = req.ip;
@@ -167,6 +174,7 @@ export class AgreementController {
       const duplicated = await agreementService.duplicateAgreement(
         orgId,
         userId,
+        userRole,
         actorName,
         actorEmail,
         params.id,
@@ -185,6 +193,7 @@ export class AgreementController {
       const params = getAgreementParamsSchema.parse(req.params);
       const orgId = req.organization!.id;
       const userId = req.user!.id;
+      const userRole = req.orgMember!.role;
       const actorName = req.user!.profile?.displayName || `${req.user!.profile?.firstName} ${req.user!.profile?.lastName}`.trim() || req.user!.email;
       const actorEmail = req.user!.email;
       const ipAddress = req.ip;
@@ -193,6 +202,7 @@ export class AgreementController {
       const archived = await agreementService.archiveAgreement(
         orgId,
         userId,
+        userRole,
         actorName,
         actorEmail,
         params.id,
@@ -212,6 +222,7 @@ export class AgreementController {
       const params = getAgreementParamsSchema.parse(req.params);
       const orgId = req.organization!.id;
       const userId = req.user!.id;
+      const userRole = req.orgMember!.role;
       const actorName = req.user!.profile?.displayName || `${req.user!.profile?.firstName} ${req.user!.profile?.lastName}`.trim() || req.user!.email;
       const actorEmail = req.user!.email;
       const ipAddress = req.ip;
@@ -220,6 +231,7 @@ export class AgreementController {
       const unarchived = await agreementService.archiveAgreement(
         orgId,
         userId,
+        userRole,
         actorName,
         actorEmail,
         params.id,

@@ -78,6 +78,8 @@ export function Wizard({ edit }) {
   const [sending, setSending] = useState(false);
   const [categories, setCategories] = useState([]);
   const [conflictModalOpen, setConflictModalOpen] = useState(false);
+  const [conflictStep, setConflictStep] = useState('CHOICE'); // 'CHOICE' | 'CONFIRM_RELOAD' | 'CONFIRM_OVERWRITE' | 'NEW_DRAFT_CREATED'
+  const [createdCopy, setCreatedCopy] = useState(null);
   const [serverAgreement, setServerAgreement] = useState(null);
 
   const draftRef = useRef(draft);
@@ -336,26 +338,119 @@ export function Wizard({ edit }) {
           isMandatory: Boolean(c.isMandatory),
         })),
       }));
+      setServerAgreement(fresh);
       setConflictModalOpen(false);
+      setConflictStep('CHOICE');
       toast('Reloaded latest server version');
     } catch {
       toast('Failed to reload agreement');
     }
   }
 
-  async function handleKeepMyVersion() {
-    const targetId = draft.id || edit;
-    if (!targetId) {
-      setConflictModalOpen(false);
-      return;
-    }
+  // "Keep my version" saves user local edits as a NEW draft copy (not overwriting server version)
+  async function handleKeepMyVersionAsNewDraft() {
     try {
-      const fresh = await agreementsService.getAgreementById(targetId, data.org);
-      setDraft((d) => ({ ...d, rowVersion: fresh.rowVersion }));
-      setConflictModalOpen(false);
-      toast('Updated base version. Local changes retained.');
+      const totalVal = (draft.milestones || []).reduce((sum, m) => sum + Number(m.amount || 0), 0);
+      const newTitle = `${draft.title || 'Untitled Agreement'} (my changes)`;
+      const payload = {
+        title: newTitle,
+        description: draft.description ? `${draft.description}\n(Forked from concurrent edit conflict)` : null,
+        categoryId: draft.categoryId || undefined,
+        signingOrder: draft.signingOrder || 'PARALLEL',
+        expirationDate: draft.deadline ? new Date(draft.deadline + 'T23:59:59Z').toISOString() : null,
+        parties: draft.parties.map((p, idx) => ({
+          name: p.name.trim(),
+          email: p.email.trim().toLowerCase(),
+          role: p.role || (idx === 0 ? 'PRIMARY' : 'COUNTERPARTY'),
+          partyType: 'EXTERNAL',
+          signingSequence: p.signOrder || idx + 1,
+        })),
+        clauses: draft.clauses.map((c, idx) => ({
+          sectionNumber: c.sectionNumber || `${idx + 1}.0`,
+          title: c.title.trim(),
+          content: (c.text || '').trim(),
+          isMandatory: Boolean(c.isMandatory),
+          displayOrder: idx + 1,
+        })),
+        paymentTerms: {
+          totalAmount: totalVal,
+          currency: 'USD',
+          paymentSchedule: draft.paymentType || 'MILESTONE',
+          milestones: draft.milestones.map((m) => ({
+            name: m.title.trim(),
+            amount: Number(m.amount) || 0,
+            percentage: totalVal > 0 ? Math.round(((Number(m.amount) || 0) / totalVal) * 100) : 0,
+            status: 'PENDING',
+          })),
+        },
+      };
+
+      const idempotencyKey = crypto.randomUUID();
+      const created = await agreementsService.createAgreement(payload, idempotencyKey, data.org);
+      await queryClient.invalidateQueries({ queryKey: ['agreements'] });
+      await queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+
+      setCreatedCopy({
+        id: created.id,
+        referenceNumber: created.referenceNumber,
+        title: created.title,
+      });
+      setConflictStep('NEW_DRAFT_CREATED');
+      toast('Saved your changes as a new draft copy');
     } catch {
-      toast('Failed to resolve conflict');
+      toast('Failed to save changes as new draft');
+    }
+  }
+
+  // Force overwrite path with explicit second confirmation showing what will be lost
+  async function handleForceOverwrite() {
+    const targetId = draft.id || edit;
+    if (!targetId || !serverAgreement) return;
+    try {
+      const totalVal = (draft.milestones || []).reduce((sum, m) => sum + Number(m.amount || 0), 0);
+      const payload = {
+        title: draft.title.trim(),
+        description: draft.description?.trim() || null,
+        categoryId: draft.categoryId || undefined,
+        signingOrder: draft.signingOrder || 'PARALLEL',
+        expirationDate: draft.deadline ? new Date(draft.deadline + 'T23:59:59Z').toISOString() : null,
+        parties: draft.parties.map((p, idx) => ({
+          name: p.name.trim(),
+          email: p.email.trim().toLowerCase(),
+          role: p.role || (idx === 0 ? 'PRIMARY' : 'COUNTERPARTY'),
+          partyType: 'EXTERNAL',
+          signingSequence: p.signOrder || idx + 1,
+        })),
+        clauses: draft.clauses.map((c, idx) => ({
+          sectionNumber: c.sectionNumber || `${idx + 1}.0`,
+          title: c.title.trim(),
+          content: (c.text || '').trim(),
+          isMandatory: Boolean(c.isMandatory),
+          displayOrder: idx + 1,
+        })),
+        paymentTerms: {
+          totalAmount: totalVal,
+          currency: 'USD',
+          paymentSchedule: draft.paymentType || 'MILESTONE',
+          milestones: draft.milestones.map((m) => ({
+            name: m.title.trim(),
+            amount: Number(m.amount) || 0,
+            percentage: totalVal > 0 ? Math.round(((Number(m.amount) || 0) / totalVal) * 100) : 0,
+            status: 'PENDING',
+          })),
+        },
+        expectedRowVersion: serverAgreement.rowVersion,
+      };
+
+      const updated = await agreementsService.updateAgreement(targetId, payload, data.org);
+      setDraft((d) => ({ ...d, rowVersion: updated.rowVersion }));
+      await queryClient.invalidateQueries({ queryKey: ['agreements'] });
+      await queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      setConflictModalOpen(false);
+      setConflictStep('CHOICE');
+      toast('Server version overwritten with local edits');
+    } catch {
+      toast('Failed to force overwrite agreement');
     }
   }
 
@@ -887,9 +982,8 @@ export function Wizard({ edit }) {
               <>
                 {isWriteReal ? (
                   <div className={s.notice}>
-                    Review your agreement before finalizing. In this phase (Phase 5), you can save your agreement as a
-                    draft or mark it ready for internal review. Live invitation sending and e-signatures will be enabled
-                    in Phase 6.
+                    Review your agreement before finalizing. You can save your agreement as a draft or mark it ready for internal review.
+                    Sending for signature and live e-signing will be available in an upcoming release.
                   </div>
                 ) : (
                   <div className={s.notice}>
@@ -918,8 +1012,8 @@ export function Wizard({ edit }) {
                     variant="primary"
                     icon={Send}
                     disabled={isWriteReal || sending}
-                    title={isWriteReal ? 'Available in an upcoming release (Phase 6)' : 'Send agreement (demo)'}
-                    aria-label="Send for signature"
+                    title="Available in an upcoming release"
+                    aria-label="Send for signature (Available in an upcoming release)"
                     onClick={() => {
                       if (!isWriteReal) save('SEND');
                     }}
@@ -955,26 +1049,110 @@ export function Wizard({ edit }) {
       {/* Concurrent Modification Conflict Modal */}
       <Modal
         open={conflictModalOpen}
-        onClose={() => setConflictModalOpen(false)}
+        onClose={() => {
+          setConflictModalOpen(false);
+          setConflictStep('CHOICE');
+        }}
         title="Concurrent Modification Conflict"
       >
         <div className={s.stack}>
-          <div className={s.error} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <AlertTriangle size={20} />
-            <span>This agreement was modified in another session. Your local changes conflict with the latest server version.</span>
-          </div>
-          <p>
-            You can reload the latest server version (discarding conflicting local changes) or keep your version
-            (re-basing your edits onto the current server row version).
-          </p>
-          <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end', marginTop: 16 }}>
-            <Button variant="default" onClick={handleReloadLatest}>
-              Reload latest
-            </Button>
-            <Button variant="primary" onClick={handleKeepMyVersion}>
-              Keep my version
-            </Button>
-          </div>
+          {conflictStep === 'CHOICE' && (
+            <>
+              <div className={s.error} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <AlertTriangle size={20} />
+                <span>This agreement was modified in another session. Your local changes conflict with the latest server version.</span>
+              </div>
+              <p>
+                To prevent accidental data loss, you can save your local edits as a <b>new draft copy</b>, reload the latest version from the server, or force overwrite the server version after confirming what will be replaced.
+              </p>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'flex-end', marginTop: 16 }}>
+                <Button variant="default" onClick={() => setConflictStep('CONFIRM_RELOAD')}>
+                  Reload latest…
+                </Button>
+                <Button variant="default" onClick={() => setConflictStep('CONFIRM_OVERWRITE')}>
+                  Overwrite server version…
+                </Button>
+                <Button variant="primary" onClick={handleKeepMyVersionAsNewDraft}>
+                  Keep my version as new draft
+                </Button>
+              </div>
+            </>
+          )}
+
+          {conflictStep === 'NEW_DRAFT_CREATED' && createdCopy && (
+            <>
+              <div className={s.success} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <CheckCircle2 size={20} />
+                <span>Your local edits have been safely preserved in a new draft copy without overwriting the server version.</span>
+              </div>
+              <p>
+                <b>New Draft Copy:</b> {createdCopy.title} ({createdCopy.referenceNumber})
+              </p>
+              <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 16 }}>
+                <Button
+                  variant="default"
+                  onClick={() => {
+                    setConflictModalOpen(false);
+                    setConflictStep('CHOICE');
+                  }}
+                >
+                  Close
+                </Button>
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    setConflictModalOpen(false);
+                    navigate({ to: '/app/agreements/$id', params: { id: createdCopy.id } });
+                  }}
+                >
+                  Open new draft copy →
+                </Button>
+              </div>
+            </>
+          )}
+
+          {conflictStep === 'CONFIRM_RELOAD' && (
+            <>
+              <div className={s.error} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <AlertTriangle size={20} />
+                <span>Confirm Discard & Reload</span>
+              </div>
+              <p>
+                Are you sure you want to discard your local edits? Your unsaved changes in this session will be permanently replaced with the latest server version (v{serverAgreement?.rowVersion || 1}).
+              </p>
+              <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 16 }}>
+                <Button variant="default" onClick={() => setConflictStep('CHOICE')}>
+                  Cancel
+                </Button>
+                <Button variant="danger" onClick={handleReloadLatest}>
+                  Discard local edits & reload
+                </Button>
+              </div>
+            </>
+          )}
+
+          {conflictStep === 'CONFIRM_OVERWRITE' && (
+            <>
+              <div className={s.error} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <AlertTriangle size={20} />
+                <span>Confirm Force Overwrite</span>
+              </div>
+              <p>
+                <b>What will be lost:</b> Changes made in the other session on the server (v{serverAgreement?.rowVersion || 1}) will be permanently overwritten by your local draft.
+              </p>
+              <p className={s.muted}>
+                Server title: <i>{serverAgreement?.title || 'Unknown'}</i> ({serverAgreement?.clauses?.length || 0} clauses).
+              </p>
+              <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 16 }}>
+                <Button variant="default" onClick={() => setConflictStep('CHOICE')}>
+                  Cancel
+                </Button>
+                <Button variant="danger" onClick={handleForceOverwrite}>
+                  Confirm force overwrite
+                </Button>
+              </div>
+            </>
+          )}
         </div>
       </Modal>
     </main>

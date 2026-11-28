@@ -291,7 +291,7 @@ export function Detail({ id }) {
 
   async function upload(e) {
     if (isReal) {
-      toast('Document attachments will be available in an upcoming release (Phase 7).');
+      toast('Available in an upcoming release');
       return;
     }
     const files = Array.from(e.target.files ?? []);
@@ -489,8 +489,8 @@ export function Detail({ id }) {
                             variant="default"
                             icon={Send}
                             disabled={true}
-                            title="Available in an upcoming release (Phase 6)"
-                            aria-label="Send for signature (Available in an upcoming release Phase 6)"
+                            title="Available in an upcoming release"
+                            aria-label="Send for signature (Available in an upcoming release)"
                           >
                             Send for signature
                           </Button>
@@ -528,8 +528,8 @@ export function Detail({ id }) {
                             variant="default"
                             icon={Send}
                             disabled={true}
-                            title="Available in an upcoming release (Phase 6)"
-                            aria-label="Send for signature (Available in an upcoming release Phase 6)"
+                            title="Available in an upcoming release"
+                            aria-label="Send for signature (Available in an upcoming release)"
                           >
                             Send for signature
                           </Button>
@@ -998,7 +998,7 @@ export function Detail({ id }) {
           onSubmit={(e) => {
             e.preventDefault();
             if (isReal) {
-              toast('Party invitation emails will be sent via live SMTP in Phase 6.');
+              toast('Available in an upcoming release');
               setInvite(false);
               return;
             }
@@ -1022,7 +1022,7 @@ export function Detail({ id }) {
           />
           <p className={s.muted}>
             {isReal
-              ? 'Counterparty invitations require signing order configuration (Phase 6).'
+              ? 'Available in an upcoming release.'
               : 'Demo invitation only; no email is sent.'}
           </p>
           <Button type="submit" variant="primary" icon={Send}>

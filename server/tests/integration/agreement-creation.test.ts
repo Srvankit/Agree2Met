@@ -1,11 +1,18 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
+import argon2 from 'argon2';
 import { app } from '../../src/app.js';
 import { prisma } from '../../src/config/db.js';
+import { auditService } from '../../src/services/audit.service.js';
 
 describe('Phase 5 — Agreement Creation Engine Integration Tests', () => {
   let acmeCookies: { header: string; csrfToken: string };
   let globexCookies: { header: string; csrfToken: string };
+  let viewerCookies: { header: string; csrfToken: string };
+  let member1Cookies: { header: string; csrfToken: string };
+  let member2Cookies: { header: string; csrfToken: string };
+  let member1User: any;
+  let member2User: any;
   let acmeOrgId: string;
   let testAgreementId: string;
   let defaultCategoryId: string;
@@ -56,6 +63,48 @@ describe('Phase 5 — Agreement Creation Engine Integration Tests', () => {
       where: { slug: 'nda' },
     });
     defaultCategoryId = cat!.id;
+
+    // 3. Setup test role matrix users (VIEWER, MEMBER 1, MEMBER 2)
+    const pwdHash = await argon2.hash('Demo@1234', {
+      type: argon2.argon2id,
+      memoryCost: 65536,
+      timeCost: 3,
+      parallelism: 4,
+    });
+
+    async function setupTestUser(email: string, role: 'VIEWER' | 'MEMBER' | 'ADMIN' | 'OWNER', firstName: string, lastName: string) {
+      const u = await prisma.user.upsert({
+        where: { email },
+        update: { passwordHash: pwdHash, isEmailVerified: true },
+        create: { email, passwordHash: pwdHash, isEmailVerified: true, authProvider: 'LOCAL' },
+      });
+      await prisma.userProfile.upsert({
+        where: { userId: u.id },
+        update: { firstName, lastName, displayName: `${firstName} ${lastName}` },
+        create: { userId: u.id, firstName, lastName, displayName: `${firstName} ${lastName}` },
+      });
+      await prisma.organizationMember.upsert({
+        where: { uq_org_user: { organizationId: acmeOrgId, userId: u.id } },
+        update: { role, isActive: true },
+        create: { organizationId: acmeOrgId, userId: u.id, role, isActive: true },
+      });
+      const loginRes = await request(app)
+        .post('/api/v1/auth/login')
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({ email, password: 'Demo@1234' });
+      return { user: u, cookies: extractCookies(loginRes) };
+    }
+
+    const vSetup = await setupTestUser('viewer@acme.com', 'VIEWER', 'Victoria', 'Viewer');
+    viewerCookies = vSetup.cookies;
+
+    const m1Setup = await setupTestUser('member1@acme.com', 'MEMBER', 'Michael', 'MemberOne');
+    member1Cookies = m1Setup.cookies;
+    member1User = m1Setup.user;
+
+    const m2Setup = await setupTestUser('member2@acme.com', 'MEMBER', 'Mary', 'MemberTwo');
+    member2Cookies = m2Setup.cookies;
+    member2User = m2Setup.user;
   });
 
   async function cleanupAgreement(id: string) {
@@ -80,6 +129,13 @@ describe('Phase 5 — Agreement Creation Engine Integration Tests', () => {
     for (const a of lingering) {
       await cleanupAgreement(a.id);
     }
+
+    // Clean up test role users
+    const testEmails = ['viewer@acme.com', 'member1@acme.com', 'member2@acme.com'];
+    await prisma.organizationMember.deleteMany({ where: { user: { email: { in: testEmails } } } });
+    await prisma.userSession.deleteMany({ where: { user: { email: { in: testEmails } } } });
+    await prisma.userProfile.deleteMany({ where: { user: { email: { in: testEmails } } } });
+    await prisma.user.deleteMany({ where: { email: { in: testEmails } } });
   });
 
   describe('1. Agreement Creation (POST /api/v1/agreements)', () => {
@@ -682,6 +738,432 @@ describe('Phase 5 — Agreement Creation Engine Integration Tests', () => {
         });
 
       expect(res.status).toBe(404); // Returns 404 to avoid leaking existence
+    });
+  });
+
+  describe('10. Role Matrix & Permissions Enforcement', () => {
+    let member1DraftId: string;
+
+    it('rejects VIEWER from creating agreements (403)', async () => {
+      const res = await request(app)
+        .post('/api/v1/agreements')
+        .set('Cookie', viewerCookies.header)
+        .set('X-CSRF-Token', viewerCookies.csrfToken)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          title: 'Viewer Attempt Agreement',
+          categoryId: defaultCategoryId,
+          parties: [{ name: 'Test', email: 'test@example.com', role: 'SIGNER' }],
+        });
+
+      expect(res.status).toBe(403);
+    });
+
+    it('allows MEMBER to create their own draft agreement', async () => {
+      const res = await request(app)
+        .post('/api/v1/agreements')
+        .set('Cookie', member1Cookies.header)
+        .set('X-CSRF-Token', member1Cookies.csrfToken)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          title: 'Member 1 Draft Agreement',
+          categoryId: defaultCategoryId,
+          parties: [{ name: 'Test Party', email: 'party@example.com', role: 'SIGNER' }],
+        });
+
+      expect(res.status).toBe(201);
+      member1DraftId = res.body.data.id;
+      expect(res.body.data.creatorId).toBe(member1User.id);
+    });
+
+    it('rejects VIEWER from updating agreements (403)', async () => {
+      const res = await request(app)
+        .put(`/api/v1/agreements/${member1DraftId}`)
+        .set('Cookie', viewerCookies.header)
+        .set('X-CSRF-Token', viewerCookies.csrfToken)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          expectedRowVersion: 1,
+          title: 'Viewer Update Attempt',
+        });
+
+      expect(res.status).toBe(403);
+    });
+
+    it('rejects VIEWER from autosaving agreements (403)', async () => {
+      const res = await request(app)
+        .patch(`/api/v1/agreements/${member1DraftId}/autosave`)
+        .set('Cookie', viewerCookies.header)
+        .set('X-CSRF-Token', viewerCookies.csrfToken)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          expectedRowVersion: 1,
+          title: 'Viewer Autosave Attempt',
+        });
+
+      expect(res.status).toBe(403);
+    });
+
+    it('rejects a different MEMBER from modifying another member draft (403)', async () => {
+      const res = await request(app)
+        .put(`/api/v1/agreements/${member1DraftId}`)
+        .set('Cookie', member2Cookies.header)
+        .set('X-CSRF-Token', member2Cookies.csrfToken)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          expectedRowVersion: 1,
+          title: 'Member 2 Hijack Attempt',
+        });
+
+      expect(res.status).toBe(403);
+      expect(res.body.error.message).toContain('Members can only edit their own draft agreements');
+    });
+
+    it('allows the creator MEMBER to update their own draft (200)', async () => {
+      const res = await request(app)
+        .put(`/api/v1/agreements/${member1DraftId}`)
+        .set('Cookie', member1Cookies.header)
+        .set('X-CSRF-Token', member1Cookies.csrfToken)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          expectedRowVersion: 1,
+          title: 'Member 1 Updated Title',
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.title).toBe('Member 1 Updated Title');
+      expect(res.body.data.rowVersion).toBe(2);
+    });
+
+    it('allows OWNER/ADMIN to edit any member draft (200)', async () => {
+      const res = await request(app)
+        .put(`/api/v1/agreements/${member1DraftId}`)
+        .set('Cookie', acmeCookies.header)
+        .set('X-CSRF-Token', acmeCookies.csrfToken)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          expectedRowVersion: 2,
+          title: 'Owner Supervised Title',
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.title).toBe('Owner Supervised Title');
+      expect(res.body.data.rowVersion).toBe(3);
+
+      // Cleanup
+      await cleanupAgreement(member1DraftId);
+    });
+  });
+
+  describe('11. Agreement Snapshot Policy & Immutability', () => {
+    let snapshotAgreementId: string;
+
+    it('creates v1 snapshot on initial draft creation', async () => {
+      const res = await request(app)
+        .post('/api/v1/agreements')
+        .set('Cookie', acmeCookies.header)
+        .set('X-CSRF-Token', acmeCookies.csrfToken)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          title: 'Snapshot Policy Agreement',
+          categoryId: defaultCategoryId,
+          parties: [{ name: 'Test Party', email: 'snap@example.com', role: 'SIGNER' }],
+        });
+
+      expect(res.status).toBe(201);
+      snapshotAgreementId = res.body.data.id;
+
+      const v1 = await prisma.agreementVersion.findFirst({
+        where: { agreementId: snapshotAgreementId, versionNumber: 1 },
+      });
+      expect(v1).not.toBeNull();
+    });
+
+    it('autosaves draft fields and increments rowVersion', async () => {
+      const res = await request(app)
+        .patch(`/api/v1/agreements/${snapshotAgreementId}/autosave`)
+        .set('Cookie', acmeCookies.header)
+        .set('X-CSRF-Token', acmeCookies.csrfToken)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          expectedRowVersion: 1,
+          title: 'Snapshot Policy Agreement (Autosaved)',
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.rowVersion).toBe(2);
+    });
+
+    it('creates snapshot on explicit update of DRAFT', async () => {
+      const res = await request(app)
+        .put(`/api/v1/agreements/${snapshotAgreementId}`)
+        .set('Cookie', acmeCookies.header)
+        .set('X-CSRF-Token', acmeCookies.csrfToken)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          expectedRowVersion: 2,
+          title: 'Snapshot Policy Agreement (Explicit Save)',
+        });
+
+      expect(res.status).toBe(200);
+
+      const v2 = await prisma.agreementVersion.findFirst({
+        where: { agreementId: snapshotAgreementId, versionNumber: 2 },
+      });
+      expect(v2).not.toBeNull();
+      expect(v2?.changeSummary).toBeTruthy();
+    });
+
+    it('creates snapshot on state transition to PENDING_REVIEW', async () => {
+      // Add mandatory clause and required dates so legal completeness check passes
+      const updateRes = await request(app)
+        .put(`/api/v1/agreements/${snapshotAgreementId}`)
+        .set('Cookie', acmeCookies.header)
+        .set('X-CSRF-Token', acmeCookies.csrfToken)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          expectedRowVersion: 3,
+          title: 'Snapshot Policy Agreement Ready for Review',
+          effectiveDate: '2026-12-01',
+          expirationDate: '2027-12-01',
+          parties: [{ name: 'Test Party', email: 'snap@example.com', role: 'SIGNER' }],
+          clauses: [{ sectionNumber: '1.0', title: 'Scope', content: 'Valid clause content', isMandatory: true }],
+        });
+      expect(updateRes.status).toBe(200);
+
+      const res = await request(app)
+        .patch(`/api/v1/agreements/${snapshotAgreementId}/status`)
+        .set('Cookie', acmeCookies.header)
+        .set('X-CSRF-Token', acmeCookies.csrfToken)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({ status: 'PENDING_REVIEW' });
+
+      expect(res.status).toBe(200);
+
+      const v4 = await prisma.agreementVersion.findFirst({
+        where: { agreementId: snapshotAgreementId, versionNumber: 4 },
+      });
+      expect(v4).not.toBeNull();
+      expect(v4?.changeSummary).toContain('Status transitioned');
+    });
+
+    it('strictly forbids modifications or new snapshots once COMPLETED (terminal immutability)', async () => {
+      // Simulate completed agreement directly in database
+      await prisma.agreement.update({
+        where: { id: snapshotAgreementId },
+        data: { status: 'COMPLETED' },
+      });
+
+      const versionsBefore = await prisma.agreementVersion.count({
+        where: { agreementId: snapshotAgreementId },
+      });
+
+      // 1. Attempt PUT
+      const putRes = await request(app)
+        .put(`/api/v1/agreements/${snapshotAgreementId}`)
+        .set('Cookie', acmeCookies.header)
+        .set('X-CSRF-Token', acmeCookies.csrfToken)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          expectedRowVersion: 5,
+          title: 'Hacked Completed Agreement',
+        });
+      expect(putRes.status).toBe(400);
+
+      // 2. Attempt Autosave
+      const autoRes = await request(app)
+        .patch(`/api/v1/agreements/${snapshotAgreementId}/autosave`)
+        .set('Cookie', acmeCookies.header)
+        .set('X-CSRF-Token', acmeCookies.csrfToken)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          expectedRowVersion: 5,
+          title: 'Hacked Completed Autosave',
+        });
+      expect(autoRes.status).toBe(400);
+
+      // 3. Attempt Status Transition
+      const statusRes = await request(app)
+        .patch(`/api/v1/agreements/${snapshotAgreementId}/status`)
+        .set('Cookie', acmeCookies.header)
+        .set('X-CSRF-Token', acmeCookies.csrfToken)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({ status: 'DRAFT' });
+      expect(statusRes.status).toBe(400);
+
+      // Verify no snapshots were created
+      const versionsAfter = await prisma.agreementVersion.count({
+        where: { agreementId: snapshotAgreementId },
+      });
+      expect(versionsAfter).toBe(versionsBefore);
+
+      await cleanupAgreement(snapshotAgreementId);
+    });
+  });
+
+  describe('12. Atomic Transaction Snapshot & Audit Rollback', () => {
+    it('rolls back both agreement_versions snapshot and audit_events when transaction aborts', async () => {
+      const agreement = await prisma.agreement.create({
+        data: {
+          referenceNumber: `ROLLBACK-TEST-${Date.now()}`,
+          organizationId: acmeOrgId,
+          creatorId: member1User.id,
+          categoryId: defaultCategoryId,
+          title: 'Rollback Atomicity Test',
+          status: 'DRAFT',
+          rowVersion: 1,
+        },
+      });
+
+      const versionsBefore = await prisma.agreementVersion.count({ where: { agreementId: agreement.id } });
+      const auditBefore = await prisma.auditEvent.count({ where: { agreementId: agreement.id } });
+
+      // Execute transaction that creates snapshot and audit event, then throws
+      await expect(
+        prisma.$transaction(async (tx) => {
+          await tx.agreementVersion.create({
+            data: {
+              agreementId: agreement.id,
+              versionNumber: 1,
+              content: { title: agreement.title },
+              contentHash: 'dummyhash',
+              createdBy: member1User.id,
+              changeSummary: 'Testing atomicity',
+            },
+          });
+
+          await auditService.createEvent(
+            {
+              agreementId: agreement.id,
+              eventType: 'AGREEMENT_UPDATED',
+              actorType: 'USER',
+              actorId: member1User.id,
+              actorName: 'Michael MemberOne',
+              actorEmail: 'member1@acme.com',
+              payload: { test: true },
+            },
+            tx
+          );
+
+          // Force failure
+          throw new Error('SIMULATED_TRANSACTION_FAILURE');
+        })
+      ).rejects.toThrow('SIMULATED_TRANSACTION_FAILURE');
+
+      // Verify both snapshot and audit event were rolled back
+      const versionsAfter = await prisma.agreementVersion.count({ where: { agreementId: agreement.id } });
+      const auditAfter = await prisma.auditEvent.count({ where: { agreementId: agreement.id } });
+
+      expect(versionsAfter).toBe(versionsBefore);
+      expect(auditAfter).toBe(auditBefore);
+
+      await cleanupAgreement(agreement.id);
+    });
+  });
+
+  describe('13. Concurrent Parallel Updates with Optimistic Locking', () => {
+    it('guarantees exactly one of two concurrent updates with expectedRowVersion: 1 wins, and one receives 409', async () => {
+      // Create initial draft
+      const createRes = await request(app)
+        .post('/api/v1/agreements')
+        .set('Cookie', acmeCookies.header)
+        .set('X-CSRF-Token', acmeCookies.csrfToken)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          title: 'Concurrency Benchmark Draft',
+          categoryId: defaultCategoryId,
+          parties: [{ name: 'Test Party', email: 'party@example.com', role: 'SIGNER' }],
+        });
+
+      expect(createRes.status).toBe(201);
+      const concId = createRes.body.data.id;
+      expect(createRes.body.data.rowVersion).toBe(1);
+
+      // Fire two concurrent updates with expectedRowVersion: 1
+      const update1 = request(app)
+        .put(`/api/v1/agreements/${concId}`)
+        .set('Cookie', acmeCookies.header)
+        .set('X-CSRF-Token', acmeCookies.csrfToken)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          expectedRowVersion: 1,
+          title: 'Concurrent Winner Update 1',
+        });
+
+      const update2 = request(app)
+        .put(`/api/v1/agreements/${concId}`)
+        .set('Cookie', acmeCookies.header)
+        .set('X-CSRF-Token', acmeCookies.csrfToken)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          expectedRowVersion: 1,
+          title: 'Concurrent Winner Update 2',
+        });
+
+      const [res1, res2] = await Promise.all([update1, update2]);
+
+      const statuses = [res1.status, res2.status].sort();
+      expect(statuses).toEqual([200, 409]);
+
+      const conflictRes = res1.status === 409 ? res1 : res2;
+      expect(conflictRes.body.error.code).toBe('VERSION_CONFLICT');
+
+      // Check rowVersion in database is 2
+      const updated = await prisma.agreement.findUnique({ where: { id: concId } });
+      expect(updated?.rowVersion).toBe(2);
+
+      await cleanupAgreement(concId);
+    });
+  });
+
+  describe('14. Soft-Delete Cryptographic Integrity Verification', () => {
+    it('hides draft from list and detail (404), while auditService.verifyChain passes 100%', async () => {
+      // 1. Create draft
+      const createRes = await request(app)
+        .post('/api/v1/agreements')
+        .set('Cookie', acmeCookies.header)
+        .set('X-CSRF-Token', acmeCookies.csrfToken)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          title: 'Audit Integrity Soft Delete Draft',
+          categoryId: defaultCategoryId,
+          parties: [{ name: 'Party A', email: 'a@example.com', role: 'SIGNER' }],
+        });
+      expect(createRes.status).toBe(201);
+      const delId = createRes.body.data.id;
+
+      // 2. Perform soft-delete
+      const delRes = await request(app)
+        .delete(`/api/v1/agreements/${delId}`)
+        .set('Cookie', acmeCookies.header)
+        .set('X-CSRF-Token', acmeCookies.csrfToken)
+        .set('X-Requested-With', 'XMLHttpRequest');
+      expect(delRes.status).toBe(200);
+
+      // 3. Verify GET by ID returns 404
+      const getRes = await request(app)
+        .get(`/api/v1/agreements/${delId}`)
+        .set('Cookie', acmeCookies.header)
+        .set('X-CSRF-Token', acmeCookies.csrfToken)
+        .set('X-Requested-With', 'XMLHttpRequest');
+      expect(getRes.status).toBe(404);
+
+      // 4. Verify list does not include soft-deleted agreement
+      const listRes = await request(app)
+        .get('/api/v1/agreements')
+        .set('Cookie', acmeCookies.header)
+        .set('X-CSRF-Token', acmeCookies.csrfToken)
+        .set('X-Requested-With', 'XMLHttpRequest');
+      const found = listRes.body.data.find((a: any) => a.id === delId);
+      expect(found).toBeUndefined();
+
+      // 5. Verify cryptographic hash chain remains 100% valid
+      const chainVerification = await auditService.verifyChain(delId);
+      expect(chainVerification.isValid).toBe(true);
+      expect(chainVerification.tamperedEventId).toBeUndefined();
+
+      // Cleanup
+      await cleanupAgreement(delId);
     });
   });
 });
