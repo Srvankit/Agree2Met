@@ -40,6 +40,7 @@ model Organization {
   activityLogs        ActivityLog[]
   referenceCounters   OrganizationReferenceCounter[]
   idempotencyKeys     IdempotencyKey[]
+  documents           AgreementDocument[]
 
   @@index([slug], map: "idx_org_slug")
   @@map("organizations")
@@ -70,6 +71,7 @@ model User {
   activityLogs      ActivityLog[]
   agreementVersions AgreementVersion[]
   idempotencyKeys   IdempotencyKey[]
+  requestedDocuments AgreementDocument[]     @relation("DocumentRequester")
 
   @@index([email], map: "idx_users_email")
   @@map("users")
@@ -209,6 +211,7 @@ model Agreement {
   paymentTerms AgreementPaymentTerm?
   auditEvents  AuditEvent[]
   versions     AgreementVersion[]
+  documents    AgreementDocument[]
 
   @@unique([organizationId, referenceNumber], name: "uq_org_reference")
   @@index([organizationId, status], map: "idx_agreements_org_status")
@@ -333,6 +336,7 @@ model AgreementVersion {
 
   agreement Agreement @relation(fields: [agreementId], references: [id], onDelete: Cascade)
   creator   User      @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  documents AgreementDocument[]
 
   @@unique([agreementId, versionNumber], name: "uq_agreement_version")
   @@index([agreementId, versionNumber], map: "idx_agreement_versions_num")
@@ -387,4 +391,35 @@ model IdempotencyKey {
   @@unique([organizationId, key], name: "uq_org_idempotency_key")
   @@index([expiresAt], map: "idx_idempotency_expires_at")
   @@map("idempotency_keys")
+}
+
+// Phase 6 Agreement Document Generation Models
+
+model AgreementDocument {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId     String    @map("organization_id") @db.Uuid
+  agreementId        String    @map("agreement_id") @db.Uuid
+  agreementVersionId String    @map("agreement_version_id") @db.Uuid
+  documentType       String    @default("GENERATED_PDF") @map("document_type") @db.VarChar(50)
+  status             String    @default("PENDING") @db.VarChar(50)
+  storageKey         String?   @map("storage_key") @db.VarChar(500)
+  fileSizeBytes      BigInt?   @map("file_size_bytes")
+  sha256             String?   @db.VarChar(64)
+  pageCount          Int?      @map("page_count")
+  errorCode          String?   @map("error_code") @db.VarChar(100)
+  errorMessage       String?   @map("error_message") @db.Text
+  requestedBy        String    @map("requested_by") @db.Uuid
+  templateVersion    String    @default("v1") @map("template_version") @db.VarChar(20)
+  generatedAt        DateTime? @map("generated_at") @db.Timestamptz
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  organization     Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  agreement        Agreement        @relation(fields: [agreementId], references: [id], onDelete: Cascade)
+  agreementVersion AgreementVersion @relation(fields: [agreementVersionId], references: [id], onDelete: Cascade)
+  requester        User             @relation("DocumentRequester", fields: [requestedBy], references: [id], onDelete: Restrict)
+
+  @@unique([agreementVersionId, documentType, templateVersion], name: "uq_agreement_version_doc")
+  @@index([organizationId, status], map: "idx_agreement_docs_org_status")
+  @@index([agreementId], map: "idx_agreement_docs_agreement")
+  @@map("agreement_documents")
 }
