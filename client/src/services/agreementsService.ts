@@ -162,11 +162,12 @@ export interface ListAgreementsParams {
   page?: number;
   limit?: number;
   search?: string;
+  q?: string;
   status?: string;
   categoryId?: string;
   from?: string;
   to?: string;
-  sortBy?: 'createdAt' | 'title' | 'status' | 'expirationDate';
+  sortBy?: 'createdAt' | 'title' | 'status' | 'expirationDate' | 'referenceNumber' | 'relevance';
   sortOrder?: 'asc' | 'desc';
 }
 
@@ -240,7 +241,8 @@ export const agreementsService = {
     const query = new URLSearchParams();
     if (params?.page) query.set('page', String(params.page));
     if (params?.limit) query.set('limit', String(params.limit));
-    if (params?.search) query.set('search', params.search);
+    if (params?.q) query.set('q', params.q);
+    else if (params?.search) query.set('search', params.search);
     if (params?.status) query.set('status', params.status);
     if (params?.categoryId) query.set('categoryId', params.categoryId);
     if (params?.from) query.set('from', params.from);
@@ -573,5 +575,46 @@ export const agreementsService = {
         clauses: [],
       },
     };
+  },
+
+  async bulkAction(
+    action: 'archive' | 'unarchive' | 'delete-draft',
+    agreementIds: string[],
+    orgId?: string
+  ): Promise<{ action: string; successCount: number; failureCount: number; successful: string[]; failed: Array<{ id: string; reason: string }> }> {
+    if (!this.isWriteReal()) {
+      const mockData = loadMock();
+      if (action === 'archive') {
+        mockData.agreements = (mockData.agreements || []).map((a: any) =>
+          agreementIds.includes(a.id) ? { ...a, isArchived: true } : a
+        );
+      } else if (action === 'unarchive') {
+        mockData.agreements = (mockData.agreements || []).map((a: any) =>
+          agreementIds.includes(a.id) ? { ...a, isArchived: false } : a
+        );
+      } else if (action === 'delete-draft') {
+        mockData.agreements = (mockData.agreements || []).filter((a: any) =>
+          !agreementIds.includes(a.id) || a.status !== 'Draft'
+        );
+      }
+      persistMock(mockData);
+      return {
+        action,
+        successCount: agreementIds.length,
+        failureCount: 0,
+        successful: agreementIds,
+        failed: [],
+      };
+    }
+
+    const headers: Record<string, string> = {};
+    if (orgId) headers['X-Organization-ID'] = orgId;
+
+    const res = await request<{ data: any }>('/agreements/bulk', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ action, agreementIds }),
+    });
+    return res.data;
   },
 };

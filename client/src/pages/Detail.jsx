@@ -38,6 +38,7 @@ import { validActions, canEdit, canWrite } from '../domain/lifecycle';
 import { money, dateLabel, download as mockDownload, documentText, verifyAudit } from '../services/mock';
 import { isServiceReal } from '../services/serviceMode';
 import { agreementsService } from '../services/agreementsService';
+import { documentsService } from '../services/documentsService';
 import s from './pages.module.css';
 
 export function Detail({ id }) {
@@ -57,6 +58,10 @@ export function Detail({ id }) {
   const [verify, setVerify] = useState('');
   const [busy, setBusy] = useState(false);
   const [origin, setOrigin] = useState('');
+  const [generatingPdf, setGeneratingPdf] = useState(false);
+  const [pdfProgress, setPdfProgress] = useState('');
+  const [agreementDocs, setAgreementDocs] = useState([]);
+  const [loadingDocs, setLoadingDocs] = useState(false);
 
   // Real backend detail state
   const [realAgreement, setRealAgreement] = useState(null);
@@ -121,6 +126,49 @@ export function Detail({ id }) {
       active = false;
     };
   }, [isReal, id, ver1, ver2, realVersions, data.org]);
+
+  const loadDocuments = useCallback(async () => {
+    if (!id) return;
+    setLoadingDocs(true);
+    try {
+      const docs = await documentsService.getAgreementDocuments(id, data.org);
+      setAgreementDocs(docs || []);
+    } catch (err) {
+      console.warn('Failed to load agreement documents:', err);
+    } finally {
+      setLoadingDocs(false);
+    }
+  }, [id, data.org]);
+
+  useEffect(() => {
+    if (tab === 'Documents') {
+      loadDocuments();
+    }
+  }, [tab, loadDocuments]);
+
+  const handleGenerateOrDownloadPdf = async (targetVersion) => {
+    setGeneratingPdf(true);
+    setPdfProgress('Requesting PDF generation...');
+    try {
+      const versionNum = targetVersion !== undefined ? Number(targetVersion) : undefined;
+      const doc = await documentsService.requestPdf(id, { versionNumber: versionNum }, data.org);
+      let readyDoc = doc;
+      if (doc.status !== 'READY') {
+        setPdfProgress('Rendering PDF document...');
+        readyDoc = await documentsService.pollPdfUntilReady(doc.id, 30, 1500, data.org);
+      }
+      setPdfProgress('Downloading...');
+      const dl = await documentsService.downloadDocument(readyDoc.id, data.org);
+      await documentsService.triggerBrowserDownload(dl.downloadUrl, dl.filename);
+      toast('PDF downloaded successfully.');
+      loadDocuments();
+    } catch (err) {
+      toast(err.message || 'Failed to generate PDF');
+    } finally {
+      setGeneratingPdf(false);
+      setPdfProgress('');
+    }
+  };
 
   const mockAgreement = data.agreements?.find((x) => x.id === id && x.org === data.org);
 
@@ -391,15 +439,19 @@ export function Detail({ id }) {
           <Button icon={Share2} onClick={() => setShare(true)}>
             Share
           </Button>
-          <Button icon={Download} onClick={() => mockDownload(`${a.id}.txt`, documentText(a))}>
-            Download
+          <Button
+            icon={Download}
+            disabled={generatingPdf}
+            onClick={() => handleGenerateOrDownloadPdf()}
+          >
+            {generatingPdf ? (pdfProgress || 'Rendering PDF…') : 'Download PDF'}
           </Button>
           <AgreementActions agreement={a} />
         </div>
       </div>
 
       <Tabs
-        items={['Overview', 'Document', 'Parties', 'Activity & Audit', 'Versions', 'Files', 'Reminders']}
+        items={['Overview', 'Document', 'Parties', 'Activity & Audit', 'Versions', 'Documents', 'Files', 'Reminders']}
         value={tab}
         onChange={setTab}
       />
@@ -851,6 +903,102 @@ export function Detail({ id }) {
               </>
             )}
           </>
+        )}
+
+        {tab === 'Documents' && (
+          <section className={s.panel}>
+            <div className={s.panelHead}>
+              <div>
+                <h2>Generated Documents</h2>
+                <p className={s.muted}>Historical PDF versions rendered for this agreement.</p>
+              </div>
+              <Button
+                icon={Download}
+                disabled={generatingPdf}
+                onClick={() => handleGenerateOrDownloadPdf()}
+              >
+                {generatingPdf ? (pdfProgress || 'Rendering…') : 'Generate New PDF'}
+              </Button>
+            </div>
+            <div className={s.panelBody}>
+              {loadingDocs ? (
+                <Skeleton />
+              ) : agreementDocs.length ? (
+                <div className={s.tableWrap}>
+                  <table className={s.table}>
+                    <thead>
+                      <tr>
+                        <th>Version</th>
+                        <th>Template</th>
+                        <th>Status</th>
+                        <th>Pages</th>
+                        <th>File Size</th>
+                        <th>Generated</th>
+                        <th>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {agreementDocs.map((doc) => (
+                        <tr key={doc.id}>
+                          <td>
+                            <strong>v{doc.agreementVersion?.versionNumber || 1}</strong>
+                          </td>
+                          <td className={s.muted}>{doc.templateVersion || 'Standard'}</td>
+                          <td>
+                            <Badge
+                              status={
+                                doc.status === 'READY'
+                                  ? 'Completed'
+                                  : doc.status === 'FAILED'
+                                    ? 'Rejected'
+                                    : 'Pending Review'
+                              }
+                            />
+                          </td>
+                          <td>{doc.pageCount ? `${doc.pageCount} pages` : '—'}</td>
+                          <td>
+                            {doc.fileSizeBytes
+                              ? `${Math.round(Number(doc.fileSizeBytes) / 1024)} KB`
+                              : '—'}
+                          </td>
+                          <td className={s.muted}>{dateLabel(doc.generatedAt || doc.createdAt)}</td>
+                          <td>
+                            {doc.status === 'READY' ? (
+                              <Button
+                                variant="ghost"
+                                icon={Download}
+                                onClick={async () => {
+                                  try {
+                                    const dl = await documentsService.downloadDocument(doc.id, data.org);
+                                    await documentsService.triggerBrowserDownload(dl.downloadUrl, dl.filename);
+                                  } catch (e) {
+                                    toast(e.message || 'Download failed');
+                                  }
+                                }}
+                              >
+                                Download
+                              </Button>
+                            ) : doc.status === 'FAILED' ? (
+                              <span className={s.error} title={doc.errorMessage || ''}>
+                                {doc.errorCode || 'Failed'}
+                              </span>
+                            ) : (
+                              <span className={s.muted}>Rendering…</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <EmptyState
+                  title="No documents generated yet"
+                  text="Generate a high-fidelity PDF document for this agreement."
+                />
+              )}
+            </div>
+          </section>
         )}
 
         {tab === 'Files' && (

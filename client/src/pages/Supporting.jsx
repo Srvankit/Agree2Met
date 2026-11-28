@@ -37,6 +37,7 @@ import { canManage } from '../domain/lifecycle';
 import { organizationsService } from '../services/organizationsService';
 import { analyticsService } from '../services/analyticsService';
 import { dashboardService } from '../services/dashboardService';
+import { documentsService } from '../services/documentsService';
 import { isServiceReal } from '../services/serviceMode';
 import s from './pages.module.css';
 
@@ -60,6 +61,7 @@ export function Supporting({ page }) {
   const isOrgReal = isServiceReal('organizations');
   const isAnalyticsReal = isServiceReal('analytics');
   const isDashboardReal = isServiceReal('dashboard');
+  const isDocumentsReal = documentsService.isReal();
 
   const [realMembers, setRealMembers] = useState([]);
   const [realInvitations, setRealInvitations] = useState([]);
@@ -69,6 +71,11 @@ export function Supporting({ page }) {
   const [loadingAnalytics, setLoadingAnalytics] = useState(false);
   const [realDeadlines, setRealDeadlines] = useState([]);
   const [loadingDeadlines, setLoadingDeadlines] = useState(false);
+
+  const [realDocuments, setRealDocuments] = useState([]);
+  const [loadingDocuments, setLoadingDocuments] = useState(false);
+  const [docPage, setDocPage] = useState(1);
+  const [docTotalPages, setDocTotalPages] = useState(1);
 
   const rows = data.agreements.filter((a) => a.org === data.org && !a.archived);
 
@@ -127,6 +134,23 @@ export function Supporting({ page }) {
     }
   };
 
+  const loadDocumentsData = async () => {
+    if (!isDocumentsReal) return;
+    setLoadingDocuments(true);
+    try {
+      const res = await documentsService.listOrganizationDocuments(
+        { page: docPage, limit: 12, search: search.trim() || undefined },
+        data.org
+      );
+      setRealDocuments(res.documents || []);
+      setDocTotalPages(res.pagination?.totalPages || 1);
+    } catch (e) {
+      console.warn('Failed to load org documents:', e);
+    } finally {
+      setLoadingDocuments(false);
+    }
+  };
+
   useEffect(() => {
     if (page === 'team' && isOrgReal) {
       loadTeamData();
@@ -134,8 +158,10 @@ export function Supporting({ page }) {
       loadAnalyticsData();
     } else if (page === 'deadlines' && isDashboardReal) {
       loadDeadlinesData();
+    } else if (page === 'documents' && isDocumentsReal) {
+      loadDocumentsData();
     }
-  }, [page, isOrgReal, isAnalyticsReal, isDashboardReal, data.org]);
+  }, [page, isOrgReal, isAnalyticsReal, isDashboardReal, isDocumentsReal, docPage, search, data.org]);
 
   async function exportCSV() {
     if (isAnalyticsReal) {
@@ -336,27 +362,91 @@ export function Supporting({ page }) {
               />
             </div>
           </div>
-          <div className={s.listCards}>
-            {rows
-              .filter((a) => a.title.toLowerCase().includes(search.toLowerCase()))
-              .map((a) => (
-                <article className={s.agreementCard} key={a.id}>
-                  <FileText className={s.muted} />
-                  <AgreementLink id={a.id}>
-                    <h3>{a.title}</h3>
-                  </AgreementLink>
-                  <p>
-                    {a.id} · {a.category}
-                  </p>
-                  <Badge status={a.status} />
-                  <Button icon={Download} onClick={() => download(`${a.id}.txt`, documentText(a))}>
-                    Download document
-                  </Button>
-                </article>
-              ))}
-          </div>
-          {!rows.some((a) => a.title.toLowerCase().includes(search.toLowerCase())) && (
-            <EmptyState title="No documents found" />
+          {isDocumentsReal ? (
+            loadingDocuments ? (
+              <Skeleton />
+            ) : realDocuments.length ? (
+              <div className={s.listCards}>
+                {realDocuments.map((doc) => (
+                  <article className={s.agreementCard} key={doc.id}>
+                    <FileText className={s.muted} />
+                    {doc.agreement?.id ? (
+                      <AgreementLink id={doc.agreement.id}>
+                        <h3>{doc.agreement.title || 'Agreement Document'}</h3>
+                      </AgreementLink>
+                    ) : (
+                      <h3>{doc.agreement?.title || 'Agreement Document'}</h3>
+                    )}
+                    <p>
+                      {doc.agreement?.referenceNumber || doc.agreementId} · v{doc.agreementVersion?.versionNumber || 1} · {doc.templateVersion || 'Standard'}
+                    </p>
+                    <div className={s.between}>
+                      <Badge
+                        status={
+                          doc.status === 'READY'
+                            ? 'Completed'
+                            : doc.status === 'FAILED'
+                              ? 'Rejected'
+                              : 'Pending Review'
+                        }
+                      />
+                      <span className={s.muted}>
+                        {doc.pageCount ? `${doc.pageCount} p. · ` : ''}
+                        {doc.fileSizeBytes ? `${Math.round(Number(doc.fileSizeBytes) / 1024)} KB` : ''}
+                      </span>
+                    </div>
+                    {doc.status === 'READY' ? (
+                      <Button
+                        icon={Download}
+                        onClick={async () => {
+                          try {
+                            const dl = await documentsService.downloadDocument(doc.id, data.org);
+                            await documentsService.triggerBrowserDownload(dl.downloadUrl, dl.filename);
+                          } catch (err) {
+                            toast(err.message || 'Download failed');
+                          }
+                        }}
+                      >
+                        Download PDF
+                      </Button>
+                    ) : doc.status === 'FAILED' ? (
+                      <span className={s.error}>{doc.errorMessage || 'Generation failed'}</span>
+                    ) : (
+                      <Button disabled icon={Download}>
+                        Rendering…
+                      </Button>
+                    )}
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <EmptyState title="No documents found" text="Generate a PDF in any agreement detail view to populate your documents library." />
+            )
+          ) : (
+            <>
+              <div className={s.listCards}>
+                {rows
+                  .filter((a) => a.title.toLowerCase().includes(search.toLowerCase()))
+                  .map((a) => (
+                    <article className={s.agreementCard} key={a.id}>
+                      <FileText className={s.muted} />
+                      <AgreementLink id={a.id}>
+                        <h3>{a.title}</h3>
+                      </AgreementLink>
+                      <p>
+                        {a.id} · {a.category}
+                      </p>
+                      <Badge status={a.status} />
+                      <Button icon={Download} onClick={() => download(`${a.id}.txt`, documentText(a))}>
+                        Download document
+                      </Button>
+                    </article>
+                  ))}
+              </div>
+              {!rows.some((a) => a.title.toLowerCase().includes(search.toLowerCase())) && (
+                <EmptyState title="No documents found" />
+              )}
+            </>
           )}
         </>
       )}
