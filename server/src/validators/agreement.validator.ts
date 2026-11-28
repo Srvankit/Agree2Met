@@ -4,11 +4,12 @@ export const listAgreementsQuerySchema = z.object({
   page: z.coerce.number().int().positive().default(1),
   limit: z.coerce.number().int().positive().max(100).default(10),
   search: z.string().trim().optional(),
+  q: z.string().trim().optional(),
   status: z.string().trim().optional(),
   categoryId: z.string().uuid().optional(),
   from: z.string().datetime({ offset: true }).optional(),
   to: z.string().datetime({ offset: true }).optional(),
-  sortBy: z.enum(['createdAt', 'title', 'status', 'expirationDate']).default('createdAt'),
+  sortBy: z.enum(['createdAt', 'title', 'status', 'expirationDate', 'referenceNumber', 'relevance']).default('createdAt'),
   sortOrder: z.enum(['asc', 'desc']).default('desc'),
 });
 
@@ -203,3 +204,33 @@ export type StatusTransitionInput = z.infer<typeof statusTransitionSchema>;
 export type CreateCategoryInput = z.infer<typeof createCategorySchema>;
 export type UpdateCategoryInput = z.infer<typeof updateCategorySchema>;
 export type CreateCategoryClauseInput = z.infer<typeof createCategoryClauseSchema>;
+
+/**
+ * Phase 6 Document and Bulk Operation Schemas
+ */
+export const generatePdfSchema = z.object({
+  versionNumber: z.coerce.number().int().positive().optional(),
+  templateVersion: z.string().trim().max(20).default('v1'),
+});
+
+export const bulkAgreementActionSchema = z.object({
+  action: z.enum(['archive', 'unarchive', 'delete-draft']),
+  agreementIds: z.array(z.string().uuid('Invalid agreement ID format')).min(1, 'At least one agreement ID is required').max(100, 'Maximum 100 agreements allowed per bulk operation'),
+});
+
+export const listDocumentsQuerySchema = z.object({
+  page: z.coerce.number().int().positive().default(1),
+  limit: z.coerce.number().int().positive().max(100).default(10),
+  status: z.enum(['PENDING', 'PROCESSING', 'READY', 'FAILED']).optional(),
+  documentType: z.string().trim().optional(),
+  search: z.string().trim().optional(),
+});
+
+export const getDocumentParamsSchema = z.object({
+  documentId: z.string().uuid('Invalid document ID format'),
+});
+
+export type GeneratePdfInput = z.infer<typeof generatePdfSchema>;
+export type BulkAgreementActionInput = z.infer<typeof bulkAgreementActionSchema>;
+export type ListDocumentsQuery = z.infer<typeof listDocumentsQuerySchema>;
+export type GetDocumentParams = z.infer<typeof getDocumentParamsSchema>;

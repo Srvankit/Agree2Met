@@ -22,6 +22,7 @@ import {
   CreateCategoryInput,
   UpdateCategoryInput,
   CreateCategoryClauseInput,
+  BulkAgreementActionInput,
 } from '../validators/agreement.validator.js';
 
 export class AgreementService {
@@ -139,18 +140,20 @@ export class AgreementService {
       if (query.to) where.createdAt.lte = new Date(query.to);
     }
 
-    if (query.search) {
-      const term = query.search.trim();
+    const rawSearch = (query.search || (query as any).q || '').trim();
+    if (rawSearch) {
+      // Escape SQL LIKE/ILIKE wildcards: %, _, \
+      const escapedTerm = rawSearch.replace(/[%_\\]/g, '\\$&');
       where.OR = [
-        { title: { contains: term, mode: 'insensitive' } },
-        { referenceNumber: { contains: term, mode: 'insensitive' } },
+        { title: { contains: escapedTerm, mode: 'insensitive' } },
+        { referenceNumber: { contains: escapedTerm, mode: 'insensitive' } },
         {
           parties: {
             some: {
               OR: [
-                { name: { contains: term, mode: 'insensitive' } },
-                { companyName: { contains: term, mode: 'insensitive' } },
-                { email: { contains: term, mode: 'insensitive' } },
+                { name: { contains: escapedTerm, mode: 'insensitive' } },
+                { companyName: { contains: escapedTerm, mode: 'insensitive' } },
+                { email: { contains: escapedTerm, mode: 'insensitive' } },
               ],
             },
           },
@@ -159,7 +162,7 @@ export class AgreementService {
     }
 
     const orderBy: any = {};
-    const sortBy = query.sortBy || 'createdAt';
+    const sortBy = query.sortBy === 'relevance' ? (rawSearch ? 'title' : 'createdAt') : (query.sortBy || 'createdAt');
     const sortOrder = query.sortOrder || 'desc';
     orderBy[sortBy] = sortOrder;
 
@@ -1296,6 +1299,58 @@ export class AgreementService {
     });
 
     return deleted;
+  }
+
+  /**
+   * Bulk operations on multiple agreements (POST /agreements/bulk).
+   * Actions: 'archive' | 'unarchive' | 'delete-draft'.
+   * Processes each agreement individually with per-item transaction and failure reporting.
+   */
+  public async bulkAgreementAction(
+    organizationId: string,
+    userId: string,
+    userRole: string,
+    actorName: string,
+    actorEmail: string,
+    data: BulkAgreementActionInput,
+    ipAddress?: string,
+    userAgent?: string
+  ) {
+    if (userRole === 'VIEWER') {
+      throw new ForbiddenError('Viewers do not have permission to perform bulk operations.');
+    }
+
+    const successful: string[] = [];
+    const failed: Array<{ id: string; reason: string }> = [];
+
+    for (const agreementId of data.agreementIds) {
+      try {
+        if (data.action === 'archive') {
+          await this.archiveAgreement(organizationId, userId, userRole, actorName, actorEmail, agreementId, true, ipAddress, userAgent);
+          successful.push(agreementId);
+        } else if (data.action === 'unarchive') {
+          await this.archiveAgreement(organizationId, userId, userRole, actorName, actorEmail, agreementId, false, ipAddress, userAgent);
+          successful.push(agreementId);
+        } else if (data.action === 'delete-draft') {
+          await this.softDeleteAgreement(organizationId, userId, userRole, agreementId, ipAddress);
+          successful.push(agreementId);
+        }
+      } catch (err: any) {
+        failed.push({
+          id: agreementId,
+          reason: err?.message || 'Operation failed',
+        });
+      }
+    }
+
+    return {
+      action: data.action,
+      totalRequested: data.agreementIds.length,
+      successCount: successful.length,
+      failureCount: failed.length,
+      successful,
+      failed,
+    };
   }
 
   // =========================================================================

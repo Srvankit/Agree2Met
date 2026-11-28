@@ -11,6 +11,7 @@ import {
   createCategorySchema,
   updateCategorySchema,
   createCategoryClauseSchema,
+  bulkAgreementActionSchema,
 } from '../../validators/agreement.validator.js';
 
 export class AgreementController {
@@ -256,6 +257,34 @@ export class AgreementController {
 
       const deleted = await agreementService.softDeleteAgreement(orgId, userId, userRole, params.id, ipAddress);
       sendSuccess(res, deleted, 'Agreement draft deleted successfully.');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  public async bulkAction(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const body = bulkAgreementActionSchema.parse(req.body);
+      const orgId = req.organization!.id;
+      const userId = req.user!.id;
+      const userRole = req.orgMember!.role;
+      const actorName = req.user!.profile?.displayName || `${req.user!.profile?.firstName} ${req.user!.profile?.lastName}`.trim() || req.user!.email;
+      const actorEmail = req.user!.email;
+      const ipAddress = req.ip;
+      const userAgent = req.header('user-agent');
+
+      const result = await agreementService.bulkAgreementAction(
+        orgId,
+        userId,
+        userRole,
+        actorName,
+        actorEmail,
+        body,
+        ipAddress,
+        userAgent
+      );
+
+      sendSuccess(res, result, `Bulk ${body.action} operation completed.`);
     } catch (error) {
       next(error);
     }
