@@ -379,11 +379,14 @@ In accordance with Phase 4 specifications and ADR-013 / ADR-014 / ADR-015, the f
 - **Documents Library (`client/src/pages/Supporting.jsx`):**
   - Organization-wide document library view wired to `documentsService.listOrganizationDocuments`.
 
-### 6. Automated Test Suite Metrics
+### 6. Automated Test Suite Metrics & Verification Evidence
 - **Server Test Suite:** 19 test files, **140 passing tests (100% pass rate)**.
 - **Client Test Suite:** 9 test files, **124 passing tests (100% pass rate)**.
 - **Total Combined Tests:** **264 passing tests** across repository.
 - **Production Builds:** Both client and server compile with 0 errors.
+- **Verification Honesty Clarification (Sub-Phase 7.0 Audit):**
+  - **Browser Verification:** Cannot verify in interactive real browser; verification was performed via Vitest React Testing Library component tests and TanStack Router smoke tests in JSDOM, not a live Chrome head.
+  - **Manual Walkthrough:** Executed at the programmatic/API integration test level (`tests/e2e/walkthrough.test.ts` and automated Supertest flows); manual interactive clicking in a browser UI was not performed.
 
 ---
 

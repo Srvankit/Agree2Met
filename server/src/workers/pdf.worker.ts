@@ -12,6 +12,7 @@ import { PDFDocument } from 'pdf-lib';
 import { Worker, Job } from 'bullmq';
 import { redis } from '../config/redis.js';
 import { prisma } from '../config/db.js';
+import { env } from '../config/env.js';
 import { storageService } from '../services/storage.service.js';
 import { auditService } from '../services/audit.service.js';
 import { PDF_GENERATION_QUEUE } from '../queues/index.js';
@@ -37,16 +38,33 @@ export class PdfGenerationService {
   ): Promise<Buffer> {
     let browser: Browser | null = null;
     try {
+      const allowNoSandbox = env.PDF_ALLOW_NO_SANDBOX;
+      const isProd = env.NODE_ENV === 'production';
+
+      if (allowNoSandbox && isProd && !env.PDF_ALLOW_NO_SANDBOX_IN_PROD) {
+        const errMsg = 'CRITICAL SECURITY VIOLATION: Chromium --no-sandbox is forbidden in production unless PDF_ALLOW_NO_SANDBOX_IN_PROD=true is explicitly set.';
+        logger.error(errMsg);
+        throw new Error(errMsg);
+      }
+
+      const puppeteerArgs = [
+        '--disable-setuid-sandbox',
+        '--disable-dev-shm-usage',
+        '--disable-gpu',
+        '--disable-software-rasterizer',
+        '--no-zygote',
+      ];
+
+      if (allowNoSandbox) {
+        if (isProd) {
+          logger.warn('WARNING: Running Chromium with --no-sandbox in production (PDF_ALLOW_NO_SANDBOX_IN_PROD is active).');
+        }
+        puppeteerArgs.push('--no-sandbox');
+      }
+
       browser = await puppeteer.launch({
         headless: true,
-        args: [
-          '--no-sandbox',
-          '--disable-setuid-sandbox',
-          '--disable-dev-shm-usage',
-          '--disable-gpu',
-          '--disable-software-rasterizer',
-          '--no-zygote',
-        ],
+        args: puppeteerArgs,
       });
 
       const page = await browser.newPage();
@@ -208,16 +226,26 @@ export class PdfGenerationService {
 
       return { documentId, storageKey, sha256 };
     } catch (error: any) {
-      logger.error({ error, documentId, agreementId }, 'PDF generation failed');
+      logger.error({ error, documentId, agreementId, attemptsMade: job.attemptsMade }, 'PDF generation attempt failed');
 
-      await prisma.agreementDocument.update({
-        where: { id: documentId },
-        data: {
-          status: 'FAILED',
-          errorCode: 'PDF_RENDER_ERROR',
-          errorMessage: error?.message || 'Unknown PDF generation error',
-        },
-      });
+      const maxAttempts = job.opts?.attempts ?? 1;
+      const attemptsMade = job.attemptsMade ?? 0;
+      const isFinalAttempt = (attemptsMade + 1) >= maxAttempts;
+
+      if (isFinalAttempt) {
+        const sanitizedMsg = error?.message?.includes('not found')
+          ? error.message
+          : 'PDF generation failed after multiple attempts.';
+
+        await prisma.agreementDocument.update({
+          where: { id: documentId },
+          data: {
+            status: 'FAILED',
+            errorCode: 'PDF_RENDER_ERROR',
+            errorMessage: sanitizedMsg,
+          },
+        });
+      }
 
       throw error;
     }

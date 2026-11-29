@@ -465,11 +465,14 @@ Agreement documents must be rendered as professional, print-ready A4 PDF documen
    - PDF generation is decoupled from the synchronous HTTP request cycle using a dedicated BullMQ queue (`pdf-generation-queue`) processed by `pdf.worker.ts` with a fixed concurrency limit of 2 workers.
    - HTTP clients receive a 202 Accepted status with the `AgreementDocument` model in `PENDING` or `PROCESSING` state, allowing clients to poll `GET /api/v1/documents/:id` until `READY`.
    - Idempotency is enforced via a database unique constraint `uq_agreement_version_doc (agreement_id, agreement_version_id, document_type, template_version)` ensuring identical compile requests reuse existing documents without duplicate worker runs.
-2. **Puppeteer Process Hardening:**
-   - Chrome is launched with flags `--no-sandbox`, `--disable-setuid-sandbox`, `--disable-dev-shm-usage`, `--disable-gpu`.
-   - `page.setJavaScriptEnabled(false)`: JavaScript execution is strictly disabled in the rendering context to prevent dynamic DOM manipulation or malicious script loops.
-   - Request Interception (`page.setRequestInterception(true)`): All outbound HTTP, HTTPS, data, and websocket requests are aborted with `request.abort('blockedbyclient')`. All fonts, styles, and SVG branding assets are bundled inline.
-   - Hard execution timeout of 10,000ms enforced via `Promise.race()`.
+2. **Puppeteer Process Hardening & Environment Sandboxing:**
+   - **Environment Flags:** Governed by `PDF_ALLOW_NO_SANDBOX` (default: `false`) and `PDF_ALLOW_NO_SANDBOX_IN_PROD` (default: `false`).
+   - **Windows Dev Environment:** Chromium relies on OS-level isolation (setuid sandbox / user namespaces on Linux or AppContainer on Windows). In local developer sessions on Windows without elevated administrator credentials, `--no-sandbox` is required to avoid OS child process creation errors.
+   - **Compensating Controls:** When `--no-sandbox` is active, defense-in-depth is enforced by:
+     - `page.setJavaScriptEnabled(false)`: JavaScript execution is strictly disabled in the rendering context to prevent DOM manipulation or malicious script loops.
+     - Request Interception (`page.setRequestInterception(true)`): All outbound HTTP, HTTPS, data, and websocket requests are aborted with `request.abort('blockedbyclient')`. All fonts, styles, and SVG branding assets are bundled inline.
+     - Hard execution timeout of 10,000ms enforced via `Promise.race()`.
+   - **Production Requirement (Phase 12 DevOps):** In Linux production containers, Chromium must run with sandbox enabled under a non-root unprivileged user with appropriate Linux seccomp/capabilities. If `NODE_ENV=production` and `PDF_ALLOW_NO_SANDBOX=true`, the worker logs a critical error and refuses execution unless `PDF_ALLOW_NO_SANDBOX_IN_PROD=true` is set.
 3. **Storage & Verification:**
    - Generated PDF buffers are analyzed with `pdf-lib` to extract the true post-compilation page count.
    - SHA-256 cryptographic checksum is computed over the buffer.

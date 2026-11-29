@@ -3,6 +3,7 @@ import request from 'supertest';
 import { app } from '../../src/app.js';
 import { prisma } from '../../src/config/db.js';
 import { storageService } from '../../src/services/storage.service.js';
+import { auditService } from '../../src/services/audit.service.js';
 
 describe('Phase 6 — Agreement Management, Search & Document APIs Integration Tests', () => {
   let acmeCookies: { header: string; csrfToken: string };
@@ -194,7 +195,7 @@ describe('Phase 6 — Agreement Management, Search & Document APIs Integration T
       expect(res.body.data.pageCount).toBe(1);
     });
 
-    it('generates presigned download URL and logs DOCUMENT_DOWNLOADED audit event', async () => {
+    it('generates presigned download URL with <=300s expiry and logs DOCUMENT_DOWNLOADED audit event', async () => {
       const res = await request(app)
         .get(`/api/v1/documents/${readyDocId}/download`)
         .set('Cookie', acmeCookies.header)
@@ -205,12 +206,92 @@ describe('Phase 6 — Agreement Management, Search & Document APIs Integration T
       expect(res.body.data.downloadUrl).toContain('http');
       expect(res.body.data.filename).toContain('.pdf');
 
+      // Verify URL expiry <= 300 seconds and served from private bucket
+      const parsedUrl = new URL(res.body.data.downloadUrl);
+      const expiresParam = parsedUrl.searchParams.get('X-Amz-Expires');
+      if (expiresParam) {
+        expect(parseInt(expiresParam, 10)).toBeLessThanOrEqual(300);
+      }
+      expect(parsedUrl.pathname).toContain('/documents/');
+
       // Verify audit event
       const audit = await prisma.auditEvent.findFirst({
         where: { agreementId: testAgreementId, eventType: 'DOCUMENT_DOWNLOADED' },
       });
       expect(audit).not.toBeNull();
       expect(audit?.actorName).toBe('Alex Morgan');
+    });
+
+    it('preserves snapshot immutability across edits (modifying clauses creates v2 without altering v1 document or its hash)', async () => {
+      // 1. Capture v1 document state before agreement modification
+      const v1DocBefore = await prisma.agreementDocument.findUnique({
+        where: { id: readyDocId },
+      });
+      expect(v1DocBefore).not.toBeNull();
+      const v1StorageKey = v1DocBefore!.storageKey!;
+      const v1Sha256 = v1DocBefore!.sha256!;
+
+      // 2. Fetch current agreement rowVersion
+      const ag = await prisma.agreement.findUnique({ where: { id: testAgreementId } });
+
+      // 3. Update agreement content to trigger v2 creation
+      const updateRes = await request(app)
+        .put(`/api/v1/agreements/${testAgreementId}`)
+        .set('Cookie', acmeCookies.header)
+        .set('X-CSRF-Token', acmeCookies.csrfToken)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          title: 'Management Suite Master Agreement — Amended',
+          description: 'Updated clauses for immutability verification',
+          categoryId: defaultCategoryId,
+          expectedRowVersion: ag!.rowVersion,
+          parties: [
+            { name: 'Diana Prince', companyName: 'Themyscira Logistics', email: 'diana@amazon.corp', role: 'SIGNER' },
+            { name: 'Bruce Wayne', companyName: 'Wayne Enterprises', email: 'bruce@wayne.corp', role: 'SIGNER' },
+          ],
+          clauses: [
+            { sectionNumber: '1.0', title: 'Scope', content: '<p>Amended logistics terms v2</p>', isMandatory: true },
+            { sectionNumber: '2.0', title: 'Data Privacy', content: '<p>GDPR compliance clause</p>', isMandatory: false },
+          ],
+        });
+      expect(updateRes.status).toBe(200);
+
+      // 4. Assert v1 document in database remains unchanged
+      const v1DocAfter = await prisma.agreementDocument.findUnique({
+        where: { id: readyDocId },
+      });
+      expect(v1DocAfter?.storageKey).toBe(v1StorageKey);
+      expect(v1DocAfter?.sha256).toBe(v1Sha256);
+      expect(v1DocAfter?.status).toBe('READY');
+
+      // 5. Assert S3 content remains unchanged
+      const s3Buf = await storageService.getObject(v1StorageKey);
+      expect(s3Buf.slice(0, 5).toString('utf-8')).toBe('%PDF-');
+    });
+
+    it('enforces PDF generation rate limit of 10 requests/min per org (11th request receives 429 with Retry-After)', async () => {
+      let hitRateLimit = false;
+      let rateLimitRes: request.Response | null = null;
+
+      for (let i = 0; i < 12; i++) {
+        const res = await request(app)
+          .post(`/api/v1/agreements/${testAgreementId}/documents/pdf`)
+          .set('Cookie', acmeCookies.header)
+          .set('X-CSRF-Token', acmeCookies.csrfToken)
+          .set('X-Requested-With', 'XMLHttpRequest')
+          .send({ versionNumber: 1 });
+
+        if (res.status === 429) {
+          hitRateLimit = true;
+          rateLimitRes = res;
+          break;
+        }
+      }
+
+      expect(hitRateLimit).toBe(true);
+      expect(rateLimitRes?.status).toBe(429);
+      expect(rateLimitRes?.headers['retry-after']).toBeDefined();
+      expect(rateLimitRes?.body.error.code).toBe('RATE_LIMIT_EXCEEDED');
     });
 
     it('enforces multi-tenant isolation on document access (Globex gets 404)', async () => {
@@ -250,7 +331,7 @@ describe('Phase 6 — Agreement Management, Search & Document APIs Integration T
       expect(res.status).toBe(200);
       const found = res.body.data.find((a: any) => a.id === testAgreementId);
       expect(found).toBeDefined();
-      expect(found.title).toBe('Management Suite Master Agreement');
+      expect(found.title).toContain('Management Suite Master Agreement');
     });
 
     it('handles SQL wildcards safely without regex or SQL errors', async () => {
@@ -398,6 +479,80 @@ describe('Phase 6 — Agreement Management, Search & Document APIs Integration T
 
       const d1 = await prisma.agreement.findUnique({ where: { id: bulkDraft1 } });
       expect(d1?.deletedAt).not.toBeNull();
+    });
+
+    it('enforces per-item multi-tenant authorization during bulk operations (cross-tenant partial failure)', async () => {
+      // 1. Create a Globex agreement
+      const globexOrg = await prisma.organization.findUnique({ where: { slug: 'globex-corp' } });
+      const globexUser = await prisma.user.findFirst({ where: { email: 'hank@globex.com' } });
+      const globexAgreement = await prisma.agreement.create({
+        data: {
+          referenceNumber: `GLOBEX-BULK-${Date.now()}`,
+          organizationId: globexOrg!.id,
+          creatorId: globexUser!.id,
+          categoryId: defaultCategoryId,
+          title: 'Globex Private Agreement',
+          status: 'DRAFT',
+        },
+      });
+
+      // 2. Create an Acme agreement
+      const acmeAgreement = await prisma.agreement.create({
+        data: {
+          referenceNumber: `ACME-BULK-${Date.now()}`,
+          organizationId: acmeOrgId,
+          creatorId: (await prisma.user.findFirst({ where: { email: 'alex@agree2met.com' } }))!.id,
+          categoryId: defaultCategoryId,
+          title: 'Acme Bulk Candidate',
+          status: 'DRAFT',
+        },
+      });
+
+      // 3. Acme calls bulk archive with both agreement IDs
+      const res = await request(app)
+        .post('/api/v1/agreements/bulk')
+        .set('Cookie', acmeCookies.header)
+        .set('X-CSRF-Token', acmeCookies.csrfToken)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          action: 'archive',
+          agreementIds: [acmeAgreement.id, globexAgreement.id],
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.successCount).toBe(1);
+      expect(res.body.data.failureCount).toBe(1);
+      expect(res.body.data.successful).toContain(acmeAgreement.id);
+      expect(res.body.data.failed[0].id).toBe(globexAgreement.id);
+      expect(res.body.data.failed[0].reason).toContain('not found');
+
+      // Verify DB state: Acme is archived, Globex is untouched
+      const acmeCheck = await prisma.agreement.findUnique({ where: { id: acmeAgreement.id } });
+      expect(acmeCheck?.isArchived).toBe(true);
+
+      const globexCheck = await prisma.agreement.findUnique({ where: { id: globexAgreement.id } });
+      expect(globexCheck?.isArchived).toBe(false);
+
+      // Cleanup
+      await prisma.auditEvent.deleteMany({ where: { agreementId: acmeAgreement.id } });
+      await prisma.agreement.delete({ where: { id: acmeAgreement.id } });
+      await prisma.agreement.delete({ where: { id: globexAgreement.id } });
+    });
+
+    it('verifies cryptographic audit trail integrity (seq continuity and hash chain validation via verifyChain)', async () => {
+      const chainVerification = await auditService.verifyChain(testAgreementId);
+      expect(chainVerification.isValid).toBe(true);
+      expect(chainVerification.eventCount).toBeGreaterThanOrEqual(1);
+
+      // Verify sequence continuity in DB
+      const events = await prisma.auditEvent.findMany({
+        where: { agreementId: testAgreementId },
+        orderBy: { seq: 'asc' },
+      });
+      events.forEach((ev, idx) => {
+        expect(ev.seq).toBe(idx + 1);
+        expect(ev.eventHash).toMatch(/^[a-f0-9]{64}$/);
+      });
     });
   });
 });

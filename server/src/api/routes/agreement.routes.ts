@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { agreementController } from '../controllers/agreement.controller.js';
 import { documentController } from '../controllers/document.controller.js';
 import { authenticate, requireOrgMember } from '../middlewares/auth.middleware.js';
+import { pdfGenerationRateLimiter } from '../middlewares/rate-limiter.middleware.js';
 
 export const agreementRouter = Router();
 
@@ -18,7 +19,7 @@ agreementRouter.post('/bulk', (req, res, next) => agreementController.bulkAction
 agreementRouter.post('/', (req, res, next) => agreementController.createAgreement(req, res, next));
 
 // PDF Document Generation & Retrieval for Agreement
-agreementRouter.post('/:id/documents/pdf', (req, res, next) => documentController.requestPdf(req, res, next));
+agreementRouter.post('/:id/documents/pdf', pdfGenerationRateLimiter, (req, res, next) => documentController.requestPdf(req, res, next));
 agreementRouter.get('/:id/documents', (req, res, next) => documentController.listAgreementDocuments(req, res, next));
 agreementRouter.get('/:id/documents/:documentId', (req, res, next) => documentController.getDocument(req, res, next));
 agreementRouter.get('/:id/documents/:documentId/download', (req, res, next) => documentController.downloadDocument(req, res, next));
