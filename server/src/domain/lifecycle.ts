@@ -39,10 +39,10 @@ export const TERMINAL_STATUSES: AgreementStatus[] = [
  * Valid transitions defined across the entire Agree2Met platform blueprint.
  */
 export const ALLOWED_TRANSITIONS: Record<AgreementStatus, AgreementStatus[]> = {
-  DRAFT: ['PENDING_REVIEW', 'CANCELLED'],
-  PENDING_REVIEW: ['DRAFT', 'SENT', 'CANCELLED'],
-  SENT: ['AWAITING_SIGNATURES', 'CANCELLED', 'EXPIRED'],
-  AWAITING_SIGNATURES: ['PARTIALLY_SIGNED', 'COMPLETED', 'REJECTED', 'CANCELLED', 'EXPIRED'],
+  DRAFT: ['PENDING_REVIEW', 'SENT', 'AWAITING_SIGNATURES', 'CANCELLED'],
+  PENDING_REVIEW: ['DRAFT', 'SENT', 'AWAITING_SIGNATURES', 'CANCELLED'],
+  SENT: ['AWAITING_SIGNATURES', 'PARTIALLY_SIGNED', 'COMPLETED', 'REJECTED', 'CANCELLED', 'EXPIRED'],
+  AWAITING_SIGNATURES: ['PARTIALLY_SIGNED', 'COMPLETED', 'REJECTED', 'CANCELLED', 'EXPIRED', 'DRAFT'],
   PARTIALLY_SIGNED: ['COMPLETED', 'REJECTED', 'CANCELLED', 'EXPIRED'],
   COMPLETED: [],
   REJECTED: [],
@@ -51,15 +51,14 @@ export const ALLOWED_TRANSITIONS: Record<AgreementStatus, AgreementStatus[]> = {
 };
 
 /**
- * Valid transitions reachable via the API in Phase 5.
- * Signing, dispatch, and execution transitions are deferred to Phase 6 and beyond.
+ * Valid transitions reachable via the API in Phase 7.
  */
 export const PHASE_5_ALLOWED_TRANSITIONS: Record<AgreementStatus, AgreementStatus[]> = {
-  DRAFT: ['PENDING_REVIEW', 'CANCELLED'],
-  PENDING_REVIEW: ['DRAFT', 'CANCELLED'],
-  SENT: [],
-  AWAITING_SIGNATURES: [],
-  PARTIALLY_SIGNED: [],
+  DRAFT: ['PENDING_REVIEW', 'SENT', 'AWAITING_SIGNATURES', 'CANCELLED'],
+  PENDING_REVIEW: ['DRAFT', 'SENT', 'AWAITING_SIGNATURES', 'CANCELLED'],
+  SENT: ['AWAITING_SIGNATURES', 'CANCELLED', 'EXPIRED'],
+  AWAITING_SIGNATURES: ['CANCELLED', 'EXPIRED'],
+  PARTIALLY_SIGNED: ['CANCELLED', 'EXPIRED'],
   COMPLETED: [],
   REJECTED: [],
   CANCELLED: [],

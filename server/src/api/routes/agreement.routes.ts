@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { agreementController } from '../controllers/agreement.controller.js';
 import { documentController } from '../controllers/document.controller.js';
+import { collaborationController } from '../controllers/collaboration.controller.js';
 import { authenticate, requireOrgMember } from '../middlewares/auth.middleware.js';
 import { pdfGenerationRateLimiter } from '../middlewares/rate-limiter.middleware.js';
 
@@ -51,3 +52,10 @@ agreementRouter.delete('/:id', (req, res, next) => agreementController.deleteAgr
 // Historical version snapshots
 agreementRouter.get('/:id/versions', (req, res, next) => agreementController.listVersions(req, res, next));
 agreementRouter.get('/:id/versions/:versionNumber', (req, res, next) => agreementController.getVersion(req, res, next));
+
+// Phase 7 Collaboration & Electronic Signing (Creator APIs)
+agreementRouter.post('/:id/send', (req, res, next) => collaborationController.sendForSignature(req, res, next));
+agreementRouter.post('/:id/invitations/:partyId/resend', (req, res, next) => collaborationController.resendInvitation(req, res, next));
+agreementRouter.delete('/:id/invitations/:partyId', (req, res, next) => collaborationController.revokeInvitation(req, res, next));
+agreementRouter.get('/:id/signing-status', (req, res, next) => collaborationController.getSigningStatus(req, res, next));
+agreementRouter.post('/:id/cancel', (req, res, next) => collaborationController.cancelAgreement(req, res, next));

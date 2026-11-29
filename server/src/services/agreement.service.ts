@@ -973,6 +973,16 @@ export class AgreementService {
         data: updateData,
       });
 
+      if (targetStatus === 'CANCELLED') {
+        await tx.signatureRequest.updateMany({
+          where: {
+            agreementId,
+            status: { in: ['PENDING', 'SENT', 'VIEWED', 'CONSENTED'] },
+          },
+          data: { status: 'REVOKED' },
+        });
+      }
+
       // Updated full object for snapshot
       const updatedAgreement = {
         ...agreement,
