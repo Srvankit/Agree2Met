@@ -649,3 +649,308 @@ All API responses follow a uniform JSON envelope:
   - `page`, `limit`, `status`, `categoryId`, `from`, `to`.
 - **Response Body (200 OK):** Returns paginated list of matching agreements and `meta` pagination envelope.
 
+---
+
+## 9. Collaboration & Electronic Signing APIs (Phase 7)
+
+### 9.1 Creator Collaboration Endpoints
+
+#### `POST /api/v1/agreements/:id/send`
+- **Access Control:** Authenticated (Owner, Admin, or Draft Creator)
+- **Description:** Freezes agreement content into an immutable version snapshot, generates 32-byte cryptographically secure random invitation tokens, hashes tokens via SHA-256 for database persistence, transitions status to `AWAITING_SIGNATURES`, and dispatches initial invitations (PARALLEL: all signers; SEQUENTIAL: first sequence tier only).
+- **Request Headers:** `X-Organization-ID: <org_id>`
+- **Request Body:**
+```json
+{
+  "expiryDays": 30,
+  "message": "Please review and execute the Master Services Agreement."
+}
+```
+- **Response Body (200 OK):**
+```json
+{
+  "success": true,
+  "data": {
+    "agreement": {
+      "id": "c8a14963-3d0d-45bf-a621-e8d1976a26df",
+      "status": "AWAITING_SIGNATURES",
+      "rowVersion": 2
+    },
+    "invitationsSent": 2,
+    "totalSigners": 2
+  },
+  "message": "Agreement sent for signature. 2 invitations dispatched."
+}
+```
+
+---
+
+#### `POST /api/v1/agreements/:id/invitations/:partyId/resend`
+- **Access Control:** Authenticated (Tenant Member)
+- **Description:** Rotates invitation token, invalidates old token, sets new 30-day expiration, enforces a 10-minute cooldown (returns 429 `COOLDOWN_ACTIVE` if called within 10 minutes of previous dispatch), and sends email via BullMQ.
+- **Request Headers:** `X-Organization-ID: <org_id>`
+- **Response Body (200 OK):**
+```json
+{
+  "success": true,
+  "data": {
+    "invitation": {
+      "id": "party-uuid",
+      "status": "SENT",
+      "sentAt": "2026-11-29T18:00:00.000Z"
+    }
+  },
+  "message": "Invitation resent successfully."
+}
+```
+
+---
+
+#### `DELETE /api/v1/agreements/:id/invitations/:partyId`
+- **Access Control:** Authenticated (Owner, Admin, or Creator)
+- **Description:** Revokes outstanding invitation for a counterparty, transitions party request status to `REVOKED`, nullifies tokens, and appends `INVITATION_REVOKED` to audit trail.
+- **Request Headers:** `X-Organization-ID: <org_id>`
+- **Response Body (200 OK):**
+```json
+{
+  "success": true,
+  "data": { "success": true },
+  "message": "Invitation revoked successfully."
+}
+```
+
+---
+
+#### `GET /api/v1/agreements/:id/signing-status`
+- **Access Control:** Authenticated (Tenant Member)
+- **Description:** Returns live participation status across all parties. Never exposes raw invitation tokens, token hashes, or access codes.
+- **Request Headers:** `X-Organization-ID: <org_id>`
+- **Response Body (200 OK):**
+```json
+{
+  "success": true,
+  "data": {
+    "agreementId": "c8a14963-3d0d-45bf-a621-e8d1976a26df",
+    "status": "AWAITING_SIGNATURES",
+    "totalSignersCount": 2,
+    "completedSignersCount": 1,
+    "participants": [
+      {
+        "id": "party-1-uuid",
+        "name": "Alex Morgan",
+        "email": "alex@client.com",
+        "role": "SIGNER",
+        "signingSequence": 1,
+        "status": "SIGNED",
+        "sentAt": "2026-11-29T10:00:00.000Z",
+        "firstViewedAt": "2026-11-29T10:15:00.000Z",
+        "consentedAt": "2026-11-29T10:16:00.000Z",
+        "signedAt": "2026-11-29T10:20:00.000Z",
+        "canResend": false,
+        "cooldownRemainingSeconds": 0
+      },
+      {
+        "id": "party-2-uuid",
+        "name": "Jordan Lee",
+        "email": "jordan@vendor.com",
+        "role": "SIGNER",
+        "signingSequence": 2,
+        "status": "SENT",
+        "sentAt": "2026-11-29T10:20:00.000Z",
+        "firstViewedAt": null,
+        "consentedAt": null,
+        "signedAt": null,
+        "canResend": true,
+        "cooldownRemainingSeconds": 0
+      }
+    ]
+  }
+}
+```
+
+---
+
+#### `POST /api/v1/agreements/:id/cancel`
+- **Access Control:** Authenticated (Owner, Admin, or Creator)
+- **Description:** Immediately revokes all active signing requests, transitions agreement status to `CANCELLED`, records cancellation reason, and appends `AGREEMENT_CANCELLED` to audit trail.
+- **Request Headers:** `X-Organization-ID: <org_id>`
+- **Request Body:**
+```json
+{
+  "reason": "Commercial renegotiation in progress"
+}
+```
+- **Response Body (200 OK):**
+```json
+{
+  "success": true,
+  "data": {
+    "agreement": {
+      "id": "c8a14963-3d0d-45bf-a621-e8d1976a26df",
+      "status": "CANCELLED",
+      "cancellationReason": "Commercial renegotiation in progress"
+    }
+  },
+  "message": "Agreement cancelled successfully."
+}
+```
+
+---
+
+### 9.2 Public Signing Portal Endpoints
+
+Public signing endpoints are unauthenticated (no login session required) and protected via signing tokens delivered in request body or `X-Signing-Token` header. Rate limiting: 30 requests/minute per IP (`signingRateLimiter`).
+
+#### `POST /api/v1/signing/open`
+- **Description:** Resolves signing invitation by hashing incoming token and matching `invitationTokenHash`. Enforces token expiration, access code verification (5 attempts max before lockout), records `firstViewedAt` on initial visit, and sets security headers `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
+- **Request Body:**
+```json
+{
+  "token": "4a8c9e...",
+  "accessCode": "123456"
+}
+```
+- **Response Body (200 OK):**
+```json
+{
+  "success": true,
+  "data": {
+    "session": {
+      "participantId": "party-uuid",
+      "name": "Alex Morgan",
+      "email": "alex@client.com",
+      "role": "SIGNER",
+      "status": "VIEWED",
+      "signingSequence": 1,
+      "requiresAccessCode": false,
+      "hasConsented": false,
+      "hasSigned": false,
+      "document": {
+        "id": "agr-uuid",
+        "referenceNumber": "A2M-2026-0001",
+        "title": "Master Services Agreement",
+        "clauses": [ ... ],
+        "parties": [ ... ]
+      },
+      "consentDisclosure": "By checking this box, I acknowledge that I am agreeing to conduct this transaction electronically pursuant to ESIGN and UETA..."
+    }
+  }
+}
+```
+
+---
+
+#### `POST /api/v1/signing/consent`
+- **Description:** Records affirmative electronic signature disclosure consent with timestamp and SHA-256 hash.
+- **Request Body:**
+```json
+{
+  "token": "4a8c9e..."
+}
+```
+- **Response Body (200 OK):**
+```json
+{
+  "success": true,
+  "data": {
+    "success": true,
+    "consentedAt": "2026-11-29T10:16:00.000Z"
+  },
+  "message": "Electronic consent recorded successfully."
+}
+```
+
+---
+
+#### `POST /api/v1/signing/sign`
+- **Description:** Electronically signs agreement. Uses interactive database transaction with `SELECT ... FOR UPDATE` row locking to guarantee serial execution. Stores signature image in private S3 bucket (`signatures/:orgId/:agrId/:partyId.png`), hashes image and canonical document, appends `AGREEMENT_SIGNED` audit event, advances sequential queue (if applicable), and transitions agreement to `COMPLETED` when last signer signs (enqueuing executed PDF job).
+- **Request Body:**
+```json
+{
+  "token": "4a8c9e...",
+  "signatureType": "DRAWN",
+  "signatureImageBase64": "data:image/png;base64,iVBORw0KGgo..."
+}
+```
+- **Response Body (200 OK):**
+```json
+{
+  "success": true,
+  "data": {
+    "success": true,
+    "status": "COMPLETED",
+    "signedAt": "2026-11-29T10:20:00.000Z"
+  },
+  "message": "Document successfully signed."
+}
+```
+
+---
+
+#### `POST /api/v1/signing/decline`
+- **Description:** Declines to sign the agreement. Minimum 5-character reason required. Transitions agreement to `REJECTED`, revokes remaining outstanding invitation tokens, and appends `AGREEMENT_DECLINED` audit event.
+- **Request Body:**
+```json
+{
+  "token": "4a8c9e...",
+  "reason": "Payment milestones in Section 3 are unacceptable."
+}
+```
+- **Response Body (200 OK):**
+```json
+{
+  "success": true,
+  "data": {
+    "success": true,
+    "status": "REJECTED",
+    "declinedAt": "2026-11-29T10:25:00.000Z"
+  },
+  "message": "Agreement declined."
+}
+```
+
+---
+
+#### `POST /api/v1/signing/review`
+- **Description:** Reviewer/Approver submits decision (`APPROVED` or `CHANGES_REQUESTED`) with optional commentary.
+- **Request Body:**
+```json
+{
+  "token": "4a8c9e...",
+  "decision": "APPROVED",
+  "comment": "All commercial terms verified."
+}
+```
+- **Response Body (200 OK):**
+```json
+{
+  "success": true,
+  "data": {
+    "success": true,
+    "decision": "APPROVED"
+  },
+  "message": "Review submitted successfully."
+}
+```
+
+---
+
+#### `POST /api/v1/signing/download`
+- **Description:** Returns a 5-minute presigned download URL for the final executed PDF. Accessible only when agreement is `COMPLETED`.
+- **Request Body:**
+```json
+{
+  "token": "4a8c9e..."
+}
+```
+- **Response Body (200 OK):**
+```json
+{
+  "success": true,
+  "data": {
+    "downloadUrl": "http://localhost:9000/agree2met-dev/documents/...presigned...",
+    "expiresIn": 300
+  }
+}
+```
+

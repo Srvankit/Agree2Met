@@ -28,6 +28,7 @@
 - [ADR-018: Optimistic Concurrency Control & Version Snapshotting Architecture](#adr-018-optimistic-concurrency-control--version-snapshotting-architecture)
 - [ADR-019: Hardened Headless Chromium PDF Generation Pipeline & Sandboxing](#adr-019-hardened-headless-chromium-pdf-generation-pipeline--sandboxing)
 - [ADR-020: PostgreSQL Trigram GIN Search & Bulk Mutation Isolation](#adr-020-postgresql-trigram-gin-search--bulk-mutation-isolation)
+- [ADR-021: Public Guest Signing Portal, Token URL Fragment Stripping & Concurrency Row-Locking](#adr-021-public-guest-signing-portal-token-url-fragment-stripping--concurrency-row-locking)
 - [Shared Contracts Plan & API Synchronization](#shared-contracts-plan--api-synchronization)
 - [Frontend Service to Backend API Mapping](#frontend-service-to-backend-api-mapping)
 
@@ -498,6 +499,41 @@ Users require instant fuzzy search across thousands of agreements by title, refe
 
 ---
 
+## ADR-021: Public Guest Signing Portal, Token URL Fragment Stripping & Concurrency Row-Locking
+
+### Context
+Electronic signing requires counterparties (frequently guest users without Agree2Met accounts) to view agreements, provide affirmative consent under the ESIGN Act and UETA, submit legal signatures (drawn, typed, or uploaded), and execute documents. This workflow introduces specific architectural requirements:
+1. Public signing links must not leak sensitive tokens in server access logs or HTTP `Referer` headers.
+2. Signers submitting signatures concurrently must not cause race conditions, duplicate status transitions, or corrupt sequential signing queues.
+3. Hardened Puppeteer PDF worker prevents external HTTP requests, requiring offline signature asset injection.
+4. Final executed agreements must contain an immutable Certificate of Completion detailing signers, timestamps, IPs, and cryptographic digests.
+
+### Evaluated Alternatives
+1. **Query Parameter Token Delivery (`/sign?token=xyz`):**
+   - *Drawback:* Query parameters are sent over the wire to servers, recorded in web server and CDN access logs, and leaked via `Referer` headers when clicking external links.
+2. **Optimistic Locking via `rowVersion` for Signing:**
+   - *Drawback:* If two signers submit concurrently in parallel signing, one signer will receive an HTTP 409 conflict, requiring a manual page reload and re-signing.
+3. **External S3 URLs in Puppeteer Template:**
+   - *Drawback:* Puppeteer runs in an offline hardened mode (`page.setRequestInterception(true)` aborting all non-data requests). External S3 image fetches would be blocked by the client sandbox.
+
+### Decision
+1. **URL Fragment Token Delivery & Immediate Client Stripping:**
+   - Signing invitation links are formatted as `https://app.agree2met.com/sign#<32_byte_hex_token>`.
+   - Browser URL fragments are never transmitted to web servers in HTTP request lines.
+   - Upon page mount, the frontend reads `window.location.hash`, immediately strips it from the browser URL bar via `window.history.replaceState(null, '', window.location.pathname)`, and passes the token exclusively via request body or `X-Signing-Token` header.
+   - The database stores only SHA-256 hashes of invitation tokens (`invitationTokenHash`), protecting links even in the event of database snapshot exposure.
+2. **Pessimistic Concurrency Row-Locking on Final Sign Step:**
+   - The `signDocument` transaction executes `SELECT id FROM agreements WHERE id = ... FOR UPDATE` before inspecting signature requests and calculating completed signers.
+   - Serializes concurrent signature submissions without throwing 409 conflicts to end users.
+3. **Offline In-Memory Signature Embedding:**
+   - Puppeteer renders PDFs with `javaScriptEnabled: false` and external network interception aborting all network traffic.
+   - The PDF background worker fetches signature images from private S3 storage directly in Node.js, converting them to `data:image/png;base64,...` data URIs prior to HTML template compilation.
+4. **Certificate of Completion:**
+   - Completed agreements compile an executed PDF featuring signature blocks followed by a dedicated Certificate of Completion.
+   - The certificate contains document SHA-256 digests, participant verification log (viewed, consented, signed timestamps, IP addresses, user agents, signature hashes), cryptographic audit trail head hash, and legal enforceability declarations under ESIGN and UETA.
+
+---
+
 ## Shared Contracts Plan & API Synchronization
 
 With both the backend (`server/`) and frontend (`client/`) utilizing TypeScript, Agree2Met establishes a robust shared contract strategy to guarantee schema parity without code duplication:
@@ -567,6 +603,17 @@ The following table maps the frontend service layer (`client/src/services/`) to 
 | **documentsService.ts** | `requestPdf()` | `POST` | `/api/v1/agreements/:id/documents/pdf` | `{ versionNumber, templateVersion }` | `{ data: AgreementDocumentItem }` | **Implemented (Phase 6)** |
 | **documentsService.ts** | `downloadDocument()`| `GET` | `/api/v1/documents/:id/download` | None | `{ downloadUrl, filename }` | **Implemented (Phase 6)** |
 | **documentsService.ts** | `listOrganizationDocuments()`| `GET` | `/api/v1/documents` | Query: `?page=&limit=&status=&search=` | `{ documents: AgreementDocumentItem[], pagination }` | **Implemented (Phase 6)** |
+| **agreementsService.ts**| `sendAgreementForSignature()`| `POST`| `/api/v1/agreements/:id/send` | `{ expiryDays, message }` | `{ agreement, invitationsSent, totalSigners }` | **Implemented (Phase 7)** |
+| **agreementsService.ts**| `getSigningStatus()` | `GET` | `/api/v1/agreements/:id/signing-status` | Route param: `id` | `{ agreementId, status, participants: [...] }` | **Implemented (Phase 7)** |
+| **agreementsService.ts**| `resendInvitation()` | `POST` | `/api/v1/agreements/:id/invitations/:partyId/resend` | Route params: `id`, `partyId` | `{ invitation }` | **Implemented (Phase 7)** |
+| **agreementsService.ts**| `revokeInvitation()` | `DELETE`| `/api/v1/agreements/:id/invitations/:partyId` | Route params: `id`, `partyId` | `{ success: true }` | **Implemented (Phase 7)** |
+| **agreementsService.ts**| `cancelAgreement()` | `POST` | `/api/v1/agreements/:id/cancel` | `{ reason }` | `{ agreement }` | **Implemented (Phase 7)** |
+| **signingService.ts**   | `openSigning()` | `POST` | `/api/v1/signing/open` | `{ token, accessCode }` | `{ session: SigningSession }` | **Implemented (Phase 7)** |
+| **signingService.ts**   | `giveConsent()` | `POST` | `/api/v1/signing/consent` | `{ token }` | `{ success: true, consentedAt }` | **Implemented (Phase 7)** |
+| **signingService.ts**   | `signDocument()` | `POST` | `/api/v1/signing/sign` | `{ token, signatureType, signatureImageBase64, ... }` | `{ success: true, status, signedAt }` | **Implemented (Phase 7)** |
+| **signingService.ts**   | `declineDocument()` | `POST` | `/api/v1/signing/decline` | `{ token, reason }` | `{ success: true, status, declinedAt }` | **Implemented (Phase 7)** |
+| **signingService.ts**   | `submitReview()` | `POST` | `/api/v1/signing/review` | `{ token, decision, comment }` | `{ success: true, decision }` | **Implemented (Phase 7)** |
+| **signingService.ts**   | `downloadDocument()` | `POST` | `/api/v1/signing/download` | `{ token }` | `{ downloadUrl, expiresIn }` | **Implemented (Phase 7)** |
 | **aiService** | `draftClause()` | `POST` | `/api/v1/ai/draft-clause` | `{ prompt, category, context }` | `{ clause: { title, body, explanation } }` | Mocked (Target Phase 9) |
 | **aiService** | `analyzeRisk()` | `POST` | `/api/v1/ai/analyze-risks` | `{ agreement_id }` | `{ risks: RiskItem[], disclaimer: string }` | Mocked (Target Phase 9) |
 | **notificationsService**| `listNotifications()`| `GET` | `/api/v1/notifications` | Query: `?read=false` | `{ notifications: Notification[], unread_count }`| Mocked (Target Phase 8) |
