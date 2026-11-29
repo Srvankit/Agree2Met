@@ -37,3 +37,14 @@ if (typeof HTMLCanvasElement !== "undefined") {
   } as any);
   HTMLCanvasElement.prototype.toDataURL = () => "data:image/png;base64,mock";
 }
+
+if (typeof HTMLDialogElement !== "undefined") {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute("open", "");
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute("open");
+    this.open = false;
+  };
+}

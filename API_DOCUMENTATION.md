@@ -108,6 +108,7 @@ All API responses follow a uniform JSON envelope:
 | **Analytics** | `GET` | `/analytics/export.csv` | Stream RFC 4180 CSV with formula injection defense | Authenticated |
 | **Agreements**| `GET` | `/agreements` | Paginated list with filtering & search | Authenticated |
 | **Agreements**| `POST` | `/agreements` | Create draft agreement (Wizard save) | Authenticated |
+| **Agreements**| `POST` | `/agreements/bulk` | Bulk mutate agreements (archive, unarchive, delete-draft) | Creator / Admin |
 | **Agreements**| `GET` | `/agreements/:id` | Get full agreement details, clauses, parties | Authenticated |
 | **Agreements**| `PUT` | `/agreements/:id` | Update agreement details and clauses (Drafts only)| Creator / Admin |
 | **Agreements**| `PATCH`| `/agreements/:id/status` | Execute state transition (Send, Cancel) | Creator / Admin |
@@ -115,8 +116,12 @@ All API responses follow a uniform JSON envelope:
 | **Agreements**| `POST` | `/agreements/:id/archive` | Archive agreement (hide from active views) | Creator / Admin |
 | **Agreements**| `POST` | `/agreements/:id/unarchive` | Unarchive agreement | Creator / Admin |
 | **Agreements**| `DELETE`| `/agreements/:id` | Delete draft agreement (Draft only, no audit) | Creator / Admin |
-| **Agreements**| `GET` | `/agreements/:id/pdf` | Stream or download compiled PDF | Authenticated |
+| **Agreements**| `POST` | `/agreements/:id/documents/pdf` | Request idempotent compiled PDF document generation | Authenticated |
+| **Agreements**| `GET` | `/agreements/:id/documents` | List compiled PDF documents & attachments for agreement | Authenticated |
 | **Agreements**| `GET` | `/agreements/:id/audit` | Fetch complete tamper-evident audit trail | Authenticated |
+| **Documents** | `GET` | `/documents` | Paginated organization document library | Authenticated |
+| **Documents** | `GET` | `/documents/:id` | Retrieve status, page count, and metadata of document | Authenticated |
+| **Documents** | `GET` | `/documents/:id/download` | Generate short-lived presigned download URL for document | Authenticated |
 | **Parties** | `POST` | `/agreements/:id/parties/:partyId/invite` | Send initial invitation email to participant | Creator / Admin |
 | **Parties** | `POST` | `/agreements/:id/parties/:partyId/resend-invite` | Resend invitation email | Creator / Admin |
 | **Parties** | `DELETE`| `/agreements/:id/parties/:partyId/invite` | Revoke invitation token | Creator / Admin |
@@ -465,3 +470,182 @@ All API responses follow a uniform JSON envelope:
 }
 ```
 - **Error Codes:** `400 Bad Request` (Empty clause), `429 Too Many Requests` (AI usage quota reached), `503 Service Unavailable` (Upstream AI provider error).
+
+---
+
+### 3.7 Agreement Management, Search & PDF Generation Engines (Phase 6)
+
+#### `POST /api/v1/agreements/bulk`
+- **Access Control:** Authenticated (Requires Creator role for drafts/archive or Org Admin)
+- **Request Headers:** `Content-Type: application/json`, `X-Requested-With: XMLHttpRequest`, `X-Organization-ID: <org_id>`
+- **Request Body:**
+```json
+{
+  "action": "archive",
+  "agreementIds": [
+    "c8a14963-3d0d-45bf-a621-e8d1976a26df",
+    "f1b8022a-cf3c-41ad-a2f0-7b2432924fa6"
+  ]
+}
+```
+*Allowed actions:* `"archive"`, `"unarchive"`, `"delete-draft"`.
+- **Response Body (200 OK):**
+```json
+{
+  "success": true,
+  "data": {
+    "action": "archive",
+    "successCount": 2,
+    "failureCount": 0,
+    "successful": [
+      "c8a14963-3d0d-45bf-a621-e8d1976a26df",
+      "f1b8022a-cf3c-41ad-a2f0-7b2432924fa6"
+    ],
+    "failed": []
+  },
+  "message": "Bulk archive completed: 2 succeeded, 0 failed."
+}
+```
+- **Error Codes:** `400 Bad Request` (Invalid action or empty list), `403 Forbidden` (Insufficient permissions).
+
+---
+
+#### `POST /api/v1/agreements/:id/documents/pdf`
+- **Access Control:** Authenticated (Member of tenant organization)
+- **Request Headers:** `Content-Type: application/json`, `X-Requested-With: XMLHttpRequest`, `X-Organization-ID: <org_id>`
+- **Request Body (Optional):**
+```json
+{
+  "versionNumber": 1,
+  "templateVersion": "standard"
+}
+```
+- **Response Body (202 Accepted if queued / 200 OK if already generated):**
+```json
+{
+  "success": true,
+  "data": {
+    "id": "761c56cb-efd9-4824-9dfa-977ca226d97e",
+    "organizationId": "1b582697-3f9e-4c7b-b5d7-b3531bfa2b73",
+    "agreementId": "c8a14963-3d0d-45bf-a621-e8d1976a26df",
+    "agreementVersionId": "486c9d72-b8d4-4ae4-bd2e-503ce37c0908",
+    "documentType": "GENERATED_PDF",
+    "status": "PROCESSING",
+    "storageKey": null,
+    "fileSizeBytes": null,
+    "sha256": null,
+    "pageCount": null,
+    "requestedBy": "00000000-0000-0000-0000-000000000001",
+    "templateVersion": "standard",
+    "generatedAt": null,
+    "createdAt": "2026-11-28T18:15:20.123Z"
+  },
+  "message": "PDF compilation initiated."
+}
+```
+- **Error Codes:** `404 Not Found` (Agreement or version not found), `403 Forbidden` (Cross-tenant access).
+
+---
+
+#### `GET /api/v1/documents/:id`
+- **Access Control:** Authenticated (Member of tenant organization)
+- **Request Headers:** `X-Organization-ID: <org_id>`
+- **Response Body (200 OK):**
+```json
+{
+  "success": true,
+  "data": {
+    "id": "761c56cb-efd9-4824-9dfa-977ca226d97e",
+    "organizationId": "1b582697-3f9e-4c7b-b5d7-b3531bfa2b73",
+    "agreementId": "c8a14963-3d0d-45bf-a621-e8d1976a26df",
+    "agreementVersionId": "486c9d72-b8d4-4ae4-bd2e-503ce37c0908",
+    "documentType": "GENERATED_PDF",
+    "status": "READY",
+    "storageKey": "documents/1b582697-3f9e-4c7b-b5d7-b3531bfa2b73/c8a14963-3d0d-45bf-a621-e8d1976a26df/v1-pdf-standard.pdf",
+    "fileSizeBytes": 54829,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "pageCount": 3,
+    "requestedBy": "00000000-0000-0000-0000-000000000001",
+    "templateVersion": "standard",
+    "generatedAt": "2026-11-28T18:15:23.456Z",
+    "createdAt": "2026-11-28T18:15:20.123Z",
+    "agreement": {
+      "id": "c8a14963-3d0d-45bf-a621-e8d1976a26df",
+      "referenceNumber": "A2M-2026-0001",
+      "title": "Master Services Agreement",
+      "status": "DRAFT"
+    },
+    "agreementVersion": {
+      "versionNumber": 1,
+      "createdAt": "2026-11-28T18:00:00.000Z"
+    }
+  }
+}
+```
+
+---
+
+#### `GET /api/v1/documents/:id/download`
+- **Access Control:** Authenticated (Member of tenant organization)
+- **Request Headers:** `X-Organization-ID: <org_id>`
+- **Response Body (200 OK):**
+```json
+{
+  "success": true,
+  "data": {
+    "downloadUrl": "http://127.0.0.1:9000/agree2met-dev/documents/...?...X-Amz-Signature=...",
+    "filename": "Agreement_A2M-2026-0001_v1.pdf"
+  }
+}
+```
+*Note:* The presigned download URL expires in 300 seconds (5 minutes) and enforces `Content-Disposition: attachment; filename="<sanitized_name>"`.
+
+---
+
+#### `GET /api/v1/documents`
+- **Access Control:** Authenticated (Member of tenant organization)
+- **Query Parameters:** `page` (default 1), `limit` (default 10, max 100), `status` (`PENDING`, `PROCESSING`, `READY`, `FAILED`), `search` (filter on agreement title or reference number).
+- **Request Headers:** `X-Organization-ID: <org_id>`
+- **Response Body (200 OK):**
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": "761c56cb-efd9-4824-9dfa-977ca226d97e",
+      "organizationId": "1b582697-3f9e-4c7b-b5d7-b3531bfa2b73",
+      "agreementId": "c8a14963-3d0d-45bf-a621-e8d1976a26df",
+      "documentType": "GENERATED_PDF",
+      "status": "READY",
+      "fileSizeBytes": 54829,
+      "pageCount": 3,
+      "templateVersion": "standard",
+      "generatedAt": "2026-11-28T18:15:23.456Z",
+      "agreement": {
+        "id": "c8a14963-3d0d-45bf-a621-e8d1976a26df",
+        "referenceNumber": "A2M-2026-0001",
+        "title": "Master Services Agreement",
+        "status": "DRAFT"
+      }
+    }
+  ],
+  "meta": {
+    "total": 1,
+    "page": 1,
+    "limit": 10,
+    "totalPages": 1
+  }
+}
+```
+
+---
+
+#### `GET /api/v1/agreements` (PostgreSQL Trigram GIN Search)
+- **Access Control:** Authenticated
+- **Query Parameters:**
+  - `q`: Search query matched across agreement title, reference number, counterparty name, and counterparty company name. Uses PostgreSQL `pg_trgm` GIN indexes. Special SQL wildcard characters (`%`, `_`, `\`) are strictly escaped.
+  - `sortBy`: `'createdAt'`, `'title'`, `'status'`, `'expirationDate'`, `'referenceNumber'`, or `'relevance'`.
+  - `sortOrder`: `'asc'` or `'desc'`.
+  - `page`, `limit`, `status`, `categoryId`, `from`, `to`.
+- **Response Body (200 OK):** Returns paginated list of matching agreements and `meta` pagination envelope.
+

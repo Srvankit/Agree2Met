@@ -8,6 +8,7 @@ import { canEdit, canDelete, validActions, canWrite } from '../../domain/lifecyc
 import { download, documentText, money, dateLabel } from '../../services/mock';
 import { isServiceReal } from '../../services/serviceMode';
 import { agreementsService } from '../../services/agreementsService';
+import { documentsService } from '../../services/documentsService';
 import s from '../../pages/pages.module.css';
 
 export function AgreementActions({ agreement: a }) {
@@ -100,6 +101,28 @@ export function AgreementActions({ agreement: a }) {
     toast('Agreement deleted');
   }
 
+  async function downloadPdf() {
+    if (documentsService.isReal()) {
+      try {
+        toast('Requesting PDF generation...');
+        const doc = await documentsService.requestPdf(a.id, {}, data.org);
+        let readyDoc = doc;
+        if (doc.status !== 'READY') {
+          toast('Rendering PDF document...');
+          readyDoc = await documentsService.pollPdfUntilReady(doc.id, 30, 1500, data.org);
+        }
+        const dl = await documentsService.downloadDocument(readyDoc.id, data.org);
+        await documentsService.triggerBrowserDownload(dl.downloadUrl, dl.filename);
+        toast('PDF downloaded successfully');
+      } catch (err) {
+        toast(err.message || 'Failed to download PDF');
+      }
+      return;
+    }
+
+    download(`${a.id}.txt`, documentText(a));
+  }
+
   const isEditable = canEdit(a.status);
   const isDeletable = canDelete(a.status);
   const canCancel =
@@ -151,8 +174,8 @@ export function AgreementActions({ agreement: a }) {
         </>
       )}
 
-      <Button variant="ghost" icon={Download} onClick={() => download(`${a.id}.txt`, documentText(a))}>
-        Download document
+      <Button variant="ghost" icon={Download} onClick={downloadPdf}>
+        Download PDF
       </Button>
     </Menu>
   );

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { agreementController } from '../controllers/agreement.controller.js';
+import { documentController } from '../controllers/document.controller.js';
 import { authenticate, requireOrgMember } from '../middlewares/auth.middleware.js';
 
 export const agreementRouter = Router();
@@ -10,8 +11,17 @@ agreementRouter.use(authenticate, requireOrgMember);
 // List agreements with pagination, filtering & sorting
 agreementRouter.get('/', (req, res, next) => agreementController.listAgreements(req, res, next));
 
+// Bulk agreement operations (archive, unarchive, delete-draft)
+agreementRouter.post('/bulk', (req, res, next) => agreementController.bulkAction(req, res, next));
+
 // Create agreement draft (with atomic reference number, v1 version snapshot, audit trail)
 agreementRouter.post('/', (req, res, next) => agreementController.createAgreement(req, res, next));
+
+// PDF Document Generation & Retrieval for Agreement
+agreementRouter.post('/:id/documents/pdf', (req, res, next) => documentController.requestPdf(req, res, next));
+agreementRouter.get('/:id/documents', (req, res, next) => documentController.listAgreementDocuments(req, res, next));
+agreementRouter.get('/:id/documents/:documentId', (req, res, next) => documentController.getDocument(req, res, next));
+agreementRouter.get('/:id/documents/:documentId/download', (req, res, next) => documentController.downloadDocument(req, res, next));
 
 // Single agreement details with parties, clauses, payment terms, and cryptographic audit trail
 agreementRouter.get('/:id', (req, res, next) => agreementController.getAgreementById(req, res, next));

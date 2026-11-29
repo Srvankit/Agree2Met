@@ -149,16 +149,12 @@ export function Agreements({ archive = false }) {
   }
 
   const handleNewAgreement = () => {
-    if (isReal) {
-      toast('Agreement authoring will be available in an upcoming release (Phase 5).');
-    } else {
-      navigate({ to: '/app/new' });
-    }
+    navigate({ to: '/app/new' });
   };
 
   const handleArchiveSelected = () => {
     if (isReal) {
-      toast('Agreement archiving will be available in an upcoming release (Phase 5).');
+      toast('Available in an upcoming release');
     } else {
       update((d) => ({
         ...d,

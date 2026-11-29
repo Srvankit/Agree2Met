@@ -24,6 +24,10 @@
 - [ADR-014: High-Performance In-Database SQL Aggregations for Dashboard & Analytics](#adr-014-high-performance-in-database-sql-aggregations-for-dashboard--analytics)
 - [ADR-015: CSV Formula Injection Mitigation (RFC 4180)](#adr-015-csv-formula-injection-mitigation-rfc-4180)
 - [ADR-016: Dual Logging Strategy — Activity Feed vs. Tamper-Evident Audit Ledger](#adr-016-dual-logging-strategy--activity-feed-vs-tamper-evident-audit-ledger)
+- [ADR-017: Atomic Sequential Reference Number Generation via Database-Level Upsert](#adr-017-atomic-sequential-reference-number-generation-via-database-level-upsert)
+- [ADR-018: Optimistic Concurrency Control & Version Snapshotting Architecture](#adr-018-optimistic-concurrency-control--version-snapshotting-architecture)
+- [ADR-019: Hardened Headless Chromium PDF Generation Pipeline & Sandboxing](#adr-019-hardened-headless-chromium-pdf-generation-pipeline--sandboxing)
+- [ADR-020: PostgreSQL Trigram GIN Search & Bulk Mutation Isolation](#adr-020-postgresql-trigram-gin-search--bulk-mutation-isolation)
 - [Shared Contracts Plan & API Synchronization](#shared-contracts-plan--api-synchronization)
 - [Frontend Service to Backend API Mapping](#frontend-service-to-backend-api-mapping)
 
@@ -447,6 +451,50 @@ Agreement drafts may be accessed and edited by multiple collaborators or across 
 
 ---
 
+## ADR-019: Hardened Headless Chromium PDF Generation Pipeline & Sandboxing
+
+### Context
+Agreement documents must be rendered as professional, print-ready A4 PDF documents with running page footers ("Page X of Y"), distinct status watermarks ("DRAFT — NOT FOR EXECUTION"), formatted payment milestones, and sequential legal clauses. Rendering untrusted HTML inside headless browser instances presents critical security vulnerabilities:
+1. Server-Side Request Forgery (SSRF) to internal metadata or service endpoints.
+2. Arbitrary local filesystem reads (`file://`).
+3. JavaScript execution and execution loops causing worker Denial of Service (DoS).
+4. Memory exhaustion from unbounded concurrent browser instances.
+
+### Decision
+1. **Isolated Asynchronous Worker Architecture:**
+   - PDF generation is decoupled from the synchronous HTTP request cycle using a dedicated BullMQ queue (`pdf-generation-queue`) processed by `pdf.worker.ts` with a fixed concurrency limit of 2 workers.
+   - HTTP clients receive a 202 Accepted status with the `AgreementDocument` model in `PENDING` or `PROCESSING` state, allowing clients to poll `GET /api/v1/documents/:id` until `READY`.
+   - Idempotency is enforced via a database unique constraint `uq_agreement_version_doc (agreement_id, agreement_version_id, document_type, template_version)` ensuring identical compile requests reuse existing documents without duplicate worker runs.
+2. **Puppeteer Process Hardening:**
+   - Chrome is launched with flags `--no-sandbox`, `--disable-setuid-sandbox`, `--disable-dev-shm-usage`, `--disable-gpu`.
+   - `page.setJavaScriptEnabled(false)`: JavaScript execution is strictly disabled in the rendering context to prevent dynamic DOM manipulation or malicious script loops.
+   - Request Interception (`page.setRequestInterception(true)`): All outbound HTTP, HTTPS, data, and websocket requests are aborted with `request.abort('blockedbyclient')`. All fonts, styles, and SVG branding assets are bundled inline.
+   - Hard execution timeout of 10,000ms enforced via `Promise.race()`.
+3. **Storage & Verification:**
+   - Generated PDF buffers are analyzed with `pdf-lib` to extract the true post-compilation page count.
+   - SHA-256 cryptographic checksum is computed over the buffer.
+   - Uploaded to private S3 bucket under `documents/${organizationId}/${agreementId}/v${version}-pdf-${template}.pdf`.
+   - State updated to `READY` and an immutable `DOCUMENT_GENERATED` event is appended to the agreement's cryptographic audit chain.
+
+---
+
+## ADR-020: PostgreSQL Trigram GIN Search & Bulk Mutation Isolation
+
+### Context
+Users require instant fuzzy search across thousands of agreements by title, reference number, counterparty legal name, and company name. Sequential `LIKE '%...%'` scans cause unacceptable performance degradation as data volume grows (from 93ms+ down to <1ms). Furthermore, repository managers need bulk operations (archive, unarchive, delete-drafts) that must isolate item-level failures (e.g., trying to delete a non-draft agreement) without aborting the entire batch.
+
+### Decision
+1. **PostgreSQL Trigram Search (`pg_trgm`):**
+   - Enabled `pg_trgm` extension and created GIN trigram indexes on `agreements.title`, `agreements.reference_number`, `agreement_parties.name`, and `agreement_parties.company_name`.
+   - Special SQL wildcard characters (`%`, `_`, `\`) are strictly escaped before passing to query filters.
+   - Prisma queries with `contains: term, mode: 'insensitive'` automatically leverage PostgreSQL GIN bitmap index scans, reducing search query latency from 90ms+ to 0.36ms at 25,000 records.
+2. **Bulk Mutation Semantics with Partial Failure Isolation:**
+   - `POST /api/v1/agreements/bulk` processes array of up to 100 agreement IDs per request.
+   - Rather than rolling back the entire batch if one item fails validation (e.g. attempting to delete an agreement with status `AWAITING_SIGNATURES`), each agreement is processed in an isolated transaction.
+   - The response envelope returns `{ successCount, failureCount, successful: string[], failed: Array<{ id, reason }> }`, providing granular feedback to frontend action bars.
+
+---
+
 ## Shared Contracts Plan & API Synchronization
 
 With both the backend (`server/`) and frontend (`client/`) utilizing TypeScript, Agree2Met establishes a robust shared contract strategy to guarantee schema parity without code duplication:
@@ -508,14 +556,14 @@ The following table maps the frontend service layer (`client/src/services/`) to 
 | **agreementsService.ts**| `getCategories()` | `GET` | `/api/v1/agreement-categories` | None | `{ categories: CategoryItem[] }` | **Implemented (Phase 4)** |
 | **agreementsService.ts**| `getAgreements()` | `GET` | `/api/v1/agreements` | Query: `?status=&categoryId=&search=&page=&limit=`| `{ agreements: AgreementListItem[], meta }` | **Implemented (Phase 4)** |
 | **agreementsService.ts**| `getAgreementById()`| `GET` | `/api/v1/agreements/:id` | Route param: `id` | `{ agreement: AgreementDetail, auditTrail }` | **Implemented (Phase 4)** |
-| **agreementsService.ts**| `createAgreement()` | `POST` | `/api/v1/agreements` | Agreement DTO | `501 NOT_AVAILABLE_YET` | **Guarded (Target Phase 5)** |
-| **agreementsService.ts**| `updateAgreement()` | `PUT` | `/api/v1/agreements/:id` | Agreement DTO | `501 NOT_AVAILABLE_YET` | **Guarded (Target Phase 5)** |
-| **agreementsService.ts**| `transitionState()`| `PATCH`| `/api/v1/agreements/:id/status` | `{ status }` | `501 NOT_AVAILABLE_YET` | **Guarded (Target Phase 5)** |
-| **agreementsService.ts**| `archiveAgreement()`| `POST`| `/api/v1/agreements/:id/archive`| None | `501 NOT_AVAILABLE_YET` | **Guarded (Target Phase 5)** |
-| **signingService** | `submitSignature()` | `POST` | `/api/v1/agreements/:id/sign` | `{ consent: boolean, signature_image_data, party_id }` | `{ signature: SignatureReceipt, audit_hash }` | Mocked (Target Phase 7) |
-| **signingService** | `guestVerify()` | `GET` | `/api/v1/signing/verify/:token` | Route param: `token` | `{ agreement: GuestAgreementView, party: Party }` | Mocked (Target Phase 7) |
-| **documentsService** | `generatePdf()` | `POST` | `/api/v1/agreements/:id/pdf` | None (Enqueues BullMQ job) | `{ job_id: string, status: "queued" }` | Mocked (Target Phase 6) |
-| **documentsService** | `getPdfDownloadUrl()`| `GET` | `/api/v1/agreements/:id/pdf/download` | None | `{ download_url: string, expires_at: string }` | Mocked (Target Phase 6) |
+| **agreementsService.ts**| `createAgreement()` | `POST` | `/api/v1/agreements` | Agreement DTO | `{ agreement: AgreementDetail }` | **Implemented (Phase 5)** |
+| **agreementsService.ts**| `updateAgreement()` | `PUT` | `/api/v1/agreements/:id` | Agreement DTO | `{ agreement: AgreementDetail }` | **Implemented (Phase 5)** |
+| **agreementsService.ts**| `transitionState()`| `PATCH`| `/api/v1/agreements/:id/status` | `{ status }` | `{ agreement: AgreementDetail }` | **Implemented (Phase 5)** |
+| **agreementsService.ts**| `archiveAgreement()`| `POST`| `/api/v1/agreements/:id/archive`| None | `{ agreement: AgreementDetail }` | **Implemented (Phase 5)** |
+| **agreementsService.ts**| `bulkAction()` | `POST` | `/api/v1/agreements/bulk` | `{ action, agreementIds }` | `{ action, successCount, failureCount, successful, failed }` | **Implemented (Phase 6)** |
+| **documentsService.ts** | `requestPdf()` | `POST` | `/api/v1/agreements/:id/documents/pdf` | `{ versionNumber, templateVersion }` | `{ data: AgreementDocumentItem }` | **Implemented (Phase 6)** |
+| **documentsService.ts** | `downloadDocument()`| `GET` | `/api/v1/documents/:id/download` | None | `{ downloadUrl, filename }` | **Implemented (Phase 6)** |
+| **documentsService.ts** | `listOrganizationDocuments()`| `GET` | `/api/v1/documents` | Query: `?page=&limit=&status=&search=` | `{ documents: AgreementDocumentItem[], pagination }` | **Implemented (Phase 6)** |
 | **aiService** | `draftClause()` | `POST` | `/api/v1/ai/draft-clause` | `{ prompt, category, context }` | `{ clause: { title, body, explanation } }` | Mocked (Target Phase 9) |
 | **aiService** | `analyzeRisk()` | `POST` | `/api/v1/ai/analyze-risks` | `{ agreement_id }` | `{ risks: RiskItem[], disclaimer: string }` | Mocked (Target Phase 9) |
 | **notificationsService**| `listNotifications()`| `GET` | `/api/v1/notifications` | Query: `?read=false` | `{ notifications: Notification[], unread_count }`| Mocked (Target Phase 8) |

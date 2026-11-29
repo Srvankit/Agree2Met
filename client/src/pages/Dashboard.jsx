@@ -157,11 +157,7 @@ export function Dashboard() {
   };
 
   const handleCreateAgreement = () => {
-    if (isReal) {
-      toast?.('Agreement creation will be available in an upcoming release (Phase 5).');
-    } else {
-      navigate({ to: '/app/new' });
-    }
+    navigate({ to: '/app/new' });
   };
 
   if (loading) {
