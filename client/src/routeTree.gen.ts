@@ -26,6 +26,7 @@ import { Route as AuthenticatedAccountRouteImport } from './routes/_authenticate
 import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppPageRouteImport } from './routes/app.$page'
 import { Route as AppNewRouteImport } from './routes/app.new'
+import { Route as SignIndexRouteImport } from './routes/sign.index'
 import { Route as SignTokenRouteImport } from './routes/sign.$token'
 import { Route as AppAgreementsIdRouteImport } from './routes/app.agreements.$id'
 
@@ -113,6 +114,11 @@ const AppNewRoute = AppNewRouteImport.update({
   path: '/new',
   getParentRoute: () => AppRoute,
 } as any)
+const SignIndexRoute = SignIndexRouteImport.update({
+  id: '/sign/',
+  path: '/sign/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SignTokenRoute = SignTokenRouteImport.update({
   id: '/sign/$token',
   path: '/sign/$token',
@@ -142,6 +148,7 @@ export interface FileRoutesByFullPath {
   '/app/new': typeof AppNewRoute
   '/sign/$token': typeof SignTokenRoute
   '/app/': typeof AppIndexRoute
+  '/sign/': typeof SignIndexRoute
   '/app/agreements/$id': typeof AppAgreementsIdRoute
 }
 export interface FileRoutesByTo {
@@ -161,6 +168,7 @@ export interface FileRoutesByTo {
   '/app/new': typeof AppNewRoute
   '/sign/$token': typeof SignTokenRoute
   '/app': typeof AppIndexRoute
+  '/sign': typeof SignIndexRoute
   '/app/agreements/$id': typeof AppAgreementsIdRoute
 }
 export interface FileRoutesById {
@@ -183,6 +191,7 @@ export interface FileRoutesById {
   '/app/new': typeof AppNewRoute
   '/sign/$token': typeof SignTokenRoute
   '/app/': typeof AppIndexRoute
+  '/sign/': typeof SignIndexRoute
   '/app/agreements/$id': typeof AppAgreementsIdRoute
 }
 export interface FileRouteTypes {
@@ -205,6 +214,7 @@ export interface FileRouteTypes {
     | '/app/new'
     | '/sign/$token'
     | '/app/'
+    | '/sign/'
     | '/app/agreements/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -224,6 +234,7 @@ export interface FileRouteTypes {
     | '/app/new'
     | '/sign/$token'
     | '/app'
+    | '/sign'
     | '/app/agreements/$id'
   id:
     | '__root__'
@@ -245,6 +256,7 @@ export interface FileRouteTypes {
     | '/app/new'
     | '/sign/$token'
     | '/app/'
+    | '/sign/'
     | '/app/agreements/$id'
   fileRoutesById: FileRoutesById
 }
@@ -263,6 +275,7 @@ export interface RootRouteChildren {
   TermsRoute: typeof TermsRoute
   VerifyEmailRoute: typeof VerifyEmailRoute
   SignTokenRoute: typeof SignTokenRoute
+  SignIndexRoute: typeof SignIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -386,6 +399,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppNewRouteImport
       parentRoute: typeof AppRoute
     }
+    '/sign/': {
+      id: '/sign/'
+      path: '/sign'
+      fullPath: '/sign/'
+      preLoaderRoute: typeof SignIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/sign/$token': {
       id: '/sign/$token'
       path: '/sign/$token'
@@ -445,6 +465,7 @@ const rootRouteChildren: RootRouteChildren = {
   TermsRoute: TermsRoute,
   VerifyEmailRoute: VerifyEmailRoute,
   SignTokenRoute: SignTokenRoute,
+  SignIndexRoute: SignIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

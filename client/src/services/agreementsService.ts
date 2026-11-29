@@ -145,6 +145,31 @@ export interface UpdateAgreementInput extends CreateAgreementInput {
   expectedRowVersion: number;
 }
 
+export interface ParticipantSigningStatus {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  signingSequence: number;
+  status: string;
+  sentAt?: string;
+  firstViewedAt?: string;
+  consentedAt?: string;
+  signedAt?: string;
+  declinedAt?: string;
+  declineReason?: string;
+  canResend: boolean;
+  cooldownRemainingSeconds: number;
+}
+
+export interface SigningStatusResponse {
+  agreementId: string;
+  status: string;
+  totalSignersCount: number;
+  completedSignersCount: number;
+  participants: ParticipantSigningStatus[];
+}
+
 export interface AutosaveAgreementInput {
   expectedRowVersion: number;
   title?: string;
@@ -615,6 +640,143 @@ export const agreementsService = {
       headers,
       body: JSON.stringify({ action, agreementIds }),
     });
+    return res.data;
+  },
+
+  async sendAgreementForSignature(
+    id: string,
+    options?: { expiryDays?: number; message?: string },
+    orgId?: string
+  ): Promise<{ agreement: AgreementDetailItem; invitationsSent: number }> {
+    if (!this.isWriteReal()) {
+      const mockData = loadMock();
+      const ag = mockData.agreements?.find((a: any) => a.id === id);
+      if (ag) {
+        ag.status = 'Awaiting Signatures';
+        persistMock(mockData);
+        appendAudit(id, 'AGREEMENT_SENT', 'USER', 'Agreement sent for signatures');
+      }
+      return { agreement: ag, invitationsSent: ag?.parties?.length || 1 };
+    }
+
+    const headers: Record<string, string> = {};
+    if (orgId) headers['X-Organization-ID'] = orgId;
+
+    const res = await request<{ data: { agreement: AgreementDetailItem; invitationsSent: number } }>(
+      `/agreements/${id}/send`,
+      {
+        method: 'POST',
+        headers,
+        body: options || {},
+      }
+    );
+    return res.data;
+  },
+
+  async getSigningStatus(id: string, orgId?: string): Promise<SigningStatusResponse> {
+    if (!this.isReal()) {
+      const mockData = loadMock();
+      const ag = mockData.agreements?.find((a: any) => a.id === id);
+      return {
+        agreementId: id,
+        status: ag?.status || 'Draft',
+        totalSignersCount: ag?.parties?.length || 0,
+        completedSignersCount: ag?.parties?.filter((p: any) => p.signed)?.length || 0,
+        participants: (ag?.parties || []).map((p: any) => ({
+          id: p.id || p.email,
+          name: p.name,
+          email: p.email,
+          role: p.role || 'Signer',
+          signingSequence: p.signingSequence || 1,
+          status: p.signed ? 'SIGNED' : ag?.status === 'Draft' ? 'PENDING' : 'SENT',
+          sentAt: ag?.status !== 'Draft' ? new Date().toISOString() : undefined,
+          signedAt: p.signedAt,
+          canResend: true,
+          cooldownRemainingSeconds: 0,
+        })),
+      };
+    }
+
+    const headers: Record<string, string> = {};
+    if (orgId) headers['X-Organization-ID'] = orgId;
+
+    const res = await request<{ data: SigningStatusResponse }>(`/agreements/${id}/signing-status`, {
+      method: 'GET',
+      headers,
+    });
+    return res.data;
+  },
+
+  async resendInvitation(
+    id: string,
+    partyId: string,
+    orgId?: string
+  ): Promise<{ invitation: any }> {
+    if (!this.isWriteReal()) {
+      return { invitation: { id: partyId, resentAt: new Date().toISOString() } };
+    }
+
+    const headers: Record<string, string> = {};
+    if (orgId) headers['X-Organization-ID'] = orgId;
+
+    const res = await request<{ data: { invitation: any } }>(
+      `/agreements/${id}/invitations/${partyId}/resend`,
+      {
+        method: 'POST',
+        headers,
+      }
+    );
+    return res.data;
+  },
+
+  async revokeInvitation(
+    id: string,
+    partyId: string,
+    orgId?: string
+  ): Promise<{ success: boolean; message: string }> {
+    if (!this.isWriteReal()) {
+      return { success: true, message: 'Invitation revoked' };
+    }
+
+    const headers: Record<string, string> = {};
+    if (orgId) headers['X-Organization-ID'] = orgId;
+
+    const res = await request<{ data: { success: boolean; message: string } }>(
+      `/agreements/${id}/invitations/${partyId}`,
+      {
+        method: 'DELETE',
+        headers,
+      }
+    );
+    return res.data;
+  },
+
+  async cancelAgreement(
+    id: string,
+    reason?: string,
+    orgId?: string
+  ): Promise<{ agreement: AgreementDetailItem }> {
+    if (!this.isWriteReal()) {
+      const mockData = loadMock();
+      const ag = mockData.agreements?.find((a: any) => a.id === id);
+      if (ag) {
+        ag.status = 'Cancelled';
+        persistMock(mockData);
+      }
+      return { agreement: ag };
+    }
+
+    const headers: Record<string, string> = {};
+    if (orgId) headers['X-Organization-ID'] = orgId;
+
+    const res = await request<{ data: { agreement: AgreementDetailItem } }>(
+      `/agreements/${id}/cancel`,
+      {
+        method: 'POST',
+        headers,
+        body: { reason },
+      }
+    );
     return res.data;
   },
 };
