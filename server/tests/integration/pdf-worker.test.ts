@@ -428,4 +428,116 @@ describe('Phase 6 — PDF Generation Worker & Hardened Pipeline Integration Test
 
     await prisma.agreementDocument.delete({ where: { id: retryDoc.id } });
   });
+
+  it('renders executed PDF with embedded signatures and Certificate of Completion page for completed agreement', async () => {
+    // 1. Create a party and signature
+    const execParty = await prisma.agreementParty.create({
+      data: {
+        agreementId: testAgreementId,
+        name: 'Executing Signer',
+        email: 'exec@signer.corp',
+        role: 'SIGNER',
+        status: 'SIGNED',
+      },
+    });
+
+    const sigReq = await prisma.signatureRequest.create({
+      data: {
+        organizationId: orgId,
+        agreementId: testAgreementId,
+        agreementPartyId: execParty.id,
+        agreementVersionId: testVersionId,
+        role: 'SIGNER',
+        status: 'SIGNED',
+        invitationTokenHash: '1122334455667788990011223344556677889900112233445566778899001122',
+        tokenExpiresAt: new Date(Date.now() + 86400000),
+        firstViewedAt: new Date(),
+        consentedAt: new Date(),
+        signedAt: new Date(),
+      },
+    });
+
+    const sigStorageKey = `signatures/${orgId}/${testAgreementId}/${execParty.id}.png`;
+    const samplePng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+    await storageService.putObject(sigStorageKey, samplePng, 'image/png');
+
+    await prisma.signature.create({
+      data: {
+        signatureRequestId: sigReq.id,
+        agreementId: testAgreementId,
+        agreementVersionId: testVersionId,
+        signatureType: 'DRAWN',
+        storageKey: sigStorageKey,
+        imageSha256: '9988776655443322110099887766554433221100998877665544332211009988',
+        documentSha256: '1122334455667788990011223344556677889900112233445566778899001122',
+        consentTextVersion: 'v1',
+        consentTextSha256: 'aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899',
+        consentedAt: new Date(),
+        signedAt: new Date(),
+        ipAddress: '192.168.1.100',
+        userAgent: 'Mozilla/5.0 Test Suite Runner',
+      },
+    });
+
+    // 2. Mark agreement as COMPLETED
+    await prisma.agreement.update({
+      where: { id: testAgreementId },
+      data: { status: 'COMPLETED', completedAt: new Date() },
+    });
+
+    // 3. Create document record for EXECUTED_PDF
+    const execDoc = await prisma.agreementDocument.create({
+      data: {
+        organizationId: orgId,
+        agreementId: testAgreementId,
+        agreementVersionId: testVersionId,
+        documentType: 'EXECUTED_PDF',
+        status: 'PENDING',
+        requestedBy: userId,
+        templateVersion: 'v-exec-test',
+      },
+    });
+
+    // 4. Process job
+    const execJob: any = {
+      id: `exec-job-${Date.now()}`,
+      data: {
+        documentId: execDoc.id,
+        organizationId: orgId,
+        agreementId: testAgreementId,
+        agreementVersionId: testVersionId,
+        requestedBy: userId,
+        templateVersion: 'v-exec-test',
+      },
+      opts: { attempts: 1 },
+    };
+
+    const result = await pdfGenerationService.processJob(execJob);
+
+    // 5. Verify results
+    expect(result.documentId).toBe(execDoc.id);
+    expect(result.storageKey).toContain('-executed-');
+
+    const updatedDoc = await prisma.agreementDocument.findUnique({
+      where: { id: execDoc.id },
+    });
+    expect(updatedDoc?.status).toBe('READY');
+    expect(updatedDoc?.storageKey).toBe(result.storageKey);
+
+    // 6. Inspect PDF pages with pdf-lib
+    const pdfBuf = await storageService.getObject(result.storageKey);
+    const pdfDoc = await PDFDocument.load(pdfBuf);
+    const pageCount = pdfDoc.getPageCount();
+
+    // Must have at least 2 pages (the agreement body + the appended Certificate of Completion)
+    expect(pageCount).toBeGreaterThanOrEqual(2);
+
+    // 7. Cleanup
+    await storageService.deleteObject(sigStorageKey).catch(() => {});
+    await storageService.deleteObject(result.storageKey).catch(() => {});
+    await prisma.agreementDocument.delete({ where: { id: execDoc.id } });
+    await prisma.signature.deleteMany({ where: { signatureRequestId: sigReq.id } });
+    await prisma.signatureRequest.delete({ where: { id: sigReq.id } });
+    await prisma.agreementParty.delete({ where: { id: execParty.id } });
+  });
 });

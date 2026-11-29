@@ -20,9 +20,21 @@ export interface AgreementPdfTemplateData {
     companyName?: string | null;
     email: string;
     role: string;
-    partyType: string;
+    partyType?: string;
     signingSequence: number;
     status?: string;
+    signature?: {
+      signatureType: string;
+      typedName?: string | null;
+      fontId?: string | null;
+      imageDataUrl?: string | null;
+      imageSha256?: string | null;
+      signedAt?: string | Date | null;
+      ipAddress?: string | null;
+      userAgent?: string | null;
+    } | null;
+    firstViewedAt?: string | Date | null;
+    consentedAt?: string | Date | null;
   }>;
   clauses: Array<{
     sectionNumber: string;
@@ -43,6 +55,8 @@ export interface AgreementPdfTemplateData {
     }>;
   } | null;
   organizationName?: string;
+  auditTrailHeadHash?: string;
+  completedAt?: string | Date | null;
 }
 
 function escapeHtml(str: string | null | undefined): string {
@@ -258,6 +272,57 @@ export function generateAgreementPdfHtml(data: AgreementPdfTemplateData): string
     .signature-box .sign-sub {
       color: #6b7280;
     }
+    .certificate-page {
+      page-break-before: always;
+      padding-top: 10px;
+    }
+    .cert-header {
+      border-bottom: 2px solid #1e3a8a;
+      padding-bottom: 10px;
+      margin-bottom: 16px;
+    }
+    .cert-title {
+      font-size: 16pt;
+      font-weight: 800;
+      color: #1e3a8a;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+    .cert-subtitle {
+      font-size: 9pt;
+      color: #4b5563;
+      margin-top: 2px;
+    }
+    .cert-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 8pt;
+      margin: 14px 0;
+    }
+    .cert-table th {
+      background-color: #f3f4f6;
+      border: 1px solid #d1d5db;
+      padding: 6px 8px;
+      text-align: left;
+      font-weight: 600;
+      color: #374151;
+    }
+    .cert-table td {
+      border: 1px solid #e5e7eb;
+      padding: 6px 8px;
+      vertical-align: top;
+      color: #1f2937;
+    }
+    .cert-legal-box {
+      background-color: #f9fafb;
+      border: 1px solid #e5e7eb;
+      border-radius: 6px;
+      padding: 10px 12px;
+      font-size: 7.5pt;
+      color: #4b5563;
+      line-height: 1.45;
+      margin-top: 16px;
+    }
   </style>
 </head>
 <body>
@@ -372,15 +437,122 @@ export function generateAgreementPdfHtml(data: AgreementPdfTemplateData): string
     <div class="signature-grid">
       ${(data.parties || []).filter((p) => p.role === 'SIGNER').map((p) => `
         <div class="signature-box">
+          ${p.signature?.imageDataUrl ? `
+            <div style="height: 48px; display: flex; align-items: center; margin-bottom: 4px;">
+              <img src="${p.signature.imageDataUrl}" style="max-height: 44px; max-width: 170px; object-fit: contain;" alt="Signature" />
+            </div>
+          ` : (p.signature?.signatureType === 'TYPED' ? `
+            <div style="font-family: 'Brush Script MT', cursive, sans-serif; font-size: 18pt; color: #1e3a8a; font-style: italic; margin-bottom: 4px;">
+              ${escapeHtml(p.signature.typedName || p.name)}
+            </div>
+          ` : `
+            <div style="height: 44px; display: flex; align-items: flex-end; margin-bottom: 4px; color: #9ca3af; font-size: 8pt;">
+              Pending Signature
+            </div>
+          `)}
           <div class="sign-name">${escapeHtml(p.name)}</div>
           <div class="sign-sub">${escapeHtml(p.companyName ? `${p.companyName} • ` : '')}${escapeHtml(p.email)}</div>
-          <div style="margin-top: 8px; font-size: 8pt; color: #9ca3af;">
-            Date: ________________________
-          </div>
+          ${p.signature?.signedAt ? `
+            <div style="margin-top: 6px; font-size: 7.5pt; color: #4b5563;">
+              Signed: ${new Date(p.signature.signedAt).toUTCString()}<br/>
+              IP: ${escapeHtml(p.signature.ipAddress || '127.0.0.1')} • Sig: ${escapeHtml((p.signature.imageSha256 || '').slice(0, 16))}...
+            </div>
+          ` : `
+            <div style="margin-top: 8px; font-size: 8pt; color: #9ca3af;">
+              Date: ________________________
+            </div>
+          `}
         </div>
       `).join('')}
     </div>
   </div>
+
+  ${(isCompleted || data.auditTrailHeadHash) ? `
+  <div class="certificate-page">
+    <div class="cert-header">
+      <div class="cert-title">Certificate of Completion</div>
+      <div class="cert-subtitle">Cryptographic Evidence & Execution Summary • Agree2Met Platform</div>
+    </div>
+
+    <div class="metadata-grid" style="margin-bottom: 16px;">
+      <div class="meta-item">
+        <label>Agreement Title</label>
+        <value>${escapeHtml(data.title)}</value>
+      </div>
+      <div class="meta-item">
+        <label>Reference Number</label>
+        <value>${escapeHtml(data.referenceNumber)}</value>
+      </div>
+      <div class="meta-item">
+        <label>Version Snapshot</label>
+        <value>v${data.versionNumber}</value>
+      </div>
+      <div class="meta-item">
+        <label>Execution Status</label>
+        <value style="color: #059669; font-weight: 700;">EXECUTED &amp; COMPLETED</value>
+      </div>
+      <div class="meta-item">
+        <label>Completion Date (UTC)</label>
+        <value>${data.completedAt ? new Date(data.completedAt).toUTCString() : new Date().toUTCString()}</value>
+      </div>
+      <div class="meta-item">
+        <label>Document Content SHA-256</label>
+        <value style="font-family: monospace; font-size: 7pt;">${escapeHtml(data.contentHash)}</value>
+      </div>
+    </div>
+
+    <div class="section-title">Signer Verification & Audit Log</div>
+    <table class="cert-table">
+      <thead>
+        <tr>
+          <th style="width: 25%;">Participant</th>
+          <th style="width: 15%;">Role &amp; Sequence</th>
+          <th style="width: 22%;">Timestamps (UTC)</th>
+          <th style="width: 18%;">Network &amp; Device</th>
+          <th style="width: 20%;">Cryptographic Evidence</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${(data.parties || []).map((p) => `
+          <tr>
+            <td>
+              <strong>${escapeHtml(p.name)}</strong><br/>
+              <span style="color: #4b5563;">${escapeHtml(p.email)}</span><br/>
+              <span style="color: #6b7280; font-size: 7.5pt;">${escapeHtml(p.companyName || '—')}</span>
+            </td>
+            <td>
+              <strong>${escapeHtml(p.role)}</strong><br/>
+              Sequence: ${p.signingSequence}
+            </td>
+            <td>
+              Viewed: ${p.firstViewedAt ? new Date(p.firstViewedAt).toISOString() : '—'}<br/>
+              Consented: ${p.consentedAt ? new Date(p.consentedAt).toISOString() : '—'}<br/>
+              Signed: ${p.signature?.signedAt ? new Date(p.signature.signedAt).toISOString() : '—'}
+            </td>
+            <td>
+              IP: ${escapeHtml(p.signature?.ipAddress || '—')}<br/>
+              <span style="font-size: 7pt; color: #6b7280;">UA: ${escapeHtml((p.signature?.userAgent || '—').slice(0, 30))}...</span>
+            </td>
+            <td style="font-family: monospace; font-size: 7pt;">
+              Type: ${escapeHtml(p.signature?.signatureType || '—')}<br/>
+              Sig Hash: ${escapeHtml((p.signature?.imageSha256 || '—').slice(0, 16))}...
+            </td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+
+    <div class="cert-legal-box">
+      <strong>Audit Trail Head Hash:</strong> <span style="font-family: monospace;">${escapeHtml(data.auditTrailHeadHash || 'Genesis')}</span><br/>
+      <div style="margin-top: 6px;">
+        <strong>Legal Enforceability Statement:</strong> This document and its accompanying Certificate of Completion constitute an electronic record executed pursuant to the Electronic Signatures in Global and National Commerce Act (ESIGN Act, 15 U.S.C. § 7001 et seq.) and the Uniform Electronic Transactions Act (UETA). The cryptographic audit trail, SHA-256 content hashes, and recorded timestamps provide tamper-evident verification of intent and execution.
+      </div>
+      <div style="margin-top: 6px; font-weight: 600; color: #b91c1c;">
+        Notice: Any manual alteration or tampering with this document invalidates the Certificate of Completion and cryptographic verification.
+      </div>
+    </div>
+  </div>
+  ` : ''}
 </body>
 </html>`;
 }

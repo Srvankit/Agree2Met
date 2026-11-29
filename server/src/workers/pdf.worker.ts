@@ -15,7 +15,7 @@ import { prisma } from '../config/db.js';
 import { env } from '../config/env.js';
 import { storageService } from '../services/storage.service.js';
 import { auditService } from '../services/audit.service.js';
-import { PDF_GENERATION_QUEUE } from '../queues/index.js';
+import { PDF_GENERATION_QUEUE, enqueueTransactionalEmail } from '../queues/index.js';
 import { generateAgreementPdfHtml } from '../templates/agreement-pdf.template.js';
 import { logger } from '../utils/logger.js';
 
@@ -135,14 +135,17 @@ export class PdfGenerationService {
     });
 
     try {
-      // 2. Fetch Agreement and Snapshot Version
-      const [agreement, version] = await Promise.all([
+      // 2. Fetch Agreement, Snapshot Version, and Document Record
+      const [agreement, version, docRecord] = await Promise.all([
         prisma.agreement.findUnique({
           where: { id: agreementId },
           include: { category: true, organization: true },
         }),
         prisma.agreementVersion.findUnique({
           where: { id: agreementVersionId },
+        }),
+        prisma.agreementDocument.findUnique({
+          where: { id: documentId },
         }),
       ]);
 
@@ -151,41 +154,96 @@ export class PdfGenerationService {
       }
 
       const content = version.content as any;
+      const isExecutedPdf = docRecord?.documentType === 'EXECUTED_PDF' || agreement.status === 'COMPLETED';
 
-      // 3. Generate HTML
+      // 3. Resolve Signatures and Evidence if Executed PDF
+      let partiesWithSignatures = content.parties || [];
+      let auditTrailHeadHash: string | undefined = undefined;
+
+      if (isExecutedPdf) {
+        const [signatures, signatureRequests, lastAuditEvent] = await Promise.all([
+          prisma.signature.findMany({ where: { agreementId } }),
+          prisma.signatureRequest.findMany({ where: { agreementId } }),
+          prisma.auditEvent.findFirst({ where: { agreementId }, orderBy: { seq: 'desc' } }),
+        ]);
+
+        auditTrailHeadHash = lastAuditEvent?.eventHash || '0'.repeat(64);
+
+        partiesWithSignatures = await Promise.all(
+          (content.parties || []).map(async (p: any) => {
+            const sigReq = signatureRequests.find(
+              (r) => r.role === p.role && (r.signingSequence === p.signingSequence || p.email === r.role || r.agreementPartyId)
+            );
+            const sig = signatures.find((s) => s.signatureRequestId === sigReq?.id);
+
+            let imageDataUrl: string | null = null;
+            if (sig?.storageKey && sig.signatureType !== 'TYPED') {
+              try {
+                const imgBuf = await storageService.getObject(sig.storageKey);
+                imageDataUrl = `data:image/png;base64,${imgBuf.toString('base64')}`;
+              } catch (e) {
+                logger.warn({ err: e, key: sig.storageKey }, 'Could not read signature image from storage');
+              }
+            }
+
+            return {
+              ...p,
+              firstViewedAt: sigReq?.firstViewedAt,
+              consentedAt: sigReq?.consentedAt,
+              signature: sig
+                ? {
+                    signatureType: sig.signatureType,
+                    typedName: sig.typedName,
+                    fontId: sig.fontId,
+                    imageDataUrl,
+                    imageSha256: sig.imageSha256,
+                    signedAt: sig.signedAt,
+                    ipAddress: sig.ipAddress,
+                    userAgent: sig.userAgent,
+                  }
+                : null,
+            };
+          })
+        );
+      }
+
+      // 4. Generate HTML
       const html = generateAgreementPdfHtml({
         title: content.title || agreement.title,
         referenceNumber: agreement.referenceNumber,
         versionNumber: version.versionNumber,
-        status: agreement.status,
+        status: isExecutedPdf ? 'COMPLETED' : agreement.status,
         categoryName: agreement.category?.name,
         contentHash: version.contentHash,
         effectiveDate: content.effectiveDate || (agreement.effectiveDate ? agreement.effectiveDate.toISOString() : null),
         expirationDate: content.expirationDate || (agreement.expirationDate ? agreement.expirationDate.toISOString() : null),
-        parties: content.parties || [],
+        parties: partiesWithSignatures,
         clauses: content.clauses || [],
         paymentTerms: content.paymentTerms || null,
         organizationName: agreement.organization?.name,
+        auditTrailHeadHash,
+        completedAt: agreement.completedAt,
       });
 
-      // 4. Render PDF with hardened Chromium
+      // 5. Render PDF with hardened Chromium
       const pdfBuffer = await this.renderHtmlToPdf(html, {
         referenceNumber: agreement.referenceNumber,
         versionNumber: version.versionNumber,
         contentHash: version.contentHash,
       });
 
-      // 5. Calculate Page Count and SHA-256
+      // 6. Calculate Page Count and SHA-256
       const pdfDoc = await PDFDocument.load(pdfBuffer);
       const pageCount = pdfDoc.getPageCount();
       const sha256 = crypto.createHash('sha256').update(pdfBuffer).digest('hex');
       const fileSizeBytes = BigInt(pdfBuffer.length);
 
-      // 6. Upload to MinIO/S3 private bucket
-      const storageKey = `documents/${organizationId}/${agreementId}/v${version.versionNumber}-pdf-${templateVersion}.pdf`;
+      // 7. Upload to MinIO/S3 private bucket
+      const docTypeSlug = isExecutedPdf ? 'executed' : 'pdf';
+      const storageKey = `documents/${organizationId}/${agreementId}/v${version.versionNumber}-${docTypeSlug}-${templateVersion}.pdf`;
       await storageService.putObject(storageKey, pdfBuffer, 'application/pdf');
 
-      // 7. Update AgreementDocument record to READY
+      // 8. Update AgreementDocument record to READY
       const updatedDoc = await prisma.agreementDocument.update({
         where: { id: documentId },
         data: {
@@ -201,10 +259,10 @@ export class PdfGenerationService {
         },
       });
 
-      // 8. Cryptographic Audit Trail Event
+      // 9. Cryptographic Audit Trail Event
       await auditService.createEvent({
         agreementId,
-        eventType: 'DOCUMENT_GENERATED',
+        eventType: isExecutedPdf ? 'DOCUMENT_GENERATED' : 'DOCUMENT_GENERATED',
         actorType: 'SYSTEM',
         actorId: requestedBy,
         actorName: 'PDF Generation Engine',
@@ -221,6 +279,30 @@ export class PdfGenerationService {
           storageKey,
         },
       });
+
+      // 10. Completion notice emails
+      if (isExecutedPdf) {
+        const clientUrl = env.CLIENT_URL || 'http://localhost:5173';
+        const docUrl = `${clientUrl}/agreements/${agreementId}`;
+        for (const recipient of (content.parties || [])) {
+          if (recipient.email) {
+            await enqueueTransactionalEmail({
+              to: recipient.email,
+              subject: `Completed: ${agreement.title} is now fully executed`,
+              html: `
+                <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+                  <h2 style="color: #059669;">Agreement Completed &amp; Fully Executed</h2>
+                  <p>Hello ${recipient.name},</p>
+                  <p>All parties have successfully signed <strong>${agreement.title}</strong>.</p>
+                  <p>The executed PDF with cryptographic Certificate of Completion has been compiled and is ready for download.</p>
+                  <p><a href="${docUrl}" style="background-color: #059669; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">View Executed Agreement</a></p>
+                </div>
+              `,
+              text: `Hello ${recipient.name},\n\nAll parties have signed "${agreement.title}".\n\nView here: ${docUrl}`,
+            }).catch((err) => logger.error({ err, email: recipient.email }, 'Failed to enqueue completion email'));
+          }
+        }
+      }
 
       logger.info({ documentId, storageKey, pageCount, sha256 }, 'PDF generation completed successfully');
 
