@@ -9,8 +9,8 @@ export function csrfMiddleware(req: Request, res: Response, next: NextFunction):
     return next();
   }
 
-  // Exempt public diagnostic / health endpoint
-  if (req.path === '/api/v1/health' || req.path === '/health') {
+  // Exempt public diagnostic / health and unauthenticated signing endpoints
+  if (req.path === '/api/v1/health' || req.path === '/health' || req.path.startsWith('/api/v1/signing')) {
     return next();
   }
 

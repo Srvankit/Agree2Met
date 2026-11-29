@@ -20,6 +20,7 @@ import { analyticsRouter } from './api/routes/analytics.routes.js';
 import { agreementRouter } from './api/routes/agreement.routes.js';
 import { categoryRouter } from './api/routes/category.routes.js';
 import { documentRouter } from './api/routes/document.routes.js';
+import { signingRouter } from './api/routes/signing.routes.js';
 
 export function createApp(): Express {
   const app = express();
@@ -85,6 +86,7 @@ export function createApp(): Express {
   app.use('/api/v1/agreement-categories', categoryRouter);
   app.use('/api/v1/categories', categoryRouter);
   app.use('/api/v1/documents', documentRouter);
+  app.use('/api/v1/signing', signingRouter);
 
   // Dev routes mounted strictly in non-production environments
   if (env.NODE_ENV !== 'production') {

@@ -90,3 +90,19 @@ export const pdfGenerationRateLimiter = rateLimit({
     return (req as any).headers['x-skip-rate-limit'] === 'true';
   },
 });
+
+export const signingRateLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  max: 60, // 60 requests per minute per IP
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (_req, res) => {
+    sendError(
+      res,
+      'RATE_LIMIT_EXCEEDED',
+      'Too many signing requests from this IP. Please try again shortly.',
+      429,
+    );
+  },
+  skip: () => env.NODE_ENV === 'test',
+});
