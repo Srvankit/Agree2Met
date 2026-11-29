@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { Search, LayoutGrid, List, Plus, Download, Archive, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Search, LayoutGrid, List, Plus, Download, Archive, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useWorkspace } from '../context/Workspace';
 import { Button, IconButton, Input, Select, Badge, Tabs, EmptyState, Skeleton } from '../components/demo/ui';
 import { AgreementTable, AgreementActions } from '../components/demo/AgreementTable';
@@ -17,46 +17,15 @@ export function Agreements({ archive = false }) {
   const navigate = useNavigate();
   const isReal = isServiceReal('agreements') || isServiceReal('agreements-read');
 
-  // Initialize filters and query from URL if available
-  const initialParams = useMemo(() => {
-    if (typeof window === 'undefined') return new URLSearchParams();
-    return new URLSearchParams(window.location.search);
-  }, []);
-
-  const [search, setSearch] = useState(initialParams.get('q') || initialParams.get('search') || '');
-  const [debouncedSearch, setDebouncedSearch] = useState(search);
-  const [status, setStatus] = useState(initialParams.get('status') || 'All statuses');
-  const [category, setCategory] = useState(initialParams.get('category') || 'All categories');
-  const [sort, setSort] = useState(initialParams.get('sort') || 'Newest first');
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState('All statuses');
+  const [category, setCategory] = useState('All categories');
+  const [sort, setSort] = useState('Newest first');
   const [period, setPeriod] = useState('All dates');
   const [view, setView] = useState('table');
-  const [page, setPage] = useState(Number(initialParams.get('page')) || 1);
+  const [page, setPage] = useState(1);
   const [selected, setSelected] = useState([]);
   const [tab, setTab] = useState('All agreements');
-  const [bulkLoading, setBulkLoading] = useState(false);
-
-  // Debounce search input (300ms)
-  useEffect(() => {
-    const handler = setTimeout(() => {
-      setDebouncedSearch(search);
-    }, 300);
-    return () => clearTimeout(handler);
-  }, [search]);
-
-  // Synchronize filter parameters to URL search parameters
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const params = new URLSearchParams();
-    if (debouncedSearch.trim()) params.set('q', debouncedSearch.trim());
-    if (status && status !== 'All statuses') params.set('status', status);
-    if (category && category !== 'All categories') params.set('category', category);
-    if (sort && sort !== 'Newest first') params.set('sort', sort);
-    if (page > 1) params.set('page', String(page));
-
-    const newQuery = params.toString();
-    const newUrl = `${window.location.pathname}${newQuery ? `?${newQuery}` : ''}`;
-    window.history.replaceState(null, '', newUrl);
-  }, [debouncedSearch, status, category, sort, page]);
 
   // Real backend state
   const [realAgreements, setRealAgreements] = useState([]);
@@ -69,53 +38,28 @@ export function Agreements({ archive = false }) {
     if (!isReal) return;
     setLoading(true);
     try {
-      const sortBy =
-        sort === 'Name A–Z'
-          ? 'title'
-          : sort === 'Relevance'
-            ? 'relevance'
-            : sort === 'Highest value'
-              ? 'createdAt'
-              : 'createdAt';
-
       const [agreementsRes, categoriesRes] = await Promise.all([
         agreementsService.getAgreements(
           {
             page,
             limit: 8,
-            q: debouncedSearch.trim() || undefined,
-            search: debouncedSearch.trim() || undefined,
+            search: search.trim() || undefined,
             status: status !== 'All statuses' ? status.toUpperCase().replace(/\s+/g, '_') : undefined,
-            sortBy,
+            sortBy: sort === 'Name A–Z' ? 'title' : 'createdAt',
             sortOrder: sort === 'Name A–Z' ? 'asc' : 'desc',
           },
           data.org
         ),
-        agreementsService.getCategories(data.org).catch(() => []),
+        agreementsService.getCategories(data.org),
       ]);
 
-      const mapped = (agreementsRes.data || []).map((a) => ({
+      const mapped = agreementsRes.data.map((a) => ({
         id: a.id,
         referenceNumber: a.referenceNumber,
         title: a.title,
         client: a.parties?.[0]?.companyName || a.parties?.[0]?.name || 'Counterparty',
         category: a.category?.name || 'General',
-        status:
-          a.status === 'COMPLETED'
-            ? 'Completed'
-            : a.status === 'DRAFT'
-              ? 'Draft'
-              : a.status === 'AWAITING_SIGNATURES'
-                ? 'Awaiting Signatures'
-                : a.status === 'PARTIALLY_SIGNED'
-                  ? 'Partially Signed'
-                  : a.status === 'EXPIRED'
-                    ? 'Expired'
-                    : a.status === 'CANCELLED'
-                      ? 'Cancelled'
-                      : a.status === 'PENDING_REVIEW'
-                        ? 'Pending Review'
-                        : 'Sent',
+        status: a.status === 'COMPLETED' ? 'Completed' : a.status === 'DRAFT' ? 'Draft' : a.status === 'AWAITING_SIGNATURES' ? 'Awaiting Signatures' : a.status === 'PARTIALLY_SIGNED' ? 'Partially Signed' : a.status === 'EXPIRED' ? 'Expired' : 'Sent',
         value: a.paymentTerms?.totalAmount ? Number(a.paymentTerms.totalAmount) : 25000,
         deadline: a.expirationDate ? String(a.expirationDate).split('T')[0] : '2026-12-31',
         created: String(a.createdAt).split('T')[0],
@@ -124,13 +68,13 @@ export function Agreements({ archive = false }) {
       setRealAgreements(mapped);
       setRealTotal(agreementsRes.meta?.total || mapped.length);
       setRealTotalPages(agreementsRes.meta?.totalPages || 1);
-      setRealCategories(categoriesRes || []);
+      setRealCategories(categoriesRes);
     } catch (err) {
       console.warn('Failed to load real agreements:', err);
     } finally {
       setLoading(false);
     }
-  }, [isReal, page, debouncedSearch, status, sort, data.org]);
+  }, [isReal, page, search, status, sort, data.org]);
 
   useEffect(() => {
     loadRealAgreements();
@@ -208,48 +152,18 @@ export function Agreements({ archive = false }) {
     navigate({ to: '/app/new' });
   };
 
-  const handleBulkAction = async (action) => {
-    if (!selected.length) return;
-    setBulkLoading(true);
-    try {
-      if (isReal) {
-        const res = await agreementsService.bulkAction(action, selected, data.org);
-        const msg = `Bulk ${action}: ${res.successCount || res.successful?.length || 0} succeeded${
-          res.failureCount || res.failed?.length ? `, ${res.failureCount || res.failed?.length} failed` : ''
-        }`;
-        toast(msg);
-        setSelected([]);
-        await loadRealAgreements();
-      } else {
-        if (action === 'archive') {
-          update((d) => ({
-            ...d,
-            agreements: d.agreements.map((a) =>
-              selected.includes(a.id) ? { ...a, archived: true } : a
-            ),
-          }));
-          toast(`${selected.length} agreements archived`);
-        } else if (action === 'unarchive') {
-          update((d) => ({
-            ...d,
-            agreements: d.agreements.map((a) =>
-              selected.includes(a.id) ? { ...a, archived: false } : a
-            ),
-          }));
-          toast(`${selected.length} agreements restored`);
-        } else if (action === 'delete-draft') {
-          update((d) => ({
-            ...d,
-            agreements: d.agreements.filter((a) => !selected.includes(a.id) || a.status !== 'Draft'),
-          }));
-          toast(`Draft agreements deleted`);
-        }
-        setSelected([]);
-      }
-    } catch (err) {
-      toast(err.message || `Bulk ${action} failed`);
-    } finally {
-      setBulkLoading(false);
+  const handleArchiveSelected = () => {
+    if (isReal) {
+      toast('Available in an upcoming release');
+    } else {
+      update((d) => ({
+        ...d,
+        agreements: d.agreements.map((a) =>
+          selected.includes(a.id) ? { ...a, archived: !archive } : a
+        ),
+      }));
+      setSelected([]);
+      toast(archive ? 'Agreements restored' : 'Agreements archived');
     }
   };
 
@@ -325,7 +239,7 @@ export function Agreements({ archive = false }) {
           />
           <Select
             aria-label="Sort agreements"
-            options={['Newest first', 'Name A–Z', 'Highest value', 'Relevance']}
+            options={['Newest first', 'Name A–Z', 'Highest value']}
             value={sort}
             onChange={filter(setSort)}
           />
@@ -351,25 +265,9 @@ export function Agreements({ archive = false }) {
             Export selected
           </Button>
           {canWrite(data.demoRole) && (
-            <>
-              <Button
-                icon={Archive}
-                disabled={bulkLoading}
-                onClick={() => handleBulkAction(archive ? 'unarchive' : 'archive')}
-              >
-                {archive ? 'Restore selected' : 'Archive selected'}
-              </Button>
-              {!archive && (
-                <Button
-                  variant="danger"
-                  icon={Trash2}
-                  disabled={bulkLoading}
-                  onClick={() => handleBulkAction('delete-draft')}
-                >
-                  Delete drafts
-                </Button>
-              )}
-            </>
+            <Button icon={Archive} onClick={handleArchiveSelected}>
+              {archive ? 'Restore selected' : 'Archive selected'}
+            </Button>
           )}
         </div>
       )}
