@@ -3,6 +3,7 @@ import { prisma } from '../config/db.js';
 import { env } from '../config/env.js';
 import { auditService } from './audit.service.js';
 import { notificationService, OutboxDispatchItem } from './notification.service.js';
+import { reminderService } from './reminder.service.js';
 import { AppError, NotFoundError, ForbiddenError, BadRequestError } from '../errors/app-error.js';
 import { logger } from '../utils/logger.js';
 import { escapeHtml } from '../utils/html.js';
@@ -192,6 +193,8 @@ export class CollaborationService {
         tx
       );
       sendOutbox.push(...creatorSentOutbox);
+
+      await reminderService.scheduleAutoRemindersInTx(agreementId, tx);
 
       const clientUrl = env.CLIENT_URL || 'http://localhost:5173';
       for (const item of dispatches) {
@@ -438,6 +441,8 @@ export class CollaborationService {
         data: { status: 'REVOKED' },
       });
 
+      await reminderService.cancelPendingForPartyInTx(partyId, tx);
+
       await auditService.createEvent(
         {
           agreementId,
@@ -628,6 +633,8 @@ export class CollaborationService {
         data: { status: 'REVOKED' },
       });
 
+      await reminderService.cancelPendingForAgreementInTx(agreementId, tx);
+
       await auditService.createEvent(
         {
           agreementId,
@@ -744,6 +751,8 @@ export class CollaborationService {
             data: { status: 'EXPIRED', rowVersion: { increment: 1 } },
             select: { organizationId: true, creatorId: true, title: true },
           });
+
+          await reminderService.cancelPendingForAgreementInTx(agId, tx);
 
           await auditService.createEvent(
             {

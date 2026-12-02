@@ -4,6 +4,7 @@ import { env } from '../config/env.js';
 import { storageService } from './storage.service.js';
 import { auditService } from './audit.service.js';
 import { notificationService, OutboxDispatchItem } from './notification.service.js';
+import { reminderService } from './reminder.service.js';
 import { pdfGenerationQueue } from '../queues/index.js';
 import { AppError, BadRequestError, UnauthorizedError } from '../errors/app-error.js';
 import { logger } from '../utils/logger.js';
@@ -96,6 +97,8 @@ export class SigningService {
           where: { id: sigReq.agreementId },
           data: { status: 'EXPIRED', rowVersion: { increment: 1 } },
         });
+
+        await reminderService.cancelPendingForAgreementInTx(sigReq.agreementId, tx);
 
         await auditService.createEvent(
           {
@@ -616,6 +619,8 @@ export class SigningService {
         },
       });
 
+      await reminderService.cancelPendingForPartyInTx(sigReq.agreementPartyId, tx);
+
       // 6. Record AGREEMENT_SIGNED audit event with actorType 'PARTY'
       await auditService.createEvent(
         {
@@ -669,6 +674,8 @@ export class SigningService {
             rowVersion: { increment: 1 },
           },
         });
+
+        await reminderService.cancelPendingForAgreementInTx(sigReq.agreementId, tx);
 
         await auditService.createEvent(
           {
@@ -748,6 +755,8 @@ export class SigningService {
                   rowVersion: { increment: 1 },
                 },
               });
+
+              await reminderService.scheduleAutoRemindersInTx(sigReq.agreementId, tx, { includeExpiration: false });
             } else {
               await tx.agreement.update({
                 where: { id: sigReq.agreementId },
@@ -991,6 +1000,8 @@ export class SigningService {
         },
         data: { status: 'REVOKED' },
       });
+
+      await reminderService.cancelPendingForAgreementInTx(sigReq.agreementId, tx);
 
       // Record AGREEMENT_DECLINED audit event with actorType 'PARTY'
       await auditService.createEvent(
