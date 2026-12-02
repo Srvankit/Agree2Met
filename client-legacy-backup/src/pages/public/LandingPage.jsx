@@ -32,8 +32,8 @@ export function LandingPage() {
 
   const faqs = [
     {
-      q: 'Are electronic signatures executed in Agree2Met legally binding?',
-      a: 'Agree2Met is designed to support legal enforceability under applicable Simple Electronic Signature (SES) frameworks. Enforceability depends on jurisdiction, document type, and mutual consent. Agree2Met does not provide Qualified Electronic Signatures (QES). Consult qualified legal counsel for specific jurisdictional compliance.',
+      q: 'How do electronic signatures work in Agree2Met?',
+      a: 'This is a basic electronic signature record, not a certificate-based digital signature; legal validity depends on jurisdiction and document type. Consult qualified legal counsel for jurisdiction-specific requirements.',
     },
     {
       q: 'How does the tamper-evident audit trail work?',
@@ -320,12 +320,12 @@ export function LandingPage() {
               <ShieldCheck size={36} />
             </div>
             <div className={styles.securityContent}>
-              <h3 className={styles.securityTitle}>Honest Legal & Security Commitment</h3>
+              <h3 className={styles.securityTitle}>Honest Security &amp; Signature Record Notice</h3>
               <p className={styles.securityText}>
-                Agree2Met is designed to support legal enforceability under applicable Simple Electronic Signature (SES) frameworks by capturing clear electronic consent, counterparty identity metadata, IP addresses, and tamper-evident audit logs.
+                Signer identity is established by access to the invitation sent to their email address (and an access code where used). Agree2Met does not independently verify identity.
               </p>
               <p className={styles.securityText}>
-                Agree2Met provides Simple Electronic Signatures (SES) and does not provide Qualified Electronic Signatures (QES) or hardware certificate-based digital signatures. Enforceability depends upon your jurisdiction, the nature of the agreement, and process adherence. Always consult qualified legal counsel for cross-border or statutory requirements.
+                This is a basic electronic signature record, not a certificate-based digital signature; legal validity depends on jurisdiction and document type. Always consult qualified legal counsel for jurisdiction-specific requirements.
               </p>
             </div>
           </div>
@@ -403,7 +403,7 @@ export function LandingPage() {
         </div>
 
         <div className={styles.footerBottom}>
-          <p>© 2026 Agree2Met Inc. All rights reserved. Designed to support commercial enforceability.</p>
+          <p>© 2026 Agree2Met Inc. All rights reserved.</p>
         </div>
       </footer>
     </div>

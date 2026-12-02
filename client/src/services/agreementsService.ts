@@ -146,8 +146,11 @@ export interface UpdateAgreementInput extends CreateAgreementInput {
 }
 
 export interface ParticipantSigningStatus {
-  id: string;
+  signatureRequestId?: string;
+  partyId?: string;
+  id?: string;
   name: string;
+  companyName?: string;
   email: string;
   role: string;
   signingSequence: number;
@@ -160,13 +163,21 @@ export interface ParticipantSigningStatus {
   declineReason?: string;
   canResend: boolean;
   cooldownRemainingSeconds: number;
+  reviewResponse?: {
+    decision: string;
+    comment?: string | null;
+    createdAt: string;
+  } | null;
 }
 
 export interface SigningStatusResponse {
   agreementId: string;
   status: string;
+  signingOrder?: string;
   totalSignersCount: number;
   completedSignersCount: number;
+  finalizingDocument?: boolean;
+  executedDocumentStatus?: string | null;
   participants: ParticipantSigningStatus[];
 }
 
@@ -645,7 +656,13 @@ export const agreementsService = {
 
   async sendAgreementForSignature(
     id: string,
-    options?: { expiryDays?: number; message?: string },
+    options?: {
+      expiresInDays?: number;
+      accessCodes?: Record<string, string>;
+      customMessage?: string;
+      expiryDays?: number;
+      message?: string;
+    },
     orgId?: string
   ): Promise<{ agreement: AgreementDetailItem; invitationsSent: number }> {
     if (!this.isWriteReal()) {
@@ -662,14 +679,21 @@ export const agreementsService = {
     const headers: Record<string, string> = {};
     if (orgId) headers['X-Organization-ID'] = orgId;
 
-    const res = await request<{ data: { agreement: AgreementDetailItem; invitationsSent: number } }>(
-      `/agreements/${id}/send`,
-      {
-        method: 'POST',
-        headers,
-        body: options || {},
-      }
-    );
+    const payload = {
+      expiresInDays: options?.expiresInDays ?? options?.expiryDays ?? 30,
+      ...(options?.accessCodes && Object.keys(options.accessCodes).length > 0
+        ? { accessCodes: options.accessCodes }
+        : {}),
+      ...(options?.customMessage ?? options?.message
+        ? { customMessage: options?.customMessage ?? options?.message }
+        : {}),
+    };
+
+    const res = await request<{ data: any }>(`/agreements/${id}/send`, {
+      method: 'POST',
+      headers,
+      body: payload,
+    });
     return res.data;
   },
 

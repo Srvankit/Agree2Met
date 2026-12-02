@@ -15,9 +15,10 @@ import { prisma } from '../config/db.js';
 import { env } from '../config/env.js';
 import { storageService } from '../services/storage.service.js';
 import { auditService } from '../services/audit.service.js';
-import { PDF_GENERATION_QUEUE, enqueueTransactionalEmail } from '../queues/index.js';
+import { PDF_GENERATION_QUEUE, pdfGenerationQueue, enqueueTransactionalEmail } from '../queues/index.js';
 import { generateAgreementPdfHtml } from '../templates/agreement-pdf.template.js';
 import { logger } from '../utils/logger.js';
+import { escapeHtml } from '../utils/html.js';
 
 export interface PdfGenerationJobData {
   documentId: string;
@@ -163,7 +164,10 @@ export class PdfGenerationService {
       if (isExecutedPdf) {
         const [signatures, signatureRequests, lastAuditEvent] = await Promise.all([
           prisma.signature.findMany({ where: { agreementId } }),
-          prisma.signatureRequest.findMany({ where: { agreementId } }),
+          prisma.signatureRequest.findMany({
+            where: { agreementId },
+            include: { party: { select: { email: true } } },
+          }),
           prisma.auditEvent.findFirst({ where: { agreementId }, orderBy: { seq: 'desc' } }),
         ]);
 
@@ -172,7 +176,9 @@ export class PdfGenerationService {
         partiesWithSignatures = await Promise.all(
           (content.parties || []).map(async (p: any) => {
             const sigReq = signatureRequests.find(
-              (r) => r.role === p.role && (r.signingSequence === p.signingSequence || p.email === r.role || r.agreementPartyId)
+              (r) =>
+                (p.id && r.agreementPartyId === p.id) ||
+                (p.email && r.party?.email?.toLowerCase() === String(p.email).toLowerCase())
             );
             const sig = signatures.find((s) => s.signatureRequestId === sigReq?.id);
 
@@ -280,27 +286,48 @@ export class PdfGenerationService {
         },
       });
 
-      // 10. Completion notice emails
+      // 10. Completion notice emails (idempotent per party + creator)
       if (isExecutedPdf) {
         const clientUrl = env.CLIENT_URL || 'http://localhost:5173';
-        const docUrl = `${clientUrl}/agreements/${agreementId}`;
-        for (const recipient of (content.parties || [])) {
-          if (recipient.email) {
-            await enqueueTransactionalEmail({
-              to: recipient.email,
-              subject: `Completed: ${agreement.title} is now fully executed`,
-              html: `
-                <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
-                  <h2 style="color: #059669;">Agreement Completed &amp; Fully Executed</h2>
-                  <p>Hello ${recipient.name},</p>
-                  <p>All parties have successfully signed <strong>${agreement.title}</strong>.</p>
-                  <p>The executed PDF with cryptographic Certificate of Completion has been compiled and is ready for download.</p>
-                  <p><a href="${docUrl}" style="background-color: #059669; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">View Executed Agreement</a></p>
-                </div>
-              `,
-              text: `Hello ${recipient.name},\n\nAll parties have signed "${agreement.title}".\n\nView here: ${docUrl}`,
-            }).catch((err) => logger.error({ err, email: recipient.email }, 'Failed to enqueue completion email'));
-          }
+        const docUrl = `${clientUrl}/app/agreements/${agreementId}`;
+        const safeTitle = escapeHtml(agreement.title);
+        const notifiedEmails = new Set<string>();
+
+        const recipients: Array<{ email: string; name: string }> = [
+          ...((content.parties || [])
+            .filter((r: any) => !!r.email)
+            .map((r: any) => ({ email: String(r.email).toLowerCase(), name: r.name || r.email }))),
+        ];
+
+        const creatorUser = await prisma.user.findUnique({
+          where: { id: agreement.creatorId },
+          include: { profile: true },
+        });
+        if (creatorUser?.email) {
+          recipients.push({
+            email: creatorUser.email.toLowerCase(),
+            name: creatorUser.profile?.displayName || creatorUser.email,
+          });
+        }
+
+        for (const recipient of recipients) {
+          if (notifiedEmails.has(recipient.email)) continue;
+          notifiedEmails.add(recipient.email);
+
+          await enqueueTransactionalEmail({
+            to: recipient.email,
+            subject: `Completed: ${agreement.title} is now executed`,
+            html: `
+              <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+                <h2 style="color: #059669;">Agreement Completed</h2>
+                <p>Hello ${escapeHtml(recipient.name)},</p>
+                <p>All required parties have signed <strong>${safeTitle}</strong>.</p>
+                <p>The executed PDF with Certificate of Completion has been generated and is ready for download.</p>
+                <p><a href="${docUrl}" style="background-color: #059669; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">View Executed Agreement</a></p>
+              </div>
+            `,
+            text: `Hello ${recipient.name},\n\nAll required parties have signed "${agreement.title}".\n\nView here: ${docUrl}`,
+          }).catch((err) => logger.error({ err, email: recipient.email }, 'Failed to enqueue completion email'));
         }
       }
 
@@ -327,10 +354,71 @@ export class PdfGenerationService {
             errorMessage: sanitizedMsg,
           },
         });
+
+        const agreementExists = await prisma.agreement.count({ where: { id: agreementId } });
+        if (agreementExists > 0) {
+          await auditService.createEvent({
+            agreementId,
+            eventType: 'DOCUMENT_GENERATION_FAILED',
+            actorType: 'SYSTEM',
+            actorId: requestedBy,
+            actorName: 'PDF Generation Engine',
+            actorEmail: 'system@agree2met.internal',
+            payload: {
+              documentId,
+              agreementVersionId,
+              errorCode: 'PDF_RENDER_ERROR',
+              errorMessage: sanitizedMsg,
+              attemptsMade: attemptsMade + 1,
+            },
+          }).catch((auditErr) => logger.error({ auditErr, documentId }, 'Failed to record DOCUMENT_GENERATION_FAILED audit event'));
+        }
       }
 
       throw error;
     }
+  }
+
+  /**
+   * Recovers COMPLETED agreements whose EXECUTED_PDF failed or was not yet queued.
+   */
+  public async recoverMissingExecutedPdfs(): Promise<{ recoveredCount: number }> {
+    const failedDocs = await prisma.agreementDocument.findMany({
+      where: {
+        documentType: 'EXECUTED_PDF',
+        status: 'FAILED',
+        agreement: { status: 'COMPLETED', deletedAt: null },
+      },
+      take: 25,
+    });
+
+    let recoveredCount = 0;
+    for (const doc of failedDocs) {
+      await prisma.agreementDocument.update({
+        where: { id: doc.id },
+        data: { status: 'PENDING', errorCode: null, errorMessage: null },
+      });
+
+      await pdfGenerationQueue.add(
+        'generate-executed-pdf',
+        {
+          documentId: doc.id,
+          organizationId: doc.organizationId,
+          agreementId: doc.agreementId,
+          agreementVersionId: doc.agreementVersionId,
+          requestedBy: doc.requestedBy,
+          templateVersion: doc.templateVersion,
+        },
+        {
+          jobId: `pdf-exec-recover-${doc.id}-${Date.now()}`,
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 1000 },
+        }
+      );
+      recoveredCount++;
+    }
+
+    return { recoveredCount };
   }
 }
 

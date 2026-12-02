@@ -46,7 +46,7 @@ async function main() {
   console.log('----------------------------------------------------\n');
 
   // 3. Analytics Service Verification
-  const analyticsData = await analyticsService.getOverview(acmeOrg.id, { granularity: 'month' });
+  const analyticsData = await analyticsService.getOverview(acmeOrg.id, { granularity: 'month', timezone: 'UTC' });
   console.log('Analytics Engine Aggregation Verification:');
   console.log('----------------------------------------------------');
   console.log(`Total Value:             $${analyticsData.summary.totalValue.toLocaleString()}`);

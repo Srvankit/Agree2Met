@@ -9,17 +9,19 @@ export function csrfMiddleware(req: Request, res: Response, next: NextFunction):
     return next();
   }
 
-  // Exempt public diagnostic / health and unauthenticated signing endpoints
-  if (req.path === '/api/v1/health' || req.path === '/health' || req.path.startsWith('/api/v1/signing')) {
+  // Exempt health checks
+  if (req.path === '/api/v1/health' || req.path === '/health') {
     return next();
   }
+
+  const isPublicSigning = req.path.startsWith('/api/v1/signing');
 
   const requestedWith = req.headers['x-requested-with'];
   const csrfHeader = req.headers['x-csrf-token'];
   const csrfCookie = req.cookies?.['csrf_token'] || req.cookies?.['X-CSRF-Token'];
 
-  // Check 1: Double-submit validation for sessions with CSRF cookie
-  if (csrfCookie) {
+  // Check 1: Double-submit validation for cookie-authenticated sessions (public signing uses no cookies)
+  if (csrfCookie && !isPublicSigning) {
     if (!csrfHeader || typeof csrfHeader !== 'string') {
       return next(
         new ForbiddenError('CSRF protection failed: Missing required X-CSRF-Token header.'),

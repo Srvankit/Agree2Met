@@ -1,9 +1,9 @@
 # AGREE2MET — Development Progress & Living Status Tracker
 
 **Document Version:** 1.4.0  
-**Current Phase:** Phase 7 Complete (Collaboration & Electronic Signing) — Ready for Phase 8  
-**Overall Project Status:** Phase 7 Verified & Tested  
-**Last Updated:** November 2026  
+**Current Phase:** Phase 7 — Implemented; real-browser verification pending  
+**Overall Project Status:** Phase 7 Implemented; real-browser verification pending  
+**Last Updated:** December 2026  
 
 ---
 
@@ -17,8 +17,8 @@
 | **Phase 3** | **Authentication & User Management (HttpOnly Cookies)** | **COMPLETE** | **100%** | Nov 2026 | None (Fully Verified) |
 | **Phase 4** | **Dashboard & Analytics Engine (Real DB Aggregations)** | **COMPLETE** | **100%** | Nov 2026 | None (Fully Verified) |
 | **Phase 5** | **Agreement Creation Engine & Snapshots (Wizard Integration)** | **COMPLETE** | **100%** | Nov 2026 | None (Fully Verified) |
-| **Phase 6** | **Agreement Management, Search & PDF Generation Engine** | **COMPLETE** | **100%** | Nov 2026 | None (Fully Verified) |
-| **Phase 7** | **Collaboration & Electronic Signing (Portal, Canvas & Certificate)** | **COMPLETE** | **100%** | Nov 2026 | None (Fully Verified) |
+| **Phase 6** | **Agreement Management, Search & PDF Generation Engine** | **Implemented; real-browser verification pending** | — | Nov 2026 | Real-browser verification pending |
+| **Phase 7** | **Collaboration & Electronic Signing (Portal, Canvas & Certificate)** | **Implemented; real-browser verification pending** | — | — | Real-browser verification pending |
 | Phase 8 | In-App Notifications & Scheduled Reminders | Pending | 0% | — | Requires Phase 7 (Unblocked) |
 | Phase 9 | Context-Aware AI Agreement Assistant | Pending | 0% | — | Requires Phase 8 |
 | Phase 10 | Advanced Version Diffing, Uploads & Document Retention | Pending | 0% | — | Requires Phase 9 |
@@ -402,7 +402,7 @@ In accordance with Phase 4 specifications and ADR-013 / ADR-014 / ADR-015, the f
 ### 2. Sub-Phase 7A: Database Models & Migrations
 - **Migration `20261129173900_collaboration_and_signatures` applied:**
   - `signature_requests`: Tracking participant status (`PENDING`, `SENT`, `VIEWED`, `CONSENTED`, `SIGNED`, `DECLINED`, `REVOKED`, `EXPIRED`), unique `invitation_token_hash` (SHA-256), optional access code hash + attempts, timestamps, and decline reasons.
-  - `signatures`: Storing signature images in private S3, image and document SHA-256 digests, ESIGN/UETA disclosure version and hash, IP address, user agent, and timestamps.
+  - `signatures`: Storing signature images in private S3, image and document SHA-256 digests, `consent_text_version` and `consent_text_sha256`, IP address, user agent, and timestamps.
   - `review_responses`: Approver/reviewer decisions (`APPROVED`, `CHANGES_REQUESTED`) with commentary.
 
 ### 3. Sub-Phase 7B: Creator Domain & Collaboration APIs
@@ -417,31 +417,31 @@ In accordance with Phase 4 specifications and ADR-013 / ADR-014 / ADR-015, the f
 
 ### 4. Sub-Phase 7C: Public Signing API
 - **Public Endpoints (`signing.controller.ts` & `signing.service.ts`):**
-  - `POST /api/v1/signing/open`: Resolves token via SHA-256 hash, enforces access code lockout (5 attempts -> 429), sets `Cache-Control: no-store` and `Referrer-Policy: no-referrer`, returns document snapshot and ESIGN/UETA disclosure.
+  - `POST /api/v1/signing/open`: Resolves token via SHA-256 hash, enforces access code lockout (5 attempts -> 429), sets `Cache-Control: no-store` and `Referrer-Policy: no-referrer`, returns document snapshot and electronic consent text.
   - `POST /api/v1/signing/consent`: Records affirmative electronic consent with timestamp and SHA-256 digest.
-  - `POST /api/v1/signing/sign`: Concurrency row lock (`SELECT ... FOR UPDATE` inside `prisma.$transaction`), persists signature image to private S3 bucket (`signatures/:orgId/:agrId/:partyId.png`), advances sequential queue, transitions agreement to `COMPLETED` when last signer signs, enqueues executed PDF job.
+  - `POST /api/v1/signing/sign`: Concurrency row lock (`SELECT ... FOR UPDATE` inside `prisma.$transaction`), persists signature image to private S3 bucket (`signatures/:orgId/:agrId/:partyId-:rand.png`), advances sequential queue, transitions agreement to `COMPLETED` when last signer signs, enqueues executed PDF job.
   - `POST /api/v1/signing/decline`: Requires reason (min 5 chars), transitions agreement to `REJECTED`, revokes other tokens.
   - `POST /api/v1/signing/review`: Reviewer approval or revision request with commentary.
   - `POST /api/v1/signing/download`: 5-minute presigned download URL for executed PDF.
-  - Rate limiting: 30 requests/minute per IP (`signingRateLimiter`). Exempted from CSRF cookies.
+  - Rate limiting: 30 requests/minute per IP and per token hash (`signingRateLimiter`). Requires `X-Requested-With: XMLHttpRequest` header.
 
 ### 5. Sub-Phase 7D: Executed PDF & Certificate of Completion
 - **Puppeteer Template Enhancements (`agreement-pdf.template.ts`):**
   - Stamp signature blocks with drawn/uploaded images or typed cursive names, timestamp, IP, and signature SHA-256 digest.
-  - Certificate of Completion rendered on final page of completed agreements: agreement details, document content SHA-256 digest, participant verification log table, audit trail head hash, and legal enforceability declarations under ESIGN and UETA.
+  - Certificate of Completion rendered on final page of completed agreements: agreement details, document content SHA-256 digest, participant verification log table, audit trail head hash, and signer identity / basic electronic signature record notices.
 - **Worker Pipeline (`pdf.worker.ts`):**
   - When `documentType === 'EXECUTED_PDF'` (or agreement is `COMPLETED`), pulls signatures and audit head hash, embeds images via offline `data:` URLs, calculates page count with `pdf-lib`, stores to `documents/:orgId/:agrId/v:version-executed-:templateVersion.pdf`, and dispatches completion emails.
 
 ### 6. Sub-Phase 7E: Frontend Integration & Live Status
 - **Creator UI (`client/src/pages/Detail.jsx`):**
-  - "Send for signature" modal allowing custom expiration days (default 30) and message.
+  - "Send for signature" modal allowing recipient list review, signing order, custom expiration days, optional per-party access codes, and invitation preview.
   - Content freeze banner displayed when agreement is active or finalized.
   - Parties tab displaying live signing status badges (`PENDING`, `SENT`, `VIEWED`, `CONSENTED`, `SIGNED`, `DECLINED`), with resend (cooldown countdown) and revoke actions.
   - Cancel agreement modal with optional reason.
 - **Public Signing Portal (`client/src/pages/Signing.jsx`):**
   - Token extraction from URL fragment `#<token>`, immediately cleared via `window.history.replaceState`.
   - Access code entry prompt with attempts remaining.
-  - 4-step wizard: Step 0 (Affirmative ESIGN/UETA Consent) -> Step 1 (Document Review) -> Step 2 (Signature Capture via Draw canvas, Type cursive, Upload) -> Step 3 (Completed Confirmation & Presigned Executed PDF Download).
+  - 4-step wizard: Step 0 (Electronic consent) -> Step 1 (Document Review) -> Step 2 (Signature Capture via Draw canvas, Type cursive, Upload) -> Step 3 (Completed Confirmation & Presigned Executed PDF Download).
   - Decline modal requiring min 5 characters.
   - Reviewer decision modal for approvers/reviewers.
 

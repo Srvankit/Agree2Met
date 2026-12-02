@@ -170,7 +170,7 @@ describe('Phase 6 — PDF Generation Worker & Hardened Pipeline Integration Test
     });
     expect(audit).not.toBeNull();
     expect(audit?.actorId).toBe(userId);
-  });
+  }, 15000);
 
   it('hardened sandbox blocks external network requests (request interception abort)', async () => {
     // HTML with an external image tag that attempts an SSRF / data leak
@@ -327,7 +327,7 @@ describe('Phase 6 — PDF Generation Worker & Hardened Pipeline Integration Test
     } else {
       expect(threw).toBe(true);
     }
-  });
+  }, 15000);
 
   it('renders a 60-clause agreement with multi-page layout and running header/footer', async () => {
     const sixtyClauses = Array.from({ length: 60 }, (_, i) => ({

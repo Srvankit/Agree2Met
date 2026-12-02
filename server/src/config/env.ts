@@ -60,7 +60,18 @@ const envSchema = z.object({
     .string()
     .transform((val) => val === 'true')
     .default('false'),
+
+  // Reverse proxy trust setting (Phase 7 close-out / Phase 12 production requirement)
+  TRUST_PROXY: z.string().optional().default('false'),
 });
+
+export function parseTrustProxy(val: string | boolean | number | undefined): boolean | number | string {
+  if (typeof val === 'boolean' || typeof val === 'number') return val;
+  if (!val || val === 'false' || val === '0') return false;
+  if (val === 'true') return true;
+  if (/^\d+$/.test(val.trim())) return Number(val.trim());
+  return val.trim();
+}
 
 export type Env = z.infer<typeof envSchema>;
 

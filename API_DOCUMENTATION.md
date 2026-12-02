@@ -832,7 +832,7 @@ Public signing endpoints are unauthenticated (no login session required) and pro
         "clauses": [ ... ],
         "parties": [ ... ]
       },
-      "consentDisclosure": "By checking this box, I acknowledge that I am agreeing to conduct this transaction electronically pursuant to ESIGN and UETA..."
+      "consentText": "I consent to transact electronically and to apply my electronic signature to this document."
     }
   }
 }

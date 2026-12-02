@@ -27,7 +27,7 @@ describe('Phase 7 Collaboration & Signing Services', () => {
 
       const res = await agreementsService.sendAgreementForSignature(
         'agr-1',
-        { expiryDays: 14, message: 'Please review and sign.' },
+        { expiresInDays: 14, customMessage: 'Please review and sign.' },
         'org-corp'
       );
 
@@ -35,7 +35,7 @@ describe('Phase 7 Collaboration & Signing Services', () => {
       expect(spy).toHaveBeenCalledWith('/agreements/agr-1/send', {
         method: 'POST',
         headers: { 'X-Organization-ID': 'org-corp' },
-        body: { expiryDays: 14, message: 'Please review and sign.' },
+        body: { expiresInDays: 14, customMessage: 'Please review and sign.' },
       });
     });
 
@@ -158,7 +158,7 @@ describe('Phase 7 Collaboration & Signing Services', () => {
           clauses: [],
           parties: [],
         },
-        consentDisclosure: 'Standard ESIGN/UETA text',
+        consentText: 'I consent to transact electronically and to apply my electronic signature to this document.',
       };
 
       const spy = vi.spyOn(api, 'request').mockResolvedValueOnce({
@@ -220,7 +220,7 @@ describe('Phase 7 Collaboration & Signing Services', () => {
         body: {
           token: 'token-hex-1234',
           signatureType: 'DRAWN',
-          signatureImageBase64: 'data:image/png;base64,iVBORw0KGgo...',
+          signatureData: 'data:image/png;base64,iVBORw0KGgo...',
         },
       });
     });

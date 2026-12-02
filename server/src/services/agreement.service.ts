@@ -254,14 +254,63 @@ export class AgreementService {
     // Attach verified cryptographic audit trail
     const auditTrail = await auditService.getAuditTrail(agreementId);
 
-    // Get count of historical versions
-    const versionCount = await prisma.agreementVersion.count({
-      where: { agreementId },
-    });
+    // Get count of historical versions, documents, and reviewer responses
+    const [versionCount, documents, reviewResponses] = await Promise.all([
+      prisma.agreementVersion.count({
+        where: { agreementId },
+      }),
+      prisma.agreementDocument.findMany({
+        where: { agreementId },
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          documentType: true,
+          status: true,
+          fileSizeBytes: true,
+          sha256: true,
+          pageCount: true,
+          templateVersion: true,
+          generatedAt: true,
+          createdAt: true,
+          errorCode: true,
+          errorMessage: true,
+        },
+      }),
+      prisma.reviewResponse.findMany({
+        where: { agreementId },
+        include: {
+          signatureRequest: {
+            include: {
+              party: {
+                select: { id: true, name: true, email: true, companyName: true, role: true },
+              },
+            },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    const readyExecutedPdf = documents.find(
+      (d) => d.documentType === 'EXECUTED_PDF' && d.status === 'READY'
+    );
+    const finalizingDocument = agreement.status === 'COMPLETED' && !readyExecutedPdf;
 
     return {
       ...agreement,
       versionCount,
+      finalizingDocument,
+      documents: documents.map((d) => ({
+        ...d,
+        fileSizeBytes: d.fileSizeBytes ? Number(d.fileSizeBytes) : null,
+      })),
+      reviewResponses: reviewResponses.map((r) => ({
+        id: r.id,
+        decision: r.decision,
+        comment: r.comment,
+        createdAt: r.createdAt,
+        party: r.signatureRequest?.party || null,
+      })),
       auditTrail,
     };
   }

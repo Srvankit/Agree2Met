@@ -133,10 +133,10 @@ The platform must support electronic signatures and evidentiary audit trails wit
 ### Decision
 Implement a **workflow designed to support Basic Electronic Signatures (SES)** backed by a **Tamper-Evident Cryptographic Hash-Chained Audit Trail**.
 
-### Rationale & Legal Disclaimers:
-- **No Statutory Compliance Claim:** Agree2Met does not claim statutory legal validity or compliance under the US ESIGN Act, UETA, EU eIDAS, or other jurisdiction-specific laws.
-- **Basic Electronic Signature Only:** This is a basic electronic signature workflow, not a Qualified Electronic Signature (QES) or digital certificate-based signature issued by an accredited Trust Service Provider.
-- **Mandatory Legal Counsel Notice:** Legal validity, enforceability, and admissibility depend on jurisdiction, agreement subject matter, process integrity, and case-specific requirements; users must have agreements and workflows reviewed by qualified legal counsel.
+### Rationale & Signature Record Notices:
+- **Signer Identity Notice:** Signer identity is established by access to the invitation sent to their email address (and an access code where used). Agree2Met does not independently verify identity.
+- **Signature Record Notice:** This is a basic electronic signature record, not a certificate-based digital signature; legal validity depends on jurisdiction and document type.
+- **Legal Counsel Review:** Users should have agreements and workflows reviewed by qualified legal counsel.
 - **Affirmative Electronic Consent:** Signers must check an explicit confirmation:  
   *"I consent to transact electronically and to apply my electronic signature to this document."*
 - **Tamper-Evident Audit Chaining:** Each audit event references the SHA-256 hash of the preceding event:
@@ -502,7 +502,7 @@ Users require instant fuzzy search across thousands of agreements by title, refe
 ## ADR-021: Public Guest Signing Portal, Token URL Fragment Stripping & Concurrency Row-Locking
 
 ### Context
-Electronic signing requires counterparties (frequently guest users without Agree2Met accounts) to view agreements, provide affirmative consent under the ESIGN Act and UETA, submit legal signatures (drawn, typed, or uploaded), and execute documents. This workflow introduces specific architectural requirements:
+Electronic signing requires counterparties (frequently guest users without Agree2Met accounts) to view agreements, provide affirmative electronic consent, submit signatures (drawn, typed, or uploaded), and complete documents. This workflow introduces specific architectural requirements:
 1. Public signing links must not leak sensitive tokens in server access logs or HTTP `Referer` headers.
 2. Signers submitting signatures concurrently must not cause race conditions, duplicate status transitions, or corrupt sequential signing queues.
 3. Hardened Puppeteer PDF worker prevents external HTTP requests, requiring offline signature asset injection.
@@ -530,7 +530,7 @@ Electronic signing requires counterparties (frequently guest users without Agree
    - The PDF background worker fetches signature images from private S3 storage directly in Node.js, converting them to `data:image/png;base64,...` data URIs prior to HTML template compilation.
 4. **Certificate of Completion:**
    - Completed agreements compile an executed PDF featuring signature blocks followed by a dedicated Certificate of Completion.
-   - The certificate contains document SHA-256 digests, participant verification log (viewed, consented, signed timestamps, IP addresses, user agents, signature hashes), cryptographic audit trail head hash, and legal enforceability declarations under ESIGN and UETA.
+   - The certificate contains document SHA-256 digests, participant verification log (viewed, consented, signed timestamps, IP addresses, user agents, signature hashes), cryptographic audit trail head hash, and the standard identity and basic electronic signature record notices.
 
 ---
 

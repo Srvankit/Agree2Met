@@ -16,7 +16,7 @@ Unlike single-purpose signature tools or basic document generators, Agree2Met pr
 
 ### 1.2 Core Value Propositions
 1. **End-to-End Agreement Lifecycle:** Seamless transition from drafting, party negotiation, and structured terms definition through execution, completion, and expiration.
-2. **Designed to Support Standard Electronic Signature (SES) Workflows:** Built to support basic electronic signature workflows with tamper-evident audit logging, IP verification, and cryptographic hash chaining (SHA-256). *Note: Legal validity and enforceability depend on jurisdiction, document type, process, and case-specific requirements; users must seek review from qualified legal counsel.*
+2. **Basic Electronic Signature (SES) Workflows:** Built to support basic electronic signature records with tamper-evident audit logging, IP verification, and cryptographic hash chaining (SHA-256). *Note: This is a basic electronic signature record, not a certificate-based digital signature; legal validity depends on jurisdiction and document type.*
 3. **Structured Terms & Contract Data:** Agreements stored as structured relational records (parties, terms, milestones, values) rather than opaque static PDFs.
 4. **Context-Aware AI Assistant:** Secure server-mediated AI capabilities for clause drafting, simplification, translation to plain English, and missing-risk detection.
 5. **Multi-Tenancy & Collaboration:** Organization workspaces, fine-grained Role-Based Access Control (RBAC), and tokenized external guest signer portals.
@@ -120,10 +120,10 @@ Strict transition rules enforced at database and service layers:
   - Optional One-Time Passcode (OTP) verification sent to signer's email for enhanced authentication.
   - Expiration timestamp on invitation links (default: 14 days, configurable).
 
-### Module G: Digital Signing Workflow & Legal Framework
-- **Electronic Signature Workflow Disclaimer:**
-  - Agree2Met is **designed to support basic electronic signature (SES) workflows**.
-  - **Important Legal Notice:** Agree2Met does not provide Qualified Electronic Signatures (QES) or certificate-based digital signatures issued by an accredited Trust Service Provider. The platform does not claim statutory legal validity under the US ESIGN Act, UETA, EU eIDAS, or other jurisdiction-specific statutes. Legal validity and enforceability depend on jurisdiction, document type, process integrity, and case-specific requirements; users must seek review from qualified legal counsel.
+### Module G: Digital Signing Workflow & Signature Notices
+- **Electronic Signature Record Notices:**
+  - Signer identity is established by access to the invitation sent to their email address (and an access code where used). Agree2Met does not independently verify identity.
+  - This is a basic electronic signature record, not a certificate-based digital signature; legal validity depends on jurisdiction and document type.
 - **Electronic Consent Statement:**
   - Signers must check an explicit opt-in confirmation before viewing the signature pad:  
     > *"I consent to transact electronically and to apply my electronic signature to this document."*

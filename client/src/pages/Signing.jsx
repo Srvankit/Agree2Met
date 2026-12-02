@@ -6,27 +6,29 @@ import {
   Trash2,
   LockKeyhole,
   Download,
-  AlertCircle,
   ShieldCheck,
-  FileText,
   XCircle,
-  HelpCircle,
+  Clock,
+  WifiOff,
+  AlertTriangle,
+  RefreshCw,
 } from 'lucide-react';
-import { useWorkspace } from '../context/Workspace';
-import { Button, Input, Tabs, Textarea, EmptyState, Select } from '../components/demo/ui';
+import { Button, Input, Tabs, Textarea, EmptyState } from '../components/demo/ui';
 import { Logo } from '../components/demo/Shell';
 import { Document } from '../components/demo/Document';
 import { signingService } from '../services/signingService';
-import { isServiceReal } from '../services/serviceMode';
 import s from './pages.module.css';
 
 const DEFAULT_CONSENT_TEXT =
-  'By checking this box, I acknowledge that I am agreeing to conduct this transaction electronically pursuant to the Electronic Signatures in Global and National Commerce Act (ESIGN) and the Uniform Electronic Transactions Act (UETA). I agree that my electronic signature constitutes my legal signature and holds the same validity and effect as a handwritten pen-and-ink signature.';
+  'I consent to transact electronically and to apply my electronic signature to this document.';
+const DEFAULT_IDENTITY_NOTICE =
+  'Signer identity is established by access to the invitation sent to their email address (and an access code where used). Agree2Met does not independently verify identity.';
+const DEFAULT_RECORD_NOTICE =
+  'This is a basic electronic signature record, not a certificate-based digital signature; legal validity depends on jurisdiction and document type.';
+const GENERIC_INVALID_LINK_MSG =
+  'This link is no longer valid. Check your latest email from Agree2Met or ask the sender to resend.';
 
 export function Signing({ token: propToken }) {
-  const { data, editAgreement, ready } = useWorkspace();
-  const isReal = isServiceReal('signing') || isServiceReal('agreements-signing');
-
   // Token extraction: check prop or URL hash fragment
   const [token, setToken] = useState(() => {
     if (propToken) return propToken;
@@ -39,18 +41,19 @@ export function Signing({ token: propToken }) {
     return '';
   });
 
-  // Session state
+  // Session & portal state
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [portalState, setPortalState] = useState('loading'); // loading | ready | access_code | waiting | expired | declined | invalid | rate_limited | network_error
+  const [portalDetails, setPortalDetails] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   // Access code prompt state
-  const [needsAccessCode, setNeedsAccessCode] = useState(false);
   const [accessCode, setAccessCode] = useState('');
   const [accessCodeError, setAccessCodeError] = useState('');
 
-  // Step flow: 0 = Consent, 1 = Review, 2 = Sign, 3 = Completed
+  // Step flow: 0 = Electronic consent, 1 = Review, 2 = Sign, 3 = Completed
   const [step, setStep] = useState(0);
   const [consent, setConsent] = useState(false);
 
@@ -76,29 +79,57 @@ export function Signing({ token: propToken }) {
     async (codeToTry = accessCode) => {
       if (!token) {
         setLoading(false);
+        setPortalState('invalid');
+        setError(GENERIC_INVALID_LINK_MSG);
         return;
       }
       setLoading(true);
       setError('');
       try {
         const sess = await signingService.openSigning(token, codeToTry || undefined);
+        if (sess.requiresAccessCode) {
+          setSession(sess);
+          setPortalState('access_code');
+          setAccessCodeError('');
+          return;
+        }
         setSession(sess);
-        setNeedsAccessCode(false);
+        setPortalState('ready');
         setAccessCodeError('');
         if (sess.hasSigned || sess.status === 'SIGNED') {
           setStep(3);
         } else if (sess.hasConsented || sess.status === 'CONSENTED') {
           setConsent(true);
           setStep(1);
+        } else {
+          setStep(0);
         }
       } catch (err) {
-        if (err.statusCode === 401 && (err.code === 'INVALID_ACCESS_CODE' || err.code === 'ACCESS_CODE_REQUIRED')) {
-          setNeedsAccessCode(true);
-          setAccessCodeError(err.message || 'Access code required');
-        } else if (err.statusCode === 429) {
-          setError(err.message || 'Too many attempts. This signing session is temporarily locked.');
+        const statusCode = err?.statusCode ?? 0;
+        const code = err?.code || '';
+
+        if (statusCode === 401) {
+          setPortalState('access_code');
+          setAccessCodeError(err.message || 'Invalid access code. Please try again.');
+        } else if (statusCode === 409 && code === 'WAITING_FOR_PREVIOUS_SIGNER') {
+          setPortalState('waiting');
+          setPortalDetails(err?.details?.[0] || null);
+          setError(err.message || 'Waiting for previous signer(s) to finish before your turn.');
+        } else if (statusCode === 410 && code === 'INVITATION_EXPIRED') {
+          setPortalState('expired');
+          setError(err.message || 'This signing link has expired.');
+        } else if (statusCode === 410 && code === 'INVITATION_DECLINED') {
+          setPortalState('declined');
+          setError('This agreement was declined.');
+        } else if (statusCode === 429) {
+          setPortalState('rate_limited');
+          setError(err.message || 'Too many attempts. Please wait briefly before trying again.');
+        } else if (statusCode === 0) {
+          setPortalState('network_error');
+          setError('Unable to reach Agree2Met right now. Check your internet connection and retry.');
         } else {
-          setError(err.message || 'Failed to open signing session. The link may be expired or invalid.');
+          setPortalState('invalid');
+          setError(GENERIC_INVALID_LINK_MSG);
         }
       } finally {
         setLoading(false);
@@ -161,8 +192,8 @@ export function Signing({ token: propToken }) {
   const handleUpload = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!file.type.startsWith('image/') || file.size > 2 * 1024 * 1024) {
-      setError('Choose a PNG or JPEG image smaller than 2 MB.');
+    if (!['image/png', 'image/jpeg'].includes(file.type) || file.size > 300 * 1024) {
+      setError('Choose a PNG or JPEG image smaller than 300 KB.');
       return;
     }
     const reader = new FileReader();
@@ -170,35 +201,15 @@ export function Signing({ token: propToken }) {
     reader.readAsDataURL(file);
   };
 
-  // Convert typed name to a canvas data URL signature
-  const generateTypedSignatureDataUrl = (name) => {
-    const offscreen = document.createElement('canvas');
-    offscreen.width = 700;
-    offscreen.height = 180;
-    const ctx = offscreen.getContext('2d');
-    if (!ctx) return '';
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, 700, 180);
-    ctx.font = 'italic 44px "Brush Script MT", "Segoe Script", cursive, sans-serif';
-    ctx.fillStyle = '#0f172a';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(name, 350, 90);
-    return offscreen.toDataURL('image/png');
-  };
-
-  // Consent submission
   const handleConsent = async () => {
     if (!consent) {
-      setError('You must accept the electronic signature disclosure to proceed.');
+      setError('You must check the electronic consent box to proceed.');
       return;
     }
     setBusy(true);
     setError('');
     try {
-      if (token) {
-        await signingService.giveConsent(token);
-      }
+      await signingService.giveConsent(token);
       setStep(1);
     } catch (err) {
       setError(err.message || 'Failed to record electronic consent');
@@ -207,38 +218,49 @@ export function Signing({ token: propToken }) {
     }
   };
 
-  // Signing submission
   const handleSign = async () => {
     setError('');
-    const sigImage =
-      mode === 'Type' ? generateTypedSignatureDataUrl(typed.trim() || session?.name || 'Signer') : signature;
 
-    if (mode === 'Type' && !typed.trim()) {
-      setError('Please type your legal name to sign.');
+    if (mode === 'Type' && (!typed.trim() || typed.trim().length < 2)) {
+      setError('Please type your full name (at least 2 characters) to sign.');
       return;
     }
     if ((mode === 'Draw' || mode === 'Upload') && !signature) {
-      setError('A valid signature is required.');
+      setError('Please provide your signature image.');
       return;
     }
 
     setBusy(true);
     try {
-      await signingService.signDocument({
+      const signRes = await signingService.signDocument({
         token,
         signatureType: mode === 'Draw' ? 'DRAWN' : mode === 'Type' ? 'TYPED' : 'UPLOADED',
         typedName: mode === 'Type' ? typed.trim() : undefined,
-        signatureImageBase64: sigImage,
+        signatureData: mode === 'Type' ? undefined : signature,
+        documentHash: session?.contentHash,
       });
+      setSession((prev) =>
+        prev
+          ? {
+              ...prev,
+              hasSigned: true,
+              status: 'SIGNED',
+              finalizingDocument: signRes.status === 'COMPLETED',
+            }
+          : null
+      );
       setStep(3);
     } catch (err) {
-      setError(err.message || 'Failed to submit electronic signature');
+      if (err?.code === 'ALREADY_SIGNED') {
+        setStep(3);
+      } else {
+        setError(err.message || 'Failed to submit electronic signature');
+      }
     } finally {
       setBusy(false);
     }
   };
 
-  // Decline submission
   const handleDecline = async (e) => {
     e.preventDefault();
     if (declineReason.trim().length < 5) {
@@ -250,7 +272,7 @@ export function Signing({ token: propToken }) {
     try {
       await signingService.declineDocument(token, declineReason.trim());
       setDeclineOpen(false);
-      setSession((prev) => (prev ? { ...prev, status: 'DECLINED' } : null));
+      setPortalState('declined');
     } catch (err) {
       setError(err.message || 'Failed to decline agreement');
     } finally {
@@ -258,14 +280,16 @@ export function Signing({ token: propToken }) {
     }
   };
 
-  // Review submission (Approvers / Reviewers)
   const handleReview = async (decision) => {
     setBusy(true);
     setError('');
     try {
       await signingService.submitReview(token, decision, reviewComment || undefined);
       setReviewOpen(false);
-      setSession((prev) => (prev ? { ...prev, status: decision === 'APPROVED' ? 'APPROVED' : 'REVIEWED' } : null));
+      setSession((prev) =>
+        prev ? { ...prev, status: decision === 'APPROVED' ? 'SIGNED' : 'DECLINED', hasSigned: true } : null
+      );
+      setStep(3);
     } catch (err) {
       setError(err.message || 'Failed to submit review');
     } finally {
@@ -273,9 +297,9 @@ export function Signing({ token: propToken }) {
     }
   };
 
-  // Presigned download of executed PDF
   const handleDownload = async () => {
     setDownloading(true);
+    setError('');
     try {
       const res = await signingService.downloadDocument(token);
       if (res.downloadUrl && res.downloadUrl !== '#') {
@@ -284,13 +308,12 @@ export function Signing({ token: propToken }) {
         setError('Document download link will be available once all counterparties have executed.');
       }
     } catch (err) {
-      setError(err.message || 'Failed to generate document download link');
+      setError(err.message || 'Executed document is still being finalized. Please try again shortly.');
     } finally {
       setDownloading(false);
     }
   };
 
-  // Map session document to Document component shape
   const displayAgreement = useMemo(() => {
     if (!session?.document) return null;
     const doc = session.document;
@@ -302,7 +325,8 @@ export function Signing({ token: propToken }) {
       value: doc.paymentTerms?.totalAmount ? Number(doc.paymentTerms.totalAmount) : 0,
       milestones: (doc.paymentTerms?.milestones || []).map((m) => ({
         title: m.name,
-        amount: m.amount || (doc.paymentTerms?.totalAmount ? (doc.paymentTerms.totalAmount * m.percentage) / 100 : 0),
+        amount:
+          m.amount || (doc.paymentTerms?.totalAmount ? (doc.paymentTerms.totalAmount * m.percentage) / 100 : 0),
       })),
       clauses: (doc.clauses || []).map((c) => ({
         title: `${c.sectionNumber} ${c.title}`,
@@ -310,25 +334,23 @@ export function Signing({ token: propToken }) {
       })),
       parties: (doc.parties || []).map((p) => ({
         name: p.name,
-        email: p.id === session.participantId ? session.email : 'counterparty@agree2met.com',
+        email: p.email || (p.id === session.participantId ? session.email : ''),
         signed: p.status === 'SIGNED' || (p.id === session.participantId && session.hasSigned),
       })),
     };
   }, [session]);
 
-  // Loading state
   if (loading) {
     return (
       <main className={s.signPage}>
         <div style={{ textAlign: 'center', padding: '60px 0' }}>
-          <p className={s.muted}>Loading secure signing portal…</p>
+          <p className={s.muted}>Loading signing portal…</p>
         </div>
       </main>
     );
   }
 
-  // Access code entry prompt
-  if (needsAccessCode) {
+  if (portalState === 'access_code') {
     return (
       <main className={s.auth}>
         <div className={s.authBox}>
@@ -338,7 +360,7 @@ export function Signing({ token: propToken }) {
           </div>
           <h1>Security Access Code</h1>
           <p className={s.muted}>
-            This agreement is protected by a one-time access code. Enter the code provided by the agreement creator.
+            This invitation requires an access code provided by the agreement sender.
           </p>
           {accessCodeError && (
             <div className={s.error} role="alert">
@@ -353,16 +375,16 @@ export function Signing({ token: propToken }) {
             }}
           >
             <Input
-              label="Access Code (PIN)"
+              label="Access Code"
               type="text"
               required
               autoFocus
               value={accessCode}
               onChange={(e) => setAccessCode(e.target.value)}
-              placeholder="e.g. 123456"
+              placeholder="Enter access code"
             />
             <Button type="submit" variant="primary" disabled={!accessCode.trim() || loading}>
-              Verify & View Agreement
+              Verify &amp; Open Document
             </Button>
           </form>
         </div>
@@ -370,29 +392,7 @@ export function Signing({ token: propToken }) {
     );
   }
 
-  // Error or Missing Token
-  if (!token || !session) {
-    return (
-      <main className={s.auth}>
-        <EmptyState
-          title="Invalid or Missing Signing Link"
-          text={error || 'This signing link is incomplete or not available. Please check the invitation email.'}
-        />
-        {!token && (
-          <div style={{ marginTop: 20, textAlign: 'center' }}>
-            <Input
-              label="Paste signing token"
-              placeholder="e.g. 32-character hexadecimal token"
-              onChange={(e) => setToken(e.target.value.trim())}
-            />
-          </div>
-        )}
-      </main>
-    );
-  }
-
-  // Declined state
-  if (session.status === 'DECLINED') {
+  if (portalState === 'waiting') {
     return (
       <main className={s.signPage}>
         <header className={s.signHeader}>
@@ -401,14 +401,93 @@ export function Signing({ token: propToken }) {
             <b>Agree2Met</b>
           </Link>
           <span className={s.muted}>
-            <LockKeyhole size={12} /> Secure Signing Portal
+            <LockKeyhole size={12} /> Sequential Signing
+          </span>
+        </header>
+        <div className={s.aiWelcome}>
+          <Clock size={48} style={{ color: 'var(--primary)' }} />
+          <h1>Waiting for previous signer</h1>
+          <p>
+            {portalDetails?.agreementTitle ? (
+              <>
+                <b>{portalDetails.agreementTitle}</b> uses sequential signing.
+              </>
+            ) : (
+              'This agreement uses sequential signing.'
+            )}{' '}
+            Your turn begins automatically once previous participants complete signing. You will receive a new email link when it is your turn.
+          </p>
+        </div>
+      </main>
+    );
+  }
+
+  if (portalState === 'expired') {
+    return (
+      <main className={s.auth}>
+        <EmptyState
+          title="Signing link expired"
+          text="This signing invitation has expired. Ask the agreement sender to resend a fresh invitation."
+        />
+      </main>
+    );
+  }
+
+  if (portalState === 'rate_limited') {
+    return (
+      <main className={s.auth}>
+        <div className={s.authBox} style={{ textAlign: 'center' }}>
+          <AlertTriangle size={40} style={{ margin: '0 auto', color: 'var(--danger)' }} />
+          <h1>Too many attempts</h1>
+          <p className={s.muted}>{error}</p>
+        </div>
+      </main>
+    );
+  }
+
+  if (portalState === 'network_error') {
+    return (
+      <main className={s.auth}>
+        <div className={s.authBox} style={{ textAlign: 'center' }}>
+          <WifiOff size={40} style={{ margin: '0 auto', color: 'var(--muted)' }} />
+          <h1>Connection error</h1>
+          <p className={s.muted}>{error}</p>
+          <Button icon={RefreshCw} variant="primary" onClick={() => loadSession()}>
+            Retry
+          </Button>
+        </div>
+      </main>
+    );
+  }
+
+  if (portalState === 'declined' || session?.status === 'DECLINED') {
+    return (
+      <main className={s.signPage}>
+        <header className={s.signHeader}>
+          <Link to="/" className={s.flex}>
+            <Logo />
+            <b>Agree2Met</b>
+          </Link>
+          <span className={s.muted}>
+            <LockKeyhole size={12} /> Signing Portal
           </span>
         </header>
         <div className={s.aiWelcome}>
           <XCircle size={48} style={{ color: 'var(--danger)' }} />
           <h1>Agreement Declined</h1>
-          <p>You have declined to sign {session.document?.title}. The agreement creator has been notified.</p>
+          <p>
+            This agreement{session?.document?.title ? ` (${session.document.title})` : ''} has been declined. The
+            agreement sender has been notified.
+          </p>
         </div>
+      </main>
+    );
+  }
+
+  if (portalState === 'invalid' || !token || !session) {
+    return (
+      <main className={s.auth}>
+        <EmptyState title="Link unavailable" text={GENERIC_INVALID_LINK_MSG} />
       </main>
     );
   }
@@ -422,7 +501,7 @@ export function Signing({ token: propToken }) {
         </Link>
         <span className={s.muted}>
           <ShieldCheck size={14} style={{ color: 'var(--primary)', verticalAlign: 'middle', marginRight: 4 }} />
-          256-bit Encrypted Signing Session
+          Signing Session
         </span>
       </header>
 
@@ -432,10 +511,10 @@ export function Signing({ token: propToken }) {
         </div>
       )}
 
-      {/* STEP 0: Affirmative Electronic Consent */}
+      {/* STEP 0: Electronic consent */}
       {step === 0 && (
         <div className={s.stack}>
-          <h1>Electronic Signature Invitation</h1>
+          <h1>Electronic consent</h1>
           <h2>{session.document?.title}</h2>
           <p className={s.muted}>
             Invited: <b>{session.name}</b> ({session.email}) · Role: <b>{session.role}</b> · Document Ref:{' '}
@@ -443,19 +522,20 @@ export function Signing({ token: propToken }) {
           </p>
 
           <div className={s.panel} style={{ padding: 20, marginTop: 16 }}>
-            <h3 style={{ marginBottom: 10 }}>Electronic Disclosure & Consent Notice</h3>
-            <p className={s.muted} style={{ fontSize: 13, lineHeight: 1.8 }}>
-              {session.consentDisclosure || DEFAULT_CONSENT_TEXT}
-            </p>
-            <label className={s.checkRow} style={{ marginTop: 16, cursor: 'pointer' }}>
+            <h3 style={{ marginBottom: 10 }}>Electronic consent</h3>
+            <label className={s.checkRow} style={{ marginTop: 8, cursor: 'pointer' }}>
               <input
                 type="checkbox"
                 checked={consent}
                 onChange={(e) => setConsent(e.target.checked)}
                 style={{ width: 18, height: 18 }}
               />
-              <span style={{ fontWeight: 600 }}>I agree to conduct this transaction electronically</span>
+              <span style={{ fontWeight: 600 }}>{session.consentText || DEFAULT_CONSENT_TEXT}</span>
             </label>
+            <div className={s.muted} style={{ fontSize: 12, lineHeight: 1.7, marginTop: 16 }}>
+              <p>{session.identityNotice || DEFAULT_IDENTITY_NOTICE}</p>
+              <p style={{ marginTop: 8 }}>{session.signatureRecordNotice || DEFAULT_RECORD_NOTICE}</p>
+            </div>
           </div>
 
           <div className={s.signActions}>
@@ -475,7 +555,7 @@ export function Signing({ token: propToken }) {
           <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
               <h2>Document Review</h2>
-              <p className={s.muted}>Please carefully review all clauses and payment terms before signing.</p>
+              <p className={s.muted}>Please review all clauses and payment terms before signing.</p>
             </div>
             <span className={s.reference}>Seq #{session.signingSequence}</span>
           </div>
@@ -486,7 +566,7 @@ export function Signing({ token: propToken }) {
             <Button variant="danger" onClick={() => setDeclineOpen(true)}>
               Decline to sign
             </Button>
-            {['APPROVER', 'REVIEWER'].includes(session.role) ? (
+            {['APPROVER', 'REVIEWER'].includes(session.role) && session.role === 'REVIEWER' ? (
               <Button variant="primary" onClick={() => setReviewOpen(true)}>
                 Submit Review Decision
               </Button>
@@ -541,7 +621,7 @@ export function Signing({ token: propToken }) {
           {mode === 'Type' && (
             <div className={s.stack}>
               <Input
-                label="Type your legal name"
+                label="Type your full name"
                 value={typed}
                 placeholder={session.name}
                 onChange={(e) => setTyped(e.target.value)}
@@ -552,7 +632,12 @@ export function Signing({ token: propToken }) {
 
           {mode === 'Upload' && (
             <div className={s.stack}>
-              <Input label="Upload signature image (PNG/JPEG, max 2 MB)" type="file" accept="image/*" onChange={handleUpload} />
+              <Input
+                label="Upload signature image (PNG/JPEG, max 300 KB)"
+                type="file"
+                accept="image/png,image/jpeg"
+                onChange={handleUpload}
+              />
               {signature && (
                 <div style={{ textAlign: 'center', padding: 10, background: 'var(--subtle)', borderRadius: 6 }}>
                   <img src={signature} alt="Uploaded signature" className={s.signatureImage} />
@@ -561,9 +646,9 @@ export function Signing({ token: propToken }) {
             </div>
           )}
 
-          <div className={s.notice} style={{ fontSize: 12 }}>
-            By clicking "Confirm & sign", you execute this legal document with an affirmative electronic signature
-            stamped with your cryptographic hash, timestamp, and verification audit trail.
+          <div className={s.notice} style={{ fontSize: 12, lineHeight: 1.7 }}>
+            <p>{session.identityNotice || DEFAULT_IDENTITY_NOTICE}</p>
+            <p style={{ marginTop: 6 }}>{session.signatureRecordNotice || DEFAULT_RECORD_NOTICE}</p>
           </div>
 
           <div className={s.signActions}>
@@ -572,10 +657,10 @@ export function Signing({ token: propToken }) {
             </Button>
             <Button
               variant="primary"
-              disabled={busy || (mode === 'Type' ? !typed.trim() && !session.name : !signature)}
+              disabled={busy || (mode === 'Type' ? !typed.trim() : !signature)}
               onClick={handleSign}
             >
-              {busy ? 'Signing & securing…' : 'Confirm & sign'}
+              {busy ? 'Signing…' : 'Confirm & sign'}
             </Button>
           </div>
         </div>
@@ -585,10 +670,12 @@ export function Signing({ token: propToken }) {
       {step === 3 && (
         <div className={s.aiWelcome}>
           <CheckCircle2 size={56} style={{ color: 'var(--success)' }} />
-          <h1 style={{ marginTop: 16 }}>Signed. Sealed. Sorted.</h1>
+          <h1 style={{ marginTop: 16 }}>Signature Recorded</h1>
           <p style={{ maxWidth: 540, margin: '14px auto', lineHeight: 1.8 }}>
-            Thank you, <b>{session.name}</b>. Your electronic signature has been cryptographically recorded and verified.
-            A copy of the fully executed agreement will be delivered once all counterparties have completed signing.
+            Thank you, <b>{session.name}</b>. Your electronic signature record and audit timestamp have been saved.
+            {session.finalizingDocument
+              ? ' The executed PDF is currently being finalized—you can check back shortly to download it.'
+              : ' A copy of the executed PDF will be available once all required participants have signed.'}
           </p>
 
           <div style={{ display: 'flex', gap: 12, justifyContent: 'center', marginTop: 24 }}>
@@ -607,8 +694,7 @@ export function Signing({ token: propToken }) {
         <form className={`${s.panel} ${s.stack}`} style={{ padding: 24, marginTop: 20 }} onSubmit={handleDecline}>
           <h2>Decline this agreement</h2>
           <p className={s.muted}>
-            Please provide a specific reason for declining to sign. This will be recorded on the tamper-evident audit
-            trail.
+            Please provide a specific reason for declining to sign. This will be recorded in the agreement audit trail.
           </p>
           <Textarea
             label="Reason for declining (minimum 5 characters)"
@@ -629,12 +715,12 @@ export function Signing({ token: propToken }) {
         </form>
       )}
 
-      {/* Review Decision Modal (for Approver/Reviewer) */}
+      {/* Review Decision Modal (for Reviewer) */}
       {reviewOpen && (
         <div className={`${s.panel} ${s.stack}`} style={{ padding: 24, marginTop: 20 }}>
           <h2>Submit Review Decision</h2>
           <Textarea
-            label="Comments or requested revisions (optional)"
+            label="Comments or requested revisions"
             value={reviewComment}
             onChange={(e) => setReviewComment(e.target.value)}
             placeholder="e.g. Terms look good; approved."

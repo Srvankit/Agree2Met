@@ -39,6 +39,7 @@ import { validActions, canEdit, canWrite } from '../domain/lifecycle';
 import { money, dateLabel, download as mockDownload, documentText, verifyAudit } from '../services/mock';
 import { isServiceReal } from '../services/serviceMode';
 import { agreementsService } from '../services/agreementsService';
+import { documentsService } from '../services/documentsService';
 import s from './pages.module.css';
 
 export function Detail({ id }) {
@@ -72,12 +73,14 @@ export function Detail({ id }) {
   const [sendModalOpen, setSendModalOpen] = useState(false);
   const [sendExpiryDays, setSendExpiryDays] = useState(30);
   const [sendMessage, setSendMessage] = useState('');
+  const [sendAccessCodes, setSendAccessCodes] = useState({});
   const [sendingInProgress, setSendingInProgress] = useState(false);
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [cancelingInProgress, setCancelingInProgress] = useState(false);
   const [resendingPartyId, setResendingPartyId] = useState(null);
   const [revokingPartyId, setRevokingPartyId] = useState(null);
+  const [pdfBusy, setPdfBusy] = useState(false);
 
   const loadSigningStatus = useCallback(async () => {
     if (!isReal || !id) return;
@@ -188,6 +191,10 @@ export function Detail({ id }) {
                       ? 'Cancelled'
                       : 'Sent',
       rawStatus: realAgreement.status,
+      signingOrder: realAgreement.signingOrder || 'PARALLEL',
+      finalizingDocument: Boolean(realAgreement.finalizingDocument || signingStatus?.finalizingDocument),
+      documents: realAgreement.documents || [],
+      reviewResponses: realAgreement.reviewResponses || [],
       rowVersion: realAgreement.rowVersion,
       value: realAgreement.paymentTerms?.totalAmount ? Number(realAgreement.paymentTerms.totalAmount) : 0,
       deadline: realAgreement.expirationDate ? String(realAgreement.expirationDate).split('T')[0] : '2026-12-31',
@@ -210,7 +217,10 @@ export function Detail({ id }) {
       audit: (realAgreement.auditTrail?.events || []).map((ev) => ({
         seq: ev.seq,
         action: ev.eventType.replace(/_/g, ' '),
+        actorType: ev.actorType,
         actor: ev.actorName || ev.actorEmail || 'System',
+        ipAddress: ev.ipAddress,
+        userAgent: ev.userAgent,
         date: ev.createdAt,
         hash: ev.eventHash,
         previousHash: ev.previousEventHash,
@@ -459,7 +469,9 @@ export function Detail({ id }) {
           <LockKeyhole size={16} />
           <span>
             {a.rawStatus === 'COMPLETED'
-              ? 'Agreement is fully executed and locked. Content cannot be edited.'
+              ? a.finalizingDocument
+                ? 'Agreement is completed and finalizing document (executed PDF is compiling)… Content cannot be edited.'
+                : 'Agreement is completed and locked. Content cannot be edited.'
               : ['CANCELLED', 'REJECTED', 'EXPIRED'].includes(a.rawStatus)
                 ? `Agreement is ${a.status.toLowerCase()} and closed. Content cannot be edited.`
                 : 'Document content is locked for signing — edits to clauses, parties, and terms are disabled while active.'}
@@ -468,7 +480,7 @@ export function Detail({ id }) {
       )}
 
       <Tabs
-        items={['Overview', 'Document', 'Parties', 'Activity & Audit', 'Versions', 'Files', 'Reminders']}
+        items={['Overview', 'Document', 'Documents', 'Parties', 'Activity & Audit', 'Versions', 'Files', 'Reminders']}
         value={tab}
         onChange={setTab}
       />
@@ -511,6 +523,38 @@ export function Detail({ id }) {
                       </p>
                     </div>
                   ))}
+                  {a.reviewResponses?.length > 0 && (
+                    <div style={{ borderTop: '1px solid var(--border)', paddingTop: 14, marginTop: 8 }}>
+                      <h3>Reviewer feedback</h3>
+                      <div className={s.stack} style={{ marginTop: 8 }}>
+                        {a.reviewResponses.map((r) => (
+                          <div key={r.id} className={s.panel} style={{ padding: 12 }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                              <strong>{r.party?.name || 'Reviewer'}</strong>
+                              <span
+                                style={{
+                                  fontSize: 10,
+                                  fontWeight: 600,
+                                  padding: '2px 6px',
+                                  borderRadius: 4,
+                                  backgroundColor:
+                                    r.decision === 'APPROVED' ? 'var(--success-bg, #ecfdf5)' : 'var(--danger-bg, #fef2f2)',
+                                  color: r.decision === 'APPROVED' ? 'var(--success, #16a34a)' : 'var(--danger, #dc2626)',
+                                }}
+                              >
+                                {r.decision}
+                              </span>
+                            </div>
+                            {r.comment && (
+                              <p className={s.muted} style={{ marginTop: 6, fontSize: 12 }}>
+                                {r.comment}
+                              </p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </section>
 
@@ -692,10 +736,109 @@ export function Detail({ id }) {
           </>
         )}
 
+        {tab === 'Documents' && (
+          <section className={s.panel}>
+            <div className={s.panelHead} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h2>Generated &amp; Executed PDFs</h2>
+              {isReal && (
+                <Button
+                  icon={FileText}
+                  disabled={pdfBusy}
+                  onClick={async () => {
+                    setPdfBusy(true);
+                    try {
+                      const doc = await documentsService.requestPdf(a.id, {}, data.org);
+                      toast('PDF generation started…');
+                      await documentsService.pollPdfUntilReady(doc.id, 20, 1500, data.org);
+                      toast('PDF ready');
+                      await loadRealDetail();
+                    } catch (err) {
+                      toast(err.message || 'Failed to generate PDF');
+                    } finally {
+                      setPdfBusy(false);
+                    }
+                  }}
+                >
+                  {pdfBusy ? 'Compiling PDF…' : 'Generate PDF'}
+                </Button>
+              )}
+            </div>
+            <div className={s.panelBody}>
+              {a.finalizingDocument && (
+                <div className={s.notice} style={{ marginBottom: 14 }}>
+                  Finalizing document — executed PDF with Certificate of Completion is currently being compiled.
+                </div>
+              )}
+              {a.documents?.length ? (
+                a.documents.map((doc) => (
+                  <div key={doc.id} className={s.notification}>
+                    <FileText />
+                    <div style={{ flex: 1 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <h3 style={{ margin: 0 }}>
+                          {doc.documentType === 'EXECUTED_PDF' ? 'Executed PDF (with Certificate)' : 'Draft / Preview PDF'}
+                        </h3>
+                        <span
+                          style={{
+                            fontSize: 10,
+                            padding: '2px 6px',
+                            borderRadius: 4,
+                            fontWeight: 600,
+                            backgroundColor:
+                              doc.status === 'READY'
+                                ? 'var(--success-bg, #ecfdf5)'
+                                : doc.status === 'FAILED'
+                                  ? 'var(--danger-bg, #fef2f2)'
+                                  : 'var(--accent, #f1f5f9)',
+                            color:
+                              doc.status === 'READY'
+                                ? 'var(--success, #16a34a)'
+                                : doc.status === 'FAILED'
+                                  ? 'var(--danger, #dc2626)'
+                                  : 'var(--primary, #2563eb)',
+                          }}
+                        >
+                          {doc.status}
+                        </span>
+                      </div>
+                      <p style={{ marginTop: 4 }}>
+                        {doc.pageCount ? `${doc.pageCount} pages` : 'Pending pages'}
+                        {doc.fileSizeBytes ? ` · ${Math.round(doc.fileSizeBytes / 1024)} KB` : ''}
+                        {doc.generatedAt ? ` · Generated ${new Date(doc.generatedAt).toLocaleString()}` : ''}
+                      </p>
+                      {doc.sha256 && <div className={s.hash}>SHA-256 {doc.sha256}</div>}
+                    </div>
+                    {doc.status === 'READY' && (
+                      <Button
+                        icon={Download}
+                        onClick={async () => {
+                          try {
+                            const dl = await documentsService.downloadDocument(doc.id, data.org);
+                            window.open(dl.downloadUrl, '_blank', 'noopener,noreferrer');
+                          } catch (err) {
+                            toast(err.message || 'Download unavailable');
+                          }
+                        }}
+                      >
+                        Download PDF
+                      </Button>
+                    )}
+                  </div>
+                ))
+              ) : (
+                <EmptyState
+                  title="No compiled PDFs yet"
+                  text="Generate a PDF preview or complete signing to produce the executed PDF."
+                />
+              )}
+            </div>
+          </section>
+        )}
+
         {tab === 'Parties' && (
           <section className={s.panel}>
             {((signingStatus?.participants?.length ? signingStatus.participants : a.parties) || []).map((p, i) => {
-              const partyId = p.id;
+              const partyId = p.partyId || p.id;
               const isSigned = p.status === 'SIGNED' || p.signed;
               const isDeclined = p.status === 'DECLINED';
               const cooldown = p.cooldownRemainingSeconds ?? 0;
@@ -745,6 +888,12 @@ export function Detail({ id }) {
                       {p.signedAt && ` · Signed ${new Date(p.signedAt).toLocaleDateString()}`}
                       {p.sentAt && ` · Sent ${new Date(p.sentAt).toLocaleDateString()}`}
                     </p>
+                    {p.reviewResponse && (
+                      <p className={s.muted} style={{ marginTop: 4, fontSize: 11 }}>
+                        Review: <b>{p.reviewResponse.decision}</b>
+                        {p.reviewResponse.comment ? ` — "${p.reviewResponse.comment}"` : ''}
+                      </p>
+                    )}
                   </div>
                   {isReal ? (
                     ['AWAITING_SIGNATURES', 'PARTIALLY_SIGNED'].includes(a.rawStatus) && !isSigned && !isDeclined && partyId && (
@@ -870,7 +1019,10 @@ export function Detail({ id }) {
                     {event.action}
                   </h3>
                   <p>
-                    {event.actor} · {new Date(event.date).toLocaleString()}
+                    {event.actor}
+                    {event.actorType ? ` (${event.actorType})` : ''} · {new Date(event.date).toLocaleString()}
+                    {event.ipAddress ? ` · IP: ${event.ipAddress}` : ''}
+                    {event.userAgent ? ` · Agent: ${event.userAgent.slice(0, 60)}` : ''}
                   </p>
                   <div className={s.hash}>SHA-256 {event.hash}</div>
                 </div>
@@ -1214,13 +1366,21 @@ export function Detail({ id }) {
             e.preventDefault();
             setSendingInProgress(true);
             try {
+              const cleanCodes = Object.fromEntries(
+                Object.entries(sendAccessCodes).filter(([, v]) => String(v || '').trim().length > 0)
+              );
               await agreementsService.sendAgreementForSignature(
                 id,
-                { expiryDays: Number(sendExpiryDays), message: sendMessage || undefined },
+                {
+                  expiresInDays: Number(sendExpiryDays),
+                  customMessage: sendMessage || undefined,
+                  accessCodes: cleanCodes,
+                },
                 data.org
               );
               toast('Agreement sent for signature!');
               setSendModalOpen(false);
+              setSendAccessCodes({});
               await loadRealDetail();
               await loadSigningStatus();
               await queryClient.invalidateQueries({ queryKey: ['agreements'] });
@@ -1233,8 +1393,47 @@ export function Detail({ id }) {
           }}
         >
           <p className={s.muted}>
-            Sending will freeze document content and dispatch secure signing links to all designated parties.
+            Sending freezes document content and dispatches private signing links (signing order:{' '}
+            <b>{a.signingOrder || 'PARALLEL'}</b>).
           </p>
+
+          <div className={s.panel} style={{ padding: 12 }}>
+            <h3 style={{ marginBottom: 8, fontSize: 13 }}>Recipients ({(a.parties || []).length})</h3>
+            <div className={s.stack} style={{ gap: 10 }}>
+              {(a.parties || []).map((p, idx) => (
+                <div
+                  key={p.id || idx}
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 140px',
+                    gap: 8,
+                    alignItems: 'center',
+                    borderBottom: idx < a.parties.length - 1 ? '1px solid var(--border)' : 'none',
+                    paddingBottom: idx < a.parties.length - 1 ? 8 : 0,
+                  }}
+                >
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: 12 }}>{p.name}</div>
+                    <div className={s.muted} style={{ fontSize: 11 }}>
+                      {p.email} · {p.role || 'SIGNER'}
+                      {a.signingOrder === 'SEQUENTIAL' ? ` · Step #${p.signingSequence || idx + 1}` : ''}
+                    </div>
+                  </div>
+                  {p.id && (
+                    <Input
+                      aria-label={`Optional access code for ${p.name}`}
+                      placeholder="Access code (optional)"
+                      value={sendAccessCodes[p.id] || ''}
+                      onChange={(e) =>
+                        setSendAccessCodes((prev) => ({ ...prev, [p.id]: e.target.value }))
+                      }
+                    />
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
           <Input
             label="Invitation Expiration (Days)"
             type="number"
@@ -1245,11 +1444,24 @@ export function Detail({ id }) {
             required
           />
           <Textarea
-            label="Optional Message to Signers"
+            label="Optional Message to Recipients"
             value={sendMessage}
             onChange={(e) => setSendMessage(e.target.value)}
-            placeholder="e.g. Please review and execute the agreement before closing."
+            placeholder="e.g. Please review and sign the agreement before closing."
           />
+
+          <div className={s.panel} style={{ padding: 12, backgroundColor: 'var(--subtle)' }}>
+            <div style={{ fontSize: 11, fontWeight: 600, marginBottom: 4 }}>Invitation Preview</div>
+            <div style={{ fontSize: 12 }}>
+              <strong>Subject:</strong> Signature requested: {a.title}
+            </div>
+            <p className={s.muted} style={{ fontSize: 11, marginTop: 4 }}>
+              Hello {(a.parties || [])[0]?.name || 'Recipient'}, you have been invited to review and sign{' '}
+              <strong>{a.title}</strong>. Expires in {sendExpiryDays} days.
+              {sendMessage ? ` Message: "${sendMessage}"` : ''} Link: {origin}/sign#&lt;token&gt;
+            </p>
+          </div>
+
           <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end', marginTop: 12 }}>
             <Button variant="default" onClick={() => setSendModalOpen(false)} disabled={sendingInProgress}>
               Cancel

@@ -1,11 +1,12 @@
 import { Router } from 'express';
 import { signingController } from '../controllers/signing.controller.js';
-import { signingRateLimiter } from '../middlewares/rate-limiter.middleware.js';
+import { signingRateLimiter, signingTokenRateLimiter } from '../middlewares/rate-limiter.middleware.js';
 
 export const signingRouter = Router();
 
-// Rate limiting across all unauthenticated signing actions
+// Rate limiting across all unauthenticated signing actions (per IP and per token hash)
 signingRouter.use(signingRateLimiter);
+signingRouter.use(signingTokenRateLimiter);
 
 // 1. Resolve token and open document
 signingRouter.post('/open', (req, res, next) => signingController.openSigning(req, res, next));

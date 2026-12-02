@@ -545,7 +545,7 @@ export async function main() {
         await auditService.createEvent({
           agreementId: agreement.id,
           eventType: 'AGREEMENT_VIEWED',
-          actorType: 'COUNTERPARTY',
+          actorType: 'PARTY',
           actorName: cp.name,
           actorEmail: cp.email,
           payload: { ipAddress: '198.51.100.42' },
@@ -572,7 +572,7 @@ export async function main() {
         await auditService.createEvent({
           agreementId: agreement.id,
           eventType: 'AGREEMENT_SIGNED',
-          actorType: 'COUNTERPARTY',
+          actorType: 'PARTY',
           actorName: cp.name,
           actorEmail: cp.email,
           payload: { sequence: 2, counterpartyCompany: cp.company },
@@ -594,7 +594,7 @@ export async function main() {
         await auditService.createEvent({
           agreementId: agreement.id,
           eventType: 'AGREEMENT_REJECTED',
-          actorType: 'COUNTERPARTY',
+          actorType: 'PARTY',
           actorName: cp.name,
           actorEmail: cp.email,
           payload: { reason: rejectionReason },

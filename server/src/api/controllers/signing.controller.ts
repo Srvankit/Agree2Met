@@ -58,7 +58,7 @@ export class SigningController {
     try {
       this.applySecurityHeaders(res);
       const token = this.extractToken(req);
-      const { signatureType, signatureData, typedName, fontId } = req.body;
+      const { signatureType, signatureData, typedName, fontId, documentHash } = req.body;
       const ipAddress = req.ip;
       const userAgent = req.header('user-agent');
 
@@ -69,6 +69,7 @@ export class SigningController {
           signatureData,
           typedName,
           fontId,
+          documentHash,
         },
         ipAddress,
         userAgent
