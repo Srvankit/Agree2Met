@@ -3,7 +3,8 @@ import { prisma } from '../config/db.js';
 import { env } from '../config/env.js';
 import { storageService } from './storage.service.js';
 import { auditService } from './audit.service.js';
-import { enqueueTransactionalEmail, pdfGenerationQueue } from '../queues/index.js';
+import { notificationService, OutboxDispatchItem } from './notification.service.js';
+import { pdfGenerationQueue } from '../queues/index.js';
 import { AppError, BadRequestError, UnauthorizedError } from '../errors/app-error.js';
 import { logger } from '../utils/logger.js';
 import { escapeHtml } from '../utils/html.js';
@@ -67,7 +68,14 @@ export class SigningService {
   /**
    * Lazily expires a stale signature request and cascades EXPIRED status to its agreement if no active requests remain.
    */
-  private async lazilyExpireRequest(sigReq: { id: string; agreementId: string; agreementPartyId: string }) {
+  private async lazilyExpireRequest(sigReq: {
+    id: string;
+    agreementId: string;
+    agreementPartyId: string;
+    organizationId: string;
+    agreement: { title: string; creatorId: string };
+  }) {
+    const outbox: OutboxDispatchItem[] = [];
     await prisma.$transaction(async (tx) => {
       await tx.signatureRequest.update({
         where: { id: sigReq.id },
@@ -101,8 +109,25 @@ export class SigningService {
           },
           tx
         );
+
+        const items = await notificationService.recordInTx(
+          {
+            kind: 'INTERNAL',
+            organizationId: sigReq.organizationId,
+            userId: sigReq.agreement.creatorId,
+            agreementId: sigReq.agreementId,
+            eventType: 'AGREEMENT_EXPIRED',
+            title: `Agreement expired: ${sigReq.agreement.title}`,
+            body: 'The signing invitation deadline elapsed without all required signatures.',
+            linkPath: `/app/agreements/${sigReq.agreementId}`,
+            dedupeKey: `ag-expired:${sigReq.agreementId}`,
+          },
+          tx
+        );
+        outbox.push(...items);
       }
     });
+    await notificationService.dispatchOutboxItems(outbox);
   }
 
   /**
@@ -195,10 +220,34 @@ export class SigningService {
 
       const inputCodeHash = crypto.createHash('sha256').update(input.accessCode.trim()).digest('hex');
       if (inputCodeHash !== sigReq.accessCodeHash) {
-        await prisma.signatureRequest.update({
+        const updatedReq = await prisma.signatureRequest.update({
           where: { id: sigReq.id },
           data: { accessCodeAttempts: { increment: 1 } },
         });
+        if (updatedReq.accessCodeAttempts >= 5) {
+          const creator = await prisma.user.findUnique({
+            where: { id: sigReq.agreement.creatorId },
+            select: { id: true, email: true },
+          });
+          if (creator?.email) {
+            await notificationService.sendSecurityEmail({
+              organizationId: sigReq.organizationId,
+              userId: creator.id,
+              agreementId: sigReq.agreementId,
+              toEmail: creator.email,
+              subject: `Security alert: Access code locked for ${sigReq.agreement.title}`,
+              html: `
+                <div style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:20px;">
+                  <h2 style="color:#dc2626;">Access Code Locked</h2>
+                  <p>Too many invalid access code attempts were entered for participant <strong>${escapeHtml(sigReq.party.name)}</strong> on <strong>${escapeHtml(sigReq.agreement.title)}</strong>.</p>
+                  <p>You can review signing status or resend a fresh invitation from the agreement page.</p>
+                </div>
+              `,
+              text: `Security alert: Access code locked after 5 failed attempts for ${sigReq.party.name} on "${sigReq.agreement.title}".`,
+              deliveryKey: `access-code-lock:${sigReq.id}`,
+            });
+          }
+        }
         throw new UnauthorizedError('Invalid access code. Please try again.');
       }
 
@@ -213,6 +262,7 @@ export class SigningService {
     let effectiveStatus = sigReq.status;
     if (sigReq.status === 'SENT' || (!sigReq.firstViewedAt && sigReq.status !== 'SIGNED')) {
       effectiveStatus = sigReq.status === 'SENT' ? 'VIEWED' : sigReq.status;
+      const viewOutbox: OutboxDispatchItem[] = [];
       await prisma.$transaction(async (tx) => {
         await tx.signatureRequest.update({
           where: { id: sigReq.id },
@@ -245,7 +295,24 @@ export class SigningService {
           },
           tx
         );
+
+        const items = await notificationService.recordInTx(
+          {
+            kind: 'INTERNAL',
+            organizationId: sigReq.organizationId,
+            userId: sigReq.agreement.creatorId,
+            agreementId: sigReq.agreementId,
+            eventType: 'INVITATION_VIEWED',
+            title: `Invitation opened: ${sigReq.agreement.title}`,
+            body: `${sigReq.party.name} opened their ${sigReq.role.toLowerCase()} link.`,
+            linkPath: `/app/agreements/${sigReq.agreementId}`,
+            dedupeKey: `inv-viewed:${sigReq.id}`,
+          },
+          tx
+        );
+        viewOutbox.push(...items);
       });
+      await notificationService.dispatchOutboxItems(viewOutbox);
     }
 
     const content = (sigReq.agreementVersion.content as any) || {};
@@ -325,6 +392,7 @@ export class SigningService {
     }
 
     const consentedAt = new Date();
+    const consentOutbox: OutboxDispatchItem[] = [];
     await prisma.$transaction(async (tx) => {
       await tx.signatureRequest.update({
         where: { id: sigReq.id },
@@ -352,7 +420,24 @@ export class SigningService {
         },
         tx
       );
+
+      const items = await notificationService.recordInTx(
+        {
+          kind: 'INTERNAL',
+          organizationId: sigReq.organizationId,
+          userId: sigReq.agreement.creatorId,
+          agreementId: sigReq.agreementId,
+          eventType: 'AGREEMENT_CONSENT_GIVEN',
+          title: `Electronic consent recorded: ${sigReq.agreement.title}`,
+          body: `${sigReq.party.name} consented to transact electronically.`,
+          linkPath: `/app/agreements/${sigReq.agreementId}`,
+          dedupeKey: `consent-given:${sigReq.id}`,
+        },
+        tx
+      );
+      consentOutbox.push(...items);
     });
+    await notificationService.dispatchOutboxItems(consentOutbox);
 
     return {
       success: true,
@@ -400,7 +485,8 @@ export class SigningService {
     let creatorEmail = '';
     let creatorName = '';
     let signerDisplayName = '';
-    let nextSequenceDispatches: Array<{ email: string; name: string; role: string; token: string }> = [];
+    const signOutbox: OutboxDispatchItem[] = [];
+    const nextSequenceDispatches: Array<{ requestId: string; email: string; name: string; role: string; token: string }> = [];
 
     const result = await prisma.$transaction(async (tx) => {
       // 1. Resolve SignatureRequest
@@ -644,6 +730,7 @@ export class SigningService {
                     data: { invitationTokenHash: nextHash },
                   });
                   nextSequenceDispatches.push({
+                    requestId: b.id,
                     email: b.party.email,
                     name: b.party.name,
                     role: b.role,
@@ -693,6 +780,73 @@ export class SigningService {
         }
       }
 
+      // Notify creator in-app + email via transactional outbox
+      const signedOutbox = await notificationService.recordInTx(
+        {
+          kind: 'INTERNAL',
+          organizationId: sigReq.organizationId,
+          userId: freshAgreement.creatorId,
+          agreementId: sigReq.agreementId,
+          eventType: 'AGREEMENT_SIGNED',
+          title: `Signed: ${sigReq.party.name} signed ${freshAgreement.title}`,
+          body: `${sigReq.party.name} recorded their electronic signature on ${freshAgreement.title}.`,
+          linkPath: `/app/agreements/${sigReq.agreementId}`,
+          dedupeKey: `ag-signed:${lockedReq.id}`,
+          emailSubject: `Signed: ${sigReq.party.name} signed ${freshAgreement.title}`,
+          emailActionLabel: 'View Agreement',
+        },
+        tx
+      );
+      signOutbox.push(...signedOutbox);
+
+      if (isComplete) {
+        const compOutbox = await notificationService.recordInTx(
+          {
+            kind: 'INTERNAL',
+            organizationId: sigReq.organizationId,
+            userId: freshAgreement.creatorId,
+            agreementId: sigReq.agreementId,
+            eventType: 'AGREEMENT_COMPLETED',
+            title: `Agreement completed: ${freshAgreement.title}`,
+            body: `All ${totalSigners} required signers have signed ${freshAgreement.title}. Executed PDF generation is queued.`,
+            linkPath: `/app/agreements/${sigReq.agreementId}`,
+            dedupeKey: `ag-completed:${sigReq.agreementId}`,
+            emailSubject: `Completed: ${freshAgreement.title}`,
+            emailActionLabel: 'View Agreement',
+          },
+          tx
+        );
+        signOutbox.push(...compOutbox);
+      }
+
+      // Queue sequential next-tier invitations as external email outbox entries
+      for (const d of nextSequenceDispatches) {
+        const signingUrl = `${env.CLIENT_URL || 'http://localhost:5173'}/sign#${d.token}`;
+        const seqOutbox = await notificationService.recordInTx(
+          {
+            kind: 'EXTERNAL_EMAIL',
+            organizationId: sigReq.organizationId,
+            agreementId: sigReq.agreementId,
+            eventType: 'AGREEMENT_SENT',
+            recipientEmail: d.email,
+            recipientName: d.name,
+            subject: `Your turn to sign: ${freshAgreement.title}`,
+            html: `
+              <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+                <h2>It is your turn to sign: ${escapeHtml(freshAgreement.title)}</h2>
+                <p>Hello ${escapeHtml(d.name)},</p>
+                <p>Previous signers have completed their signatures. It is now your turn to review and sign <strong>${escapeHtml(freshAgreement.title)}</strong>.</p>
+                <p><a href="${signingUrl}" style="background-color: #2563eb; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">Review &amp; Sign Document</a></p>
+              </div>
+            `,
+            text: `Hello ${d.name},\n\nIt is now your turn to sign "${freshAgreement.title}".\n\nSign here:\n${signingUrl}`,
+            deliveryKey: `seq-turn:${d.requestId}`,
+          },
+          tx
+        );
+        signOutbox.push(...seqOutbox);
+      }
+
       return {
         agreementId: sigReq.agreementId,
         partyId: sigReq.agreementPartyId,
@@ -701,44 +855,12 @@ export class SigningService {
       };
     });
 
-    // 8. Outside Transaction: Email Notices & Executed PDF Job
-    const clientUrl = env.CLIENT_URL || 'http://localhost:5173';
-    const agreementUrl = `${clientUrl}/app/agreements/${agreementIdToExecute}`;
-
-    // Notify creator that a party signed
-    if (creatorEmail) {
-      await enqueueTransactionalEmail({
-        to: creatorEmail,
-        subject: `Signed: ${signerDisplayName} signed ${agreementTitle}`,
-        html: `
-          <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
-            <h2>Signature Received</h2>
-            <p>Hello ${escapeHtml(creatorName)},</p>
-            <p><strong>${escapeHtml(signerDisplayName)}</strong> has signed <strong>${escapeHtml(agreementTitle)}</strong>.</p>
-            <p><a href="${agreementUrl}" style="background-color: #2563eb; color: #ffffff; padding: 10px 20px; text-decoration: none; border-radius: 6px; display: inline-block;">View Agreement</a></p>
-          </div>
-        `,
-        text: `Hello ${creatorName},\n\n${signerDisplayName} has signed "${agreementTitle}".\n\nView here: ${agreementUrl}`,
-      }).catch((err) => logger.error({ err, email: creatorEmail }, 'Failed to enqueue creator signed notice email'));
-    }
-
-    // Dispatch next sequential tier invitations
-    for (const d of nextSequenceDispatches) {
-      const signingUrl = `${clientUrl}/sign#${d.token}`;
-      await enqueueTransactionalEmail({
-        to: d.email,
-        subject: `Your turn to sign: ${agreementTitle}`,
-        html: `
-          <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
-            <h2>It is your turn to sign: ${escapeHtml(agreementTitle)}</h2>
-            <p>Hello ${escapeHtml(d.name)},</p>
-            <p>Previous signers have completed their signatures. It is now your turn to review and sign <strong>${escapeHtml(agreementTitle)}</strong>.</p>
-            <p><a href="${signingUrl}" style="background-color: #2563eb; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">Review &amp; Sign Document</a></p>
-          </div>
-        `,
-        text: `Hello ${d.name},\n\nIt is now your turn to sign "${agreementTitle}".\n\nSign here:\n${signingUrl}`,
-      }).catch((err) => logger.error({ err, email: d.email }, 'Failed to enqueue sequential invite email'));
-    }
+    // 8. Outside Transaction: Flush Notification Outbox & Executed PDF Job
+    await notificationService.dispatchOutboxItems(signOutbox);
+    void creatorEmail;
+    void creatorName;
+    void agreementTitle;
+    void signerDisplayName;
 
     // Trigger single idempotent EXECUTED_PDF job when completed
     if (shouldTriggerExecutedPdf) {
@@ -811,6 +933,7 @@ export class SigningService {
     let agreementId = '';
     let agreementTitle = '';
     let partyName = '';
+    const declineOutbox: OutboxDispatchItem[] = [];
 
     const result = await prisma.$transaction(async (tx) => {
       const sigReq = await tx.signatureRequest.findUnique({
@@ -897,6 +1020,24 @@ export class SigningService {
         `${sigReq.agreement.creator?.profile?.firstName || ''} ${sigReq.agreement.creator?.profile?.lastName || ''}`.trim() ||
         creatorEmail;
 
+      const decItems = await notificationService.recordInTx(
+        {
+          kind: 'INTERNAL',
+          organizationId: sigReq.organizationId,
+          userId: sigReq.agreement.creatorId,
+          agreementId: sigReq.agreementId,
+          eventType: 'AGREEMENT_DECLINED',
+          title: `Declined: ${sigReq.party.name} declined ${sigReq.agreement.title}`,
+          body: `${sigReq.party.name} declined to sign. Reason: ${cleanReason}`,
+          linkPath: `/app/agreements/${sigReq.agreementId}`,
+          dedupeKey: `ag-declined:${sigReq.id}`,
+          emailSubject: `Declined: ${sigReq.party.name} declined ${sigReq.agreement.title}`,
+          emailActionLabel: 'View Agreement',
+        },
+        tx
+      );
+      declineOutbox.push(...decItems);
+
       return {
         success: true,
         status: 'REJECTED',
@@ -904,24 +1045,12 @@ export class SigningService {
       };
     });
 
-    if (creatorEmail) {
-      const clientUrl = env.CLIENT_URL || 'http://localhost:5173';
-      const agreementUrl = `${clientUrl}/app/agreements/${agreementId}`;
-      await enqueueTransactionalEmail({
-        to: creatorEmail,
-        subject: `Declined: ${partyName} declined ${agreementTitle}`,
-        html: `
-          <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
-            <h2 style="color: #dc2626;">Agreement Declined</h2>
-            <p>Hello ${escapeHtml(creatorName)},</p>
-            <p><strong>${escapeHtml(partyName)}</strong> declined to sign <strong>${escapeHtml(agreementTitle)}</strong>.</p>
-            <p><strong>Reason:</strong> ${escapeHtml(cleanReason)}</p>
-            <p><a href="${agreementUrl}" style="background-color: #2563eb; color: #ffffff; padding: 10px 20px; text-decoration: none; border-radius: 6px; display: inline-block;">View Agreement</a></p>
-          </div>
-        `,
-        text: `Hello ${creatorName},\n\n${partyName} declined "${agreementTitle}".\nReason: ${cleanReason}\n\nView here: ${agreementUrl}`,
-      }).catch((err) => logger.error({ err, email: creatorEmail }, 'Failed to enqueue decline notice email'));
-    }
+    await notificationService.dispatchOutboxItems(declineOutbox);
+    void creatorEmail;
+    void creatorName;
+    void agreementId;
+    void agreementTitle;
+    void partyName;
 
     return result;
   }
@@ -946,6 +1075,7 @@ export class SigningService {
     let agreementId = '';
     let agreementTitle = '';
     let partyName = '';
+    const reviewOutbox: OutboxDispatchItem[] = [];
 
     const reviewResult = await prisma.$transaction(async (tx) => {
       const sigReq = await tx.signatureRequest.findUnique({
@@ -1050,31 +1180,40 @@ export class SigningService {
         `${sigReq.agreement.creator?.profile?.firstName || ''} ${sigReq.agreement.creator?.profile?.lastName || ''}`.trim() ||
         creatorEmail;
 
+      const decisionLabel = input.decision === 'APPROVED' ? 'approved' : 'requested changes on';
+      const reviewEventType = input.decision === 'APPROVED' ? 'REVIEW_APPROVED' : 'REVIEW_CHANGES_REQUESTED';
+      const revItems = await notificationService.recordInTx(
+        {
+          kind: 'INTERNAL',
+          organizationId: sigReq.organizationId,
+          userId: sigReq.agreement.creatorId,
+          agreementId: sigReq.agreementId,
+          eventType: reviewEventType,
+          title: `Review submitted: ${sigReq.party.name} ${decisionLabel} ${sigReq.agreement.title}`,
+          body: input.comment?.trim()
+            ? `${sigReq.party.name} ${decisionLabel} the agreement. Comment: ${input.comment.trim()}`
+            : `${sigReq.party.name} ${decisionLabel} the agreement.`,
+          linkPath: `/app/agreements/${sigReq.agreementId}`,
+          dedupeKey: `review:${sigReq.id}:${input.decision}`,
+          emailSubject: `Review submitted: ${sigReq.party.name} ${decisionLabel} ${sigReq.agreement.title}`,
+          emailActionLabel: 'View Agreement',
+        },
+        tx
+      );
+      reviewOutbox.push(...revItems);
+
       return {
         success: true,
         decision: input.decision,
       };
     });
 
-    if (creatorEmail) {
-      const clientUrl = env.CLIENT_URL || 'http://localhost:5173';
-      const agreementUrl = `${clientUrl}/app/agreements/${agreementId}`;
-      const decisionLabel = input.decision === 'APPROVED' ? 'approved' : 'requested changes on';
-      await enqueueTransactionalEmail({
-        to: creatorEmail,
-        subject: `Review submitted: ${partyName} ${decisionLabel} ${agreementTitle}`,
-        html: `
-          <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
-            <h2>Review Submitted</h2>
-            <p>Hello ${escapeHtml(creatorName)},</p>
-            <p><strong>${escapeHtml(partyName)}</strong> ${decisionLabel} <strong>${escapeHtml(agreementTitle)}</strong>.</p>
-            ${input.comment ? `<p><strong>Comment:</strong> ${escapeHtml(input.comment.trim())}</p>` : ''}
-            <p><a href="${agreementUrl}" style="background-color: #2563eb; color: #ffffff; padding: 10px 20px; text-decoration: none; border-radius: 6px; display: inline-block;">View Agreement</a></p>
-          </div>
-        `,
-        text: `Hello ${creatorName},\n\n${partyName} ${decisionLabel} "${agreementTitle}".\n${input.comment ? `Comment: ${input.comment.trim()}\n` : ''}\nView here: ${agreementUrl}`,
-      }).catch((err) => logger.error({ err, email: creatorEmail }, 'Failed to enqueue review notice email'));
-    }
+    await notificationService.dispatchOutboxItems(reviewOutbox);
+    void creatorEmail;
+    void creatorName;
+    void agreementId;
+    void agreementTitle;
+    void partyName;
 
     return reviewResult;
   }

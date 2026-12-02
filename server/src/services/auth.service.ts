@@ -18,7 +18,8 @@ import {
   LoginInput,
   ResetPasswordInput,
 } from '../validators/auth.validator.js';
-import { enqueueTransactionalEmail } from '../queues/index.js';
+import { notificationService } from './notification.service.js';
+import { escapeHtml } from '../utils/html.js';
 import { loginLockoutService } from './lockout.service.js';
 
 export class AuthService {
@@ -97,18 +98,21 @@ export class AuthService {
       return { user, profile, organization, member };
     });
 
-    // Enqueue verification email via BullMQ
+    // Enqueue security verification email bypassing opt-outs/quiet hours/digest
     const verificationUrl = `${env.CLIENT_URL}/verify-email?token=${rawVerificationToken}`;
-    await enqueueTransactionalEmail({
-      to: email,
+    await notificationService.sendSecurityEmail({
+      organizationId: result.organization.id,
+      userId: result.user.id,
+      toEmail: email,
       subject: 'Verify your Agree2Met account',
       html: `
-        <h2>Welcome to Agree2Met, ${input.firstName}!</h2>
+        <h2>Welcome to Agree2Met, ${escapeHtml(input.firstName)}!</h2>
         <p>Please click the button below to verify your email address and activate your account. This link expires in 24 hours.</p>
-        <p><a href="${verificationUrl}" style="background:#2563eb;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;display:inline-block;">Verify Email Address</a></p>
+        <p><a href="${escapeHtml(verificationUrl)}" style="background:#2563eb;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;display:inline-block;">Verify Email Address</a></p>
         <p>If you did not create an Agree2Met account, you can safely ignore this email.</p>
       `,
       text: `Welcome to Agree2Met, ${input.firstName}!\n\nPlease verify your email by opening the following link:\n${verificationUrl}\n\nThis link expires in 24 hours.`,
+      deliveryKey: `verify:${result.user.id}:${verificationTokenHash.slice(0, 16)}`,
     });
 
     logger.info({ userId: result.user.id, email, requestId }, 'User registered successfully');
@@ -430,16 +434,18 @@ export class AuthService {
       });
 
       const verificationUrl = `${env.CLIENT_URL}/verify-email?token=${rawToken}`;
-      await enqueueTransactionalEmail({
-        to: user.email,
+      await notificationService.sendSecurityEmail({
+        userId: user.id,
+        toEmail: user.email,
         subject: 'Verify your Agree2Met account',
         html: `
-          <h2>Hello ${user.profile?.firstName || 'there'}!</h2>
+          <h2>Hello ${escapeHtml(user.profile?.firstName || 'there')}!</h2>
           <p>You requested a new verification link. Please click below to verify your email address:</p>
-          <p><a href="${verificationUrl}" style="background:#2563eb;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;display:inline-block;">Verify Email Address</a></p>
+          <p><a href="${escapeHtml(verificationUrl)}" style="background:#2563eb;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;display:inline-block;">Verify Email Address</a></p>
           <p>This link expires in 24 hours.</p>
         `,
         text: `Please verify your email address:\n${verificationUrl}\n\nThis link expires in 24 hours.`,
+        deliveryKey: `resend-verify:${user.id}:${tokenHash.slice(0, 16)}`,
       });
 
       logger.info({ userId: user.id, requestId }, 'Verification email resent');
@@ -477,16 +483,18 @@ export class AuthService {
       });
 
       const resetUrl = `${env.CLIENT_URL}/reset-password?token=${rawToken}`;
-      await enqueueTransactionalEmail({
-        to: user.email,
+      await notificationService.sendSecurityEmail({
+        userId: user.id,
+        toEmail: user.email,
         subject: 'Reset your Agree2Met password',
         html: `
           <h2>Password Reset Request</h2>
           <p>We received a request to reset your Agree2Met password. Click the link below to choose a new password:</p>
-          <p><a href="${resetUrl}" style="background:#2563eb;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;display:inline-block;">Reset Password</a></p>
+          <p><a href="${escapeHtml(resetUrl)}" style="background:#2563eb;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;display:inline-block;">Reset Password</a></p>
           <p>This link expires in 1 hour. If you did not make this request, please ignore this email.</p>
         `,
         text: `Reset your Agree2Met password:\n${resetUrl}\n\nThis link expires in 1 hour.`,
+        deliveryKey: `forgot-pw:${user.id}:${tokenHash.slice(0, 16)}`,
       });
 
       logger.info({ userId: user.id, requestId }, 'Password reset instructions dispatched');
@@ -541,8 +549,9 @@ export class AuthService {
       }),
     ]);
 
-    await enqueueTransactionalEmail({
-      to: user.email,
+    await notificationService.sendSecurityEmail({
+      userId: user.id,
+      toEmail: user.email,
       subject: 'Your Agree2Met password has been changed',
       html: `
         <h2>Security Notice</h2>
@@ -550,6 +559,7 @@ export class AuthService {
         <p>If you did not perform this change, please contact support immediately.</p>
       `,
       text: 'Security Notice: Your Agree2Met account password was recently changed. All active sessions have been revoked.',
+      deliveryKey: `pw-changed:${user.id}:${Date.now()}`,
     });
 
     logger.info({ userId: user.id, requestId }, 'Password reset completed and all sessions revoked');

@@ -15,7 +15,8 @@ import { prisma } from '../config/db.js';
 import { env } from '../config/env.js';
 import { storageService } from '../services/storage.service.js';
 import { auditService } from '../services/audit.service.js';
-import { PDF_GENERATION_QUEUE, pdfGenerationQueue, enqueueTransactionalEmail } from '../queues/index.js';
+import { notificationService } from '../services/notification.service.js';
+import { PDF_GENERATION_QUEUE, pdfGenerationQueue } from '../queues/index.js';
 import { generateAgreementPdfHtml } from '../templates/agreement-pdf.template.js';
 import { logger } from '../utils/logger.js';
 import { escapeHtml } from '../utils/html.js';
@@ -286,12 +287,27 @@ export class PdfGenerationService {
         },
       });
 
-      // 10. Completion notice emails (idempotent per party + creator)
+      // 10. Completion notice emails (idempotent per party + creator) + in-app notification
       if (isExecutedPdf) {
         const clientUrl = env.CLIENT_URL || 'http://localhost:5173';
         const docUrl = `${clientUrl}/app/agreements/${agreementId}`;
         const safeTitle = escapeHtml(agreement.title);
         const notifiedEmails = new Set<string>();
+
+        await notificationService
+          .emit({
+            kind: 'INTERNAL',
+            organizationId,
+            userId: agreement.creatorId,
+            agreementId,
+            eventType: 'EXECUTED_PDF_READY',
+            title: `Executed document ready: ${agreement.title}`,
+            body: `Final executed PDF and Certificate of Completion (${pageCount} pages) are ready for download.`,
+            linkPath: `/app/agreements/${agreementId}`,
+            dedupeKey: `exec-pdf-ready:${agreementId}:${documentId}`,
+            metadata: { documentId, pageCount },
+          })
+          .catch((err) => logger.error({ err, documentId }, 'Failed to emit EXECUTED_PDF_READY notification'));
 
         const recipients: Array<{ email: string; name: string }> = [
           ...((content.parties || [])
@@ -314,20 +330,28 @@ export class PdfGenerationService {
           if (notifiedEmails.has(recipient.email)) continue;
           notifiedEmails.add(recipient.email);
 
-          await enqueueTransactionalEmail({
-            to: recipient.email,
-            subject: `Completed: ${agreement.title} is now executed`,
-            html: `
-              <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
-                <h2 style="color: #059669;">Agreement Completed</h2>
-                <p>Hello ${escapeHtml(recipient.name)},</p>
-                <p>All required parties have signed <strong>${safeTitle}</strong>.</p>
-                <p>The executed PDF with Certificate of Completion has been generated and is ready for download.</p>
-                <p><a href="${docUrl}" style="background-color: #059669; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">View Executed Agreement</a></p>
-              </div>
-            `,
-            text: `Hello ${recipient.name},\n\nAll required parties have signed "${agreement.title}".\n\nView here: ${docUrl}`,
-          }).catch((err) => logger.error({ err, email: recipient.email }, 'Failed to enqueue completion email'));
+          await notificationService
+            .emit({
+              kind: 'EXTERNAL_EMAIL',
+              organizationId,
+              agreementId,
+              eventType: 'AGREEMENT_COMPLETED',
+              recipientEmail: recipient.email,
+              recipientName: recipient.name,
+              subject: `Completed: ${agreement.title} is now executed`,
+              html: `
+                <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+                  <h2 style="color: #059669;">Agreement Completed</h2>
+                  <p>Hello ${escapeHtml(recipient.name)},</p>
+                  <p>All required parties have signed <strong>${safeTitle}</strong>.</p>
+                  <p>The executed PDF with Certificate of Completion has been generated and is ready for download.</p>
+                  <p><a href="${escapeHtml(docUrl)}" style="background-color: #059669; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">View Executed Agreement</a></p>
+                </div>
+              `,
+              text: `Hello ${recipient.name},\n\nAll required parties have signed "${agreement.title}".\n\nView here: ${docUrl}`,
+              deliveryKey: `exec-pdf-complete:${agreementId}:${documentId}:${recipient.email}`,
+            })
+            .catch((err) => logger.error({ err, email: recipient.email }, 'Failed to emit completion email delivery'));
         }
       }
 
@@ -372,6 +396,21 @@ export class PdfGenerationService {
               attemptsMade: attemptsMade + 1,
             },
           }).catch((auditErr) => logger.error({ auditErr, documentId }, 'Failed to record DOCUMENT_GENERATION_FAILED audit event'));
+
+          await notificationService
+            .emit({
+              kind: 'INTERNAL',
+              organizationId,
+              userId: requestedBy,
+              agreementId,
+              eventType: 'DOCUMENT_GENERATION_FAILED',
+              title: 'Document generation failed',
+              body: sanitizedMsg,
+              linkPath: `/app/agreements/${agreementId}`,
+              dedupeKey: `pdf-failed:${agreementId}:${documentId}`,
+              metadata: { documentId },
+            })
+            .catch((notifErr) => logger.error({ notifErr, documentId }, 'Failed to emit DOCUMENT_GENERATION_FAILED notification'));
         }
       }
 
