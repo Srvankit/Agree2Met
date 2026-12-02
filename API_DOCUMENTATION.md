@@ -954,3 +954,26 @@ Public signing endpoints are unauthenticated (no login session required) and pro
 }
 ```
 
+---
+
+## 10. Notifications, Preferences & Scheduled Reminders APIs (Phase 8)
+
+All endpoints below require an authenticated cookie session (`authenticate`), `requireOrgMember` (except `/organizations/:id/reminder-defaults`, which validates direct membership in `:id`), `X-Requested-With: XMLHttpRequest`, and CSRF double-submit cookies on mutations (`POST`, `PUT`, `DELETE`). All notifications, preferences, and reminders are strictly scoped to `(organization_id, user_id)`.
+
+| Method | Path | Role / Access | Description |
+|---|---|---|---|
+| `GET` | `/api/v1/notifications` | Any org member (own rows) | Cursor-paginated feed (`?cursor=&limit=&unreadOnly=&eventType=`) |
+| `GET` | `/api/v1/notifications/unread-count` | Any org member (own count) | Returns `{ unreadCount }` with `ETag`; supports `If-None-Match` → `304 Not Modified` |
+| `POST` | `/api/v1/notifications/:id/read` | Owner of notification | Marks single notification read (`isRead: true`, `readAt`) |
+| `POST` | `/api/v1/notifications/:id/unread` | Owner of notification | Marks single notification unread (`isRead: false`, `readAt: null`) |
+| `POST` | `/api/v1/notifications/read-all` | Any org member (own rows) | Bulk marks all unread notifications in active org as read |
+| `DELETE` | `/api/v1/notifications/:id` | Owner of notification | Soft-archives (`archivedAt`) a single notification |
+| `GET` | `/api/v1/notifications/preferences` | Any org member | Returns 14-event In-App/Email matrix, settings (`timezone`, `digestMode`, `digestHour`, quiet hours), and locked security notice |
+| `PUT` | `/api/v1/notifications/preferences` | Any org member | Updates settings & per-event toggles (`timezone` validated as IANA, `HH:mm` times); rejects turning off security emails |
+| `GET` | `/api/v1/agreements/:id/reminders` | Any org member | Lists automatic and manual reminders for agreement `:id` |
+| `POST` | `/api/v1/agreements/:id/reminders` | `OWNER`, `ADMIN`, or creator `MEMBER` | Schedules a manual reminder (`SIGNER` party or `CREATOR`); rate-limited (`20/min/org+user`) |
+| `GET` | `/api/v1/reminders` | Any org member | Org calendar/deadlines reminder feed (`?from=&to=&status=&limit=`) |
+| `DELETE` | `/api/v1/reminders/:id` | `OWNER`, `ADMIN`, or creator `MEMBER` | Cancels a pending reminder and appends `REMINDER_CANCELLED` audit event |
+| `GET` | `/api/v1/organizations/:id/reminder-defaults` | Any org member of `:id` | Returns org auto-reminder schedule (`enabled`, `signingReminderDays`, `expirationReminderDays`, `maxDailyPerSigner`, `defaultSendHour`) |
+| `PUT` | `/api/v1/organizations/:id/reminder-defaults` | `OWNER` or `ADMIN` of `:id` | Updates organization reminder defaults and records `ActivityLog` entry |
+

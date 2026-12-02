@@ -29,6 +29,12 @@
 - [ADR-019: Hardened Headless Chromium PDF Generation Pipeline & Sandboxing](#adr-019-hardened-headless-chromium-pdf-generation-pipeline--sandboxing)
 - [ADR-020: PostgreSQL Trigram GIN Search & Bulk Mutation Isolation](#adr-020-postgresql-trigram-gin-search--bulk-mutation-isolation)
 - [ADR-021: Public Guest Signing Portal, Token URL Fragment Stripping & Concurrency Row-Locking](#adr-021-public-guest-signing-portal-token-url-fragment-stripping--concurrency-row-locking)
+- [ADR-022: Outbox-Style Notification Delivery & Post-Commit Worker Dispatch](#adr-022-outbox-style-notification-delivery--post-commit-worker-dispatch)
+- [ADR-023: Concurrent Reminder Claiming via `SELECT ... FOR UPDATE SKIP LOCKED`](#adr-023-concurrent-reminder-claiming-via-select--for-update-skip-locked)
+- [ADR-024: Notification Deduplication & Idempotent Delivery Keys](#adr-024-notification-deduplication--idempotent-delivery-keys)
+- [ADR-025: Quiet Hours Deferral, Daily Digest Batching & Security Email Bypass](#adr-025-quiet-hours-deferral-daily-digest-batching--security-email-bypass)
+- [ADR-026: Signer Token Rotation & 10-Minute Cooldown on Automated Reminders](#adr-026-signer-token-rotation--10-minute-cooldown-on-automated-reminders)
+- [ADR-027: Visibility/Focus-Aware ETag Unread Polling vs. WebSockets/SSE](#adr-027-visibilityfocus-aware-etag-unread-polling-vs-websocketssse)
 - [Shared Contracts Plan & API Synchronization](#shared-contracts-plan--api-synchronization)
 - [Frontend Service to Backend API Mapping](#frontend-service-to-backend-api-mapping)
 
@@ -534,6 +540,48 @@ Electronic signing requires counterparties (frequently guest users without Agree
 
 ---
 
+## ADR-022: Outbox-Style Notification Delivery & Post-Commit Worker Dispatch
+- **Status:** Accepted (Phase 8)
+- **Context:** Enqueuing Redis/BullMQ jobs directly inside a PostgreSQL transaction risks dispatching emails for transactions that later roll back, or losing emails if enqueueing fails after commit.
+- **Decision:** Domain mutations record `Notification` and `NotificationDelivery` rows inside the active Prisma transaction using `notificationService.recordInTx(..., tx)` (`createMany({ skipDuplicates: true })` so conflicts never abort the PostgreSQL transaction). Only after `prisma.$transaction(...)` commits does the service call `dispatchOutboxItems(...)` to push immediate/delayed jobs to `transactional-email-queue` with `jobId: notif-delivery-${delivery.id}`. Missed jobs are recovered by the minute-level `sweep-deferred-notifications` sweep.
+
+---
+
+## ADR-023: Concurrent Reminder Claiming via `SELECT ... FOR UPDATE SKIP LOCKED`
+- **Status:** Accepted (Phase 8)
+- **Context:** Multiple BullMQ worker replicas running the minute-level reminder scheduler must never claim or dispatch the same due reminder twice.
+- **Decision:** `reminderService.processDueReminders()` first unlocks crashed `PROCESSING` rows whose `locked_at` is older than 5 minutes, then executes `SELECT id FROM reminders WHERE status = 'PENDING' AND scheduled_for <= $1 AND (next_retry_at IS NULL OR next_retry_at <= $1) ORDER BY scheduled_for ASC LIMIT 25 FOR UPDATE SKIP LOCKED`, transitions claimed IDs to `PROCESSING`, commits, and delivers each reminder independently. Transient failures retry with exponential backoff up to 3 attempts before transitioning to `FAILED` with sanitized `lastError`.
+
+---
+
+## ADR-024: Notification Deduplication & Idempotent Delivery Keys
+- **Status:** Accepted (Phase 8)
+- **Context:** Worker retries, duplicate webhook/signing retries, and scheduled sweeps must not produce duplicate in-app rows or repeated emails.
+- **Decision:** Enforce composite unique constraints `uq_notifications_user_dedupe(user_id, dedupe_key)` and `uq_delivery_channel_key(channel, delivery_key)` alongside `reminders(agreement_id, auto_key)`. Email workers execute `executeDeliveryById()` which re-checks `delivery.status === 'SENT'` before calling Nodemailer. External signers are strictly email-only and never write rows into `notifications`.
+
+---
+
+## ADR-025: Quiet Hours Deferral, Daily Digest Batching & Security Email Bypass
+- **Status:** Accepted (Phase 8)
+- **Context:** Users need timezone-aware quiet hours and daily email summaries without suppressing urgent security notices.
+- **Decision:** Using standard `Intl.DateTimeFormat` IANA calculations (`server/src/utils/timezone.ts`), non-security emails triggered during quiet hours are persisted with `status: 'DEFERRED'` and `send_after` at the local quiet-hours end instant (handling overnight ranges and DST transitions); `DAILY_DIGEST` users accumulate `DIGEST_EMAIL` rows dispatched once per local day at/after `digestHour`. Security emails (verification, password resets, access-code lockouts) bypass user opt-outs, quiet hours, and digest batching via `sendSecurityEmail()`.
+
+---
+
+## ADR-026: Signer Token Rotation & 10-Minute Cooldown on Automated Reminders
+- **Status:** Accepted (Phase 8)
+- **Context:** Automated signing nudges should provide a valid invitation link without enabling signer spam or leaking older compromised links.
+- **Decision:** Signer reminder delivery enforces a per-signer daily cap (`maxDailyPerSigner`) plus the shared 10-minute `lastResentAt` cooldown (deferring due nudges smoothly instead of failing), generates a fresh 32-byte random token delivered exclusively in `/sign#<token>` URL fragments, stores only the new SHA-256 hash on `signature_requests`, and cancels pending reminders immediately once a party signs/declines/revokes or the agreement reaches any terminal state.
+
+---
+
+## ADR-027: Visibility/Focus-Aware ETag Unread Polling vs. WebSockets/SSE
+- **Status:** Accepted (Phase 8)
+- **Context:** Live notification badges need low server overhead without introducing stateful WebSocket connection affinity across multi-instance Node deployments yet.
+- **Decision:** `Shell.jsx` polls `GET /api/v1/notifications/unread-count` every 45 seconds ONLY when `document.visibilityState === 'visible'` and `document.hasFocus()` are true, sending `If-None-Match` (`ETag`) so unchanged counts return lightweight `304 Not Modified` responses. Organization switches immediately clear cached ETag/counts and refetch for the new tenant.
+
+---
+
 ## Shared Contracts Plan & API Synchronization
 
 With both the backend (`server/`) and frontend (`client/`) utilizing TypeScript, Agree2Met establishes a robust shared contract strategy to guarantee schema parity without code duplication:
@@ -613,6 +661,9 @@ The following table maps the frontend service layer (`client/src/services/`) to 
 | **signingService.ts**   | `signDocument()` | `POST` | `/api/v1/signing/sign` | `{ token, signatureType, signatureImageBase64, ... }` | `{ success: true, status, signedAt }` | **Implemented (Phase 7)** |
 | **signingService.ts**   | `declineDocument()` | `POST` | `/api/v1/signing/decline` | `{ token, reason }` | `{ success: true, status, declinedAt }` | **Implemented (Phase 7)** |
 | **signingService.ts**   | `submitReview()` | `POST` | `/api/v1/signing/review` | `{ token, decision, comment }` | `{ success: true, decision }` | **Implemented (Phase 7)** |
+| **notificationsService.ts** | `list()` / `pollUnreadCount()` / `markRead()` / `markUnread()` / `markAllRead()` / `remove()` | `GET`, `POST`, `DELETE` | `/api/v1/notifications*` | Cursor pagination, `If-None-Match` (`ETag`), read/delete mutations | Paginated items, `{ unreadCount }` / `304 Not Modified` | **Implemented (Phase 8)** |
+| **preferencesService.ts** | `getPreferences()` / `updatePreferences()` | `GET`, `PUT` | `/api/v1/notifications/preferences` | `{ settings, events }` | 14-event matrix, settings & security email policy | **Implemented (Phase 8)** |
+| **remindersService.ts** | `listAgreementReminders()` / `createAgreementReminder()` / `cancelReminder()` / `listOrgReminders()` / `getOrgDefaults()` / `updateOrgDefaults()` | `GET`, `POST`, `PUT`, `DELETE` | `/api/v1/agreements/:id/reminders`, `/api/v1/reminders*`, `/api/v1/organizations/:id/reminder-defaults` | Manual schedule / calendar range / org reminder policy | Reminder items & org reminder defaults | **Implemented (Phase 8)** |
 | **signingService.ts**   | `downloadDocument()` | `POST` | `/api/v1/signing/download` | `{ token }` | `{ downloadUrl, expiresIn }` | **Implemented (Phase 7)** |
 | **aiService** | `draftClause()` | `POST` | `/api/v1/ai/draft-clause` | `{ prompt, category, context }` | `{ clause: { title, body, explanation } }` | Mocked (Target Phase 9) |
 | **aiService** | `analyzeRisk()` | `POST` | `/api/v1/ai/analyze-risks` | `{ agreement_id }` | `{ risks: RiskItem[], disclaimer: string }` | Mocked (Target Phase 9) |

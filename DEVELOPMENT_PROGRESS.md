@@ -1,8 +1,8 @@
 # AGREE2MET — Development Progress & Living Status Tracker
 
-**Document Version:** 1.4.0  
-**Current Phase:** Phase 7 — Implemented; real-browser verification pending  
-**Overall Project Status:** Phase 7 Implemented; real-browser verification pending  
+**Document Version:** 1.5.0  
+**Current Phase:** Phase 8 — Implemented; real-browser verification pending  
+**Overall Project Status:** Phase 8 Implemented; real-browser verification pending  
 **Last Updated:** December 2026  
 
 ---
@@ -19,7 +19,7 @@
 | **Phase 5** | **Agreement Creation Engine & Snapshots (Wizard Integration)** | **COMPLETE** | **100%** | Nov 2026 | None (Fully Verified) |
 | **Phase 6** | **Agreement Management, Search & PDF Generation Engine** | **Implemented; real-browser verification pending** | — | Nov 2026 | Real-browser verification pending |
 | **Phase 7** | **Collaboration & Electronic Signing (Portal, Canvas & Certificate)** | **Implemented; real-browser verification pending** | — | — | Real-browser verification pending |
-| Phase 8 | In-App Notifications & Scheduled Reminders | Pending | 0% | — | Requires Phase 7 (Unblocked) |
+| **Phase 8** | **Notifications, Reminders & Background Jobs** | **Implemented; real-browser verification pending** | — | — | Real-browser verification pending |
 | Phase 9 | Context-Aware AI Agreement Assistant | Pending | 0% | — | Requires Phase 8 |
 | Phase 10 | Advanced Version Diffing, Uploads & Document Retention | Pending | 0% | — | Requires Phase 9 |
 | Phase 11 | Testing, Quality Assurance & Security Hardening | Pending | 0% | — | Requires Phase 10 |
@@ -492,12 +492,21 @@ In accordance with Phase 4 specifications and ADR-013 / ADR-014 / ADR-015, the f
 
 ---
 
-## 15. Next Steps: Phase 8 (In-App Notifications & Scheduled Reminders)
+## 15. Phase 8 Progress Summary: Notifications, Reminders & Background Jobs (Including Phase 7 Close-Out)
 
-With Phase 7 fully implemented, verified, and signed off:
-1. Create branch `phase/08-notifications-reminders`.
-2. Implement automated BullMQ cron schedule for expiring agreements and pending signature reminders.
-3. Implement user notification preferences (frequency, email vs in-app).
-4. Implement in-app notification center with real-time SSE or polling delivery.
+- **Branch:** `phase/08-notifications-reminders`
+- **Status:** **Implemented; real-browser verification pending** (interactive Chrome UI session cannot be run in this headless CLI environment; all API, worker, DB, unit, and JSDOM UI tests passed).
+- **Sub-Phase 8.0 (Phase 7 Close-Out):** Purged ESIGN/UETA/eIDAS/`legally binding`/`enforceab*` wording across server/client/docs, added `sharp` signature image re-encoding & polyglot guards, added PostgreSQL `signatures` immutability trigger (`20261202000000_signature_immutability_trigger`), hardened `TRUST_PROXY`, added per-IP + per-token-hash rate limiters and logger redaction, built `Signing.jsx` 7 portal states and `Detail.jsx` Send/Documents/Audit/Feedback gaps, verified `pdf-parse` executed PDF output, Mailpit email parts/escaping, `npm audit`, and 25k analytics `EXPLAIN (ANALYZE, BUFFERS)`.
+- **Sub-Phases 8A–8E:** Added Phase 8 schema (`notifications`, `notification_preferences`, `user_notification_settings`, `reminders`, `notification_deliveries`, `organization_reminder_defaults`) verified from empty DB, built transactional outbox `notificationService` with 14-event typed catalogue, quiet hours, daily digest batching, security email bypass, `reminderService` with `FOR UPDATE SKIP LOCKED` claiming, DST-safe `Intl` timezone scheduling, token rotation & cooldown, daily caps, 90d retention purge, REST endpoints + ETag polling, and integrated `Shell.jsx`, `Supporting.jsx`, `Settings.jsx`, and `Detail.jsx`.
+- **Verification Snapshot:**
+  - Server suite: **26 test files passed, 193 tests passed** (`npx --prefix server vitest run --root server --fileParallelism=false`).
+  - Client suite: **12 test files passed, 142 tests passed** (`npm --prefix client test`), `npm --prefix client run lint` (0 errors), `npm --prefix client run build` (0 errors), `npm --prefix server run build` (0 errors).
+
+## 16. Next Steps: Phase 9 (Context-Aware AI Agreement Assistant)
+
+Prerequisites for Phase 9 (`phase/09-ai-assistant`):
+1. Run physical Chrome UI walkthrough across `Shell`, `/app/notifications`, `Settings > Notifications`, `Settings > Organization`, `Deadlines`, and `Detail > Reminders` + public signing portal before closing browser-verification sign-off.
+2. Connect Phase 9 `ai-processing-queue` worker and endpoints using the redacted/consent-scoped agreement summaries and notification hooks established in Phase 8.
+
 
 
