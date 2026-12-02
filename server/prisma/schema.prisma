@@ -37,11 +37,17 @@ model Organization {
   invitations         OrganizationInvitation[]
   agreementCategories AgreementCategory[]
   agreements          Agreement[]
-  activityLogs        ActivityLog[]
-  referenceCounters   OrganizationReferenceCounter[]
-  idempotencyKeys     IdempotencyKey[]
-  documents           AgreementDocument[]
-  signatureRequests   SignatureRequest[]
+  activityLogs           ActivityLog[]
+  referenceCounters      OrganizationReferenceCounter[]
+  idempotencyKeys        IdempotencyKey[]
+  documents              AgreementDocument[]
+  signatureRequests      SignatureRequest[]
+  notifications          Notification[]
+  notificationPreferences NotificationPreference[]
+  notificationSettings   UserNotificationSetting[]
+  reminders              Reminder[]
+  notificationDeliveries NotificationDelivery[]
+  reminderDefaults       OrganizationReminderDefault?
 
   @@index([slug], map: "idx_org_slug")
   @@map("organizations")
@@ -67,12 +73,18 @@ model User {
   profile           UserProfile?
   memberships       OrganizationMember[]
   sessions          UserSession[]
-  sentInvitations   OrganizationInvitation[] @relation("InvitedByUser")
-  createdAgreements Agreement[]              @relation("AgreementCreator")
-  activityLogs      ActivityLog[]
-  agreementVersions AgreementVersion[]
-  idempotencyKeys   IdempotencyKey[]
-  requestedDocuments AgreementDocument[]     @relation("DocumentRequester")
+  sentInvitations         OrganizationInvitation[]      @relation("InvitedByUser")
+  createdAgreements       Agreement[]                   @relation("AgreementCreator")
+  activityLogs            ActivityLog[]
+  agreementVersions       AgreementVersion[]
+  idempotencyKeys         IdempotencyKey[]
+  requestedDocuments      AgreementDocument[]           @relation("DocumentRequester")
+  notifications           Notification[]
+  notificationPreferences NotificationPreference[]
+  notificationSettings    UserNotificationSetting[]
+  createdReminders        Reminder[]                    @relation("ReminderCreator")
+  notificationDeliveries  NotificationDelivery[]
+  updatedReminderDefaults OrganizationReminderDefault[] @relation("OrgReminderDefaultsUpdater")
 
   @@index([email], map: "idx_users_email")
   @@map("users")
@@ -214,8 +226,10 @@ model Agreement {
   versions     AgreementVersion[]
   documents    AgreementDocument[]
   signatureRequests SignatureRequest[]
-  signatures   Signature[]
-  reviewResponses ReviewResponse[]
+  signatures        Signature[]
+  reviewResponses   ReviewResponse[]
+  notifications     Notification[]
+  reminders         Reminder[]
 
   @@unique([organizationId, referenceNumber], name: "uq_org_reference")
   @@index([organizationId, status], map: "idx_agreements_org_status")
@@ -242,8 +256,9 @@ model AgreementParty {
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
-  agreement Agreement @relation(fields: [agreementId], references: [id], onDelete: Cascade)
+  agreement         Agreement          @relation(fields: [agreementId], references: [id], onDelete: Cascade)
   signatureRequests SignatureRequest[]
+  reminders         Reminder[]
 
   @@unique([agreementId, email], name: "uq_agreement_party_email")
   @@index([agreementId], map: "idx_agreement_parties_agreement")
@@ -510,4 +525,166 @@ model ReviewResponse {
 
   @@index([agreementId], map: "idx_review_responses_agreement")
   @@map("review_responses")
+}
+
+// Phase 8 Notifications, Preferences, Reminders & Deliveries
+
+model Notification {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  agreementId    String?   @map("agreement_id") @db.Uuid
+  eventType      String    @map("event_type") @db.VarChar(80)
+  title          String    @db.VarChar(255)
+  body           String    @db.Text
+  linkPath       String?   @map("link_path") @db.VarChar(500)
+  isRead         Boolean   @default(false) @map("is_read")
+  readAt         DateTime? @map("read_at") @db.Timestamptz
+  archivedAt     DateTime? @map("archived_at") @db.Timestamptz
+  dedupeKey      String    @map("dedupe_key") @db.VarChar(200)
+  metadata       Json      @default("{}")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  agreement    Agreement?   @relation(fields: [agreementId], references: [id], onDelete: Cascade)
+
+  deliveries NotificationDelivery[]
+
+  @@unique([userId, dedupeKey], name: "uq_notifications_user_dedupe")
+  @@index([userId, isRead, createdAt(sort: Desc)], map: "idx_notifications_user_unread")
+  @@index([organizationId, userId, createdAt(sort: Desc)], map: "idx_notifications_org_user_created")
+  @@index([agreementId], map: "idx_notifications_agreement")
+  @@index([createdAt], map: "idx_notifications_created_at")
+  @@map("notifications")
+}
+
+model NotificationPreference {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  eventType      String   @map("event_type") @db.VarChar(80)
+  inAppEnabled   Boolean  @default(true) @map("in_app_enabled")
+  emailEnabled   Boolean  @default(true) @map("email_enabled")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId, eventType], name: "uq_notif_pref_org_user_event")
+  @@index([userId, organizationId], map: "idx_notif_prefs_user_org")
+  @@map("notification_preferences")
+}
+
+model UserNotificationSetting {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId    String    @map("organization_id") @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  timezone          String    @default("UTC") @db.VarChar(64)
+  digestMode        String    @default("IMMEDIATE") @map("digest_mode") @db.VarChar(20)
+  digestHour        Int       @default(8) @map("digest_hour")
+  quietHoursEnabled Boolean   @default(false) @map("quiet_hours_enabled")
+  quietHoursStart   String    @default("22:00") @map("quiet_hours_start") @db.VarChar(5)
+  quietHoursEnd     String    @default("07:00") @map("quiet_hours_end") @db.VarChar(5)
+  lastDigestSentAt  DateTime? @map("last_digest_sent_at") @db.Timestamptz
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId], name: "uq_user_notif_settings_org_user")
+  @@map("user_notification_settings")
+}
+
+model Reminder {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId   String    @map("organization_id") @db.Uuid
+  agreementId      String    @map("agreement_id") @db.Uuid
+  agreementPartyId String?   @map("agreement_party_id") @db.Uuid
+  createdByUserId  String?   @map("created_by_user_id") @db.Uuid
+  recipientType    String    @map("recipient_type") @db.VarChar(20)
+  recipientEmail   String    @map("recipient_email") @db.VarChar(255)
+  recipientName    String    @map("recipient_name") @db.VarChar(255)
+  reminderType     String    @map("reminder_type") @db.VarChar(30)
+  isAuto           Boolean   @default(false) @map("is_auto")
+  autoKey          String?   @map("auto_key") @db.VarChar(200)
+  scheduledFor     DateTime  @map("scheduled_for") @db.Timestamptz
+  status           String    @default("PENDING") @db.VarChar(20)
+  attemptCount     Int       @default(0) @map("attempt_count")
+  lockedAt         DateTime? @map("locked_at") @db.Timestamptz
+  nextRetryAt      DateTime? @map("next_retry_at") @db.Timestamptz
+  sentAt           DateTime? @map("sent_at") @db.Timestamptz
+  cancelledAt      DateTime? @map("cancelled_at") @db.Timestamptz
+  lastError        String?   @map("last_error") @db.VarChar(500)
+  message          String?   @db.VarChar(500)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  agreement    Agreement       @relation(fields: [agreementId], references: [id], onDelete: Cascade)
+  party        AgreementParty? @relation(fields: [agreementPartyId], references: [id], onDelete: Cascade)
+  creator      User?           @relation("ReminderCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+
+  deliveries NotificationDelivery[]
+
+  @@unique([agreementId, autoKey], name: "uq_reminders_agreement_auto_key")
+  @@index([status, scheduledFor], map: "idx_reminders_status_scheduled")
+  @@index([status, nextRetryAt], map: "idx_reminders_status_retry")
+  @@index([organizationId, scheduledFor], map: "idx_reminders_org_scheduled")
+  @@index([agreementId, status], map: "idx_reminders_agreement_status")
+  @@index([recipientEmail, sentAt], map: "idx_reminders_recipient_sent")
+  @@map("reminders")
+}
+
+model NotificationDelivery {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId   String    @map("organization_id") @db.Uuid
+  notificationId   String?   @map("notification_id") @db.Uuid
+  reminderId       String?   @map("reminder_id") @db.Uuid
+  userId           String?   @map("user_id") @db.Uuid
+  channel          String    @db.VarChar(20)
+  eventType        String    @map("event_type") @db.VarChar(80)
+  recipientEmail   String    @map("recipient_email") @db.VarChar(255)
+  subject          String    @db.VarChar(500)
+  payload          Json      @default("{}")
+  status           String    @default("PENDING") @db.VarChar(20)
+  sendAfter        DateTime  @default(now()) @map("send_after") @db.Timestamptz
+  digestBucketDate String?   @map("digest_bucket_date") @db.VarChar(20)
+  deliveryKey      String    @map("delivery_key") @db.VarChar(220)
+  attemptCount     Int       @default(0) @map("attempt_count")
+  sentAt           DateTime? @map("sent_at") @db.Timestamptz
+  lastError        String?   @map("last_error") @db.VarChar(500)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  notification Notification? @relation(fields: [notificationId], references: [id], onDelete: SetNull)
+  reminder     Reminder?     @relation(fields: [reminderId], references: [id], onDelete: SetNull)
+  user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@unique([channel, deliveryKey], name: "uq_delivery_channel_key")
+  @@index([status, sendAfter], map: "idx_deliveries_status_send_after")
+  @@index([organizationId, userId, status], map: "idx_deliveries_org_user_status")
+  @@index([createdAt], map: "idx_deliveries_created_at")
+  @@map("notification_deliveries")
+}
+
+model OrganizationReminderDefault {
+  id                     String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId         String   @unique @map("organization_id") @db.Uuid
+  enabled                Boolean  @default(true)
+  signingReminderDays    Json     @default("[2, 5]") @map("signing_reminder_days")
+  expirationReminderDays Json     @default("[7, 3, 1]") @map("expiration_reminder_days")
+  maxDailyPerSigner      Int      @default(2) @map("max_daily_per_signer")
+  defaultSendHour        Int      @default(9) @map("default_send_hour")
+  updatedByUserId        String?  @map("updated_by_user_id") @db.Uuid
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt              DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  updater      User?        @relation("OrgReminderDefaultsUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+
+  @@map("organization_reminder_defaults")
 }
