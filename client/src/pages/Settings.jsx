@@ -1,8 +1,632 @@
-import {useState} from 'react';
-import {Link} from '@tanstack/react-router';
-import {Save,Download,Trash2,Monitor,LogOut} from 'lucide-react';
-import {useWorkspace} from '../context/Workspace';
-import {Button,Input,Select,Modal} from '../components/demo/ui';
-import {download} from '../services/mock';
+import { useState, useEffect, useCallback } from 'react';
+import { Link } from '@tanstack/react-router';
+import { Save, Download, Trash2, Monitor, LogOut, ShieldAlert, Bell, Clock } from 'lucide-react';
+import { useWorkspace } from '../context/Workspace';
+import { Button, Input, Select, Modal, Badge, Skeleton } from '../components/demo/ui';
+import { download } from '../services/mock';
+import { preferencesService } from '../services/preferencesService';
+import { remindersService } from '../services/remindersService';
 import s from './pages.module.css';
-export function Settings(){const {data,update,theme,setTheme,toast,reset,user,logout}=useWorkspace();const [tab,setTab]=useState('Profile'),[name,setName]=useState(data.profile.name),[email,setEmail]=useState(data.profile.email),[organization,setOrganization]=useState(data.organization[data.org]),[confirmDelete,setConfirmDelete]=useState(false),[confirmation,setConfirmation]=useState('');const tabs=['Profile','Security','Notifications','Appearance','Organization','Data & account'];return <main className={s.page}><div className={s.heading}><div><h1>Settings</h1><p>Make Agree2Met your own.</p></div></div><div className={s.settingsLayout}><aside className={s.settingsNav}>{tabs.map(item=><Button key={item} variant={tab===item?'primary':'ghost'} onClick={()=>setTab(item)}>{item}</Button>)}</aside><section className={s.settingsContent}><h2>{tab}</h2>{tab==='Profile'&&<div className={s.stack}>{user?<><p>Your real profile is managed separately from this demo workspace.</p><Link to="/account" className={s.textLink}>Manage your private profile →</Link></>:<div className={s.notice}>This is your demo profile. <Link to="/auth">Sign in</Link> to save a private profile to Agree2Met.</div>}<form className={s.stack} onSubmit={e=>{e.preventDefault();update(d=>({...d,profile:{name,email}}));toast('Demo profile saved');}}><Input label="Demo display name" required value={name} onChange={e=>setName(e.target.value)}/><Input label="Demo email address" type="email" value={email} required onChange={e=>setEmail(e.target.value)}/><Button type="submit" variant="primary" icon={Save}>Save demo profile</Button></form></div>}{tab==='Security'&&<div className={s.stack}><div className={s.notification}><Monitor/><div><h3>Current browser</h3><p>{user?'Signed-in session':'Demo mode · not authenticated'}</p></div>{user&&<Button icon={LogOut} onClick={logout}>Sign out</Button>}</div>{user?<Link to="/account" className={s.textLink}>Change your password →</Link>:<Link to="/auth" className={s.textLink}>Sign in to manage account security →</Link>}</div>}{tab==='Notifications'&&<div className={s.stack}>{['Agreement completed','Signature requested','Upcoming deadlines','Team invitations','Product updates'].map(item=><label key={item} className={s.checkRow}><input type="checkbox" checked={data.preferences[item]??true} onChange={e=>update(d=>({...d,preferences:{...d.preferences,[item]:e.target.checked}}))}/>{item}</label>)}<p className={s.muted}>Preferences are saved in this browser. Demo emails are not sent.</p></div>}{tab==='Appearance'&&<Select label="Theme" options={[{value:'system',label:'Follow system'},{value:'light',label:'Light'},{value:'dark',label:'Dark'}]} value={theme} onChange={e=>setTheme(e.target.value)}/>} {tab==='Organization'&&<form className={s.stack} onSubmit={e=>{e.preventDefault();update(d=>({...d,organization:{...d.organization,[d.org]:organization}}));toast('Organization saved');}}><Input label="Organization name" required value={organization} onChange={e=>setOrganization(e.target.value)}/><Input label="Workspace plan" value="Pro · Demo" readOnly/><Button type="submit" variant="primary" icon={Save}>Save organization</Button></form>}{tab==='Data & account'&&<div className={s.stack}><h3>Demo data</h3><p className={s.muted}>Export or reset the agreements stored in this browser.</p><Button icon={Download} onClick={()=>download('agree2met-demo-export.json',JSON.stringify(data,null,2),'application/json')}>Export all demo data</Button><Button icon={Trash2} variant="danger" onClick={()=>setConfirmDelete(true)}>Reset demo data</Button>{user&&<Link to="/account" className={s.textLink}>Manage or delete your real account →</Link>}</div>}</section></div><Modal open={confirmDelete} onClose={()=>setConfirmDelete(false)} title="Reset demo data"><p>Your browser’s demo changes will be removed and the original sample agreements restored. Your real account is unaffected.</p><Input label='Type "RESET" to confirm' value={confirmation} onChange={e=>setConfirmation(e.target.value)}/><Button variant="danger" disabled={confirmation!=='RESET'} onClick={()=>{reset();setConfirmation('');setConfirmDelete(false);}}>Reset demo data</Button></Modal></main>}
+
+const COMMON_TIMEZONES = [
+  'UTC',
+  'America/New_York',
+  'America/Chicago',
+  'America/Denver',
+  'America/Los_Angeles',
+  'Europe/London',
+  'Europe/Berlin',
+  'Asia/Kolkata',
+  'Asia/Singapore',
+  'Asia/Tokyo',
+  'Australia/Sydney',
+];
+
+export function Settings() {
+  const { data, update, theme, setTheme, toast, reset, user, logout } = useWorkspace();
+  const [tab, setTab] = useState('Profile');
+  const [name, setName] = useState(data.profile.name);
+  const [email, setEmail] = useState(data.profile.email);
+  const [organization, setOrganization] = useState(data.organization[data.org]);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmation, setConfirmation] = useState('');
+
+  const isRealSession = Boolean(user && user.id !== 'usr-demo-01');
+  const isPrefReal = isRealSession && preferencesService.isReal();
+  const isRemReal = isRealSession && remindersService.isReal();
+  const isOrgAdmin = ['OWNER', 'ADMIN'].includes((user?.role || data.demoRole || '').toUpperCase());
+
+  const [prefLoading, setPrefLoading] = useState(false);
+  const [prefSaving, setPrefSaving] = useState(false);
+  const [notifSettings, setNotifSettings] = useState({
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+    digestMode: 'IMMEDIATE',
+    digestHour: 8,
+    quietHoursEnabled: false,
+    quietHoursStart: '22:00',
+    quietHoursEnd: '07:00',
+  });
+  const [notifEvents, setNotifEvents] = useState([]);
+  const [securityNotice, setSecurityNotice] = useState(
+    'Security-critical emails (account verification, password resets, and access-code lockouts) are always enabled and bypass quiet hours and digest batching.'
+  );
+
+  const [orgDefLoading, setOrgDefLoading] = useState(false);
+  const [orgDefSaving, setOrgDefSaving] = useState(false);
+  const [orgDefaults, setOrgDefaults] = useState({
+    enabled: true,
+    signingDaysText: '2, 5',
+    expirationDaysText: '7, 3, 1',
+    maxDailyPerSigner: 2,
+    defaultSendHour: 9,
+  });
+
+  const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  const timezoneOptions = Array.from(new Set([browserTz, ...COMMON_TIMEZONES])).map((tz) => ({
+    value: tz,
+    label: tz,
+  }));
+
+  const loadPreferences = useCallback(async () => {
+    if (!isPrefReal) return;
+    setPrefLoading(true);
+    try {
+      const res = await preferencesService.getPreferences(data.org);
+      if (res.settings) setNotifSettings(res.settings);
+      setNotifEvents(res.events || []);
+      if (res.securityEmailPolicy?.notice) {
+        setSecurityNotice(res.securityEmailPolicy.notice);
+      }
+    } catch (e) {
+      console.warn('Failed to load notification preferences:', e);
+    } finally {
+      setPrefLoading(false);
+    }
+  }, [isPrefReal, data.org]);
+
+  const loadOrgDefaults = useCallback(async () => {
+    if (!isRemReal || !data.org) return;
+    setOrgDefLoading(true);
+    try {
+      const res = await remindersService.getOrgDefaults(data.org);
+      setOrgDefaults({
+        enabled: res.enabled,
+        signingDaysText: (res.signingReminderDays || [2, 5]).join(', '),
+        expirationDaysText: (res.expirationReminderDays || [7, 3, 1]).join(', '),
+        maxDailyPerSigner: res.maxDailyPerSigner ?? 2,
+        defaultSendHour: res.defaultSendHour ?? 9,
+      });
+    } catch (e) {
+      console.warn('Failed to load organization reminder defaults:', e);
+    } finally {
+      setOrgDefLoading(false);
+    }
+  }, [isRemReal, data.org]);
+
+  // Clear & refetch org-scoped preferences and reminder defaults when organization changes
+  useEffect(() => {
+    setNotifEvents([]);
+    if (isPrefReal && tab === 'Notifications') {
+      loadPreferences();
+    }
+    if (isRemReal && tab === 'Organization') {
+      loadOrgDefaults();
+    }
+  }, [tab, data.org, isPrefReal, isRemReal, loadPreferences, loadOrgDefaults]);
+
+  const handleSavePreferences = async (e) => {
+    e.preventDefault();
+    if (!isPrefReal) return;
+    setPrefSaving(true);
+    try {
+      const updated = await preferencesService.updatePreferences(
+        {
+          settings: {
+            timezone: notifSettings.timezone,
+            digestMode: notifSettings.digestMode,
+            digestHour: Number(notifSettings.digestHour),
+            quietHoursEnabled: Boolean(notifSettings.quietHoursEnabled),
+            quietHoursStart: notifSettings.quietHoursStart,
+            quietHoursEnd: notifSettings.quietHoursEnd,
+          },
+          events: notifEvents.map((ev) => ({
+            eventType: ev.eventType,
+            inAppEnabled: Boolean(ev.inAppEnabled),
+            emailEnabled: Boolean(ev.emailEnabled),
+          })),
+        },
+        data.org
+      );
+      if (updated.settings) setNotifSettings(updated.settings);
+      setNotifEvents(updated.events || []);
+      toast('Notification preferences saved');
+    } catch (err) {
+      toast(err?.message || 'Failed to save notification preferences');
+    } finally {
+      setPrefSaving(false);
+    }
+  };
+
+  const handleSaveOrgDefaults = async (e) => {
+    e.preventDefault();
+    if (!isRemReal) return;
+    const parseDays = (txt) =>
+      txt
+        .split(',')
+        .map((n) => parseInt(n.trim(), 10))
+        .filter((n) => Number.isInteger(n) && n >= 1 && n <= 90);
+
+    const signingReminderDays = parseDays(orgDefaults.signingDaysText);
+    const expirationReminderDays = parseDays(orgDefaults.expirationDaysText);
+    if (signingReminderDays.length === 0 || expirationReminderDays.length === 0) {
+      toast('Enter at least one valid day offset (1-90) for signing and expiration reminders.');
+      return;
+    }
+
+    setOrgDefSaving(true);
+    try {
+      const saved = await remindersService.updateOrgDefaults(data.org, {
+        enabled: orgDefaults.enabled,
+        signingReminderDays,
+        expirationReminderDays,
+        maxDailyPerSigner: Number(orgDefaults.maxDailyPerSigner),
+        defaultSendHour: Number(orgDefaults.defaultSendHour),
+      });
+      setOrgDefaults({
+        enabled: saved.enabled,
+        signingDaysText: saved.signingReminderDays.join(', '),
+        expirationDaysText: saved.expirationReminderDays.join(', '),
+        maxDailyPerSigner: saved.maxDailyPerSigner,
+        defaultSendHour: saved.defaultSendHour,
+      });
+      toast('Organization reminder defaults saved');
+    } catch (err) {
+      toast(err?.message || 'Failed to save organization reminder defaults');
+    } finally {
+      setOrgDefSaving(false);
+    }
+  };
+
+  const tabs = ['Profile', 'Security', 'Notifications', 'Appearance', 'Organization', 'Data & account'];
+
+  return (
+    <main className={s.page}>
+      <div className={s.heading}>
+        <div>
+          <h1>Settings</h1>
+          <p>Make Agree2Met your own.</p>
+        </div>
+      </div>
+
+      <div className={s.settingsLayout}>
+        <aside className={s.settingsNav}>
+          {tabs.map((item) => (
+            <Button key={item} variant={tab === item ? 'primary' : 'ghost'} onClick={() => setTab(item)}>
+              {item}
+            </Button>
+          ))}
+        </aside>
+
+        <section className={s.settingsContent}>
+          <h2>{tab}</h2>
+
+          {tab === 'Profile' && (
+            <div className={s.stack}>
+              {user ? (
+                <>
+                  <p>Your real profile is managed separately from this demo workspace.</p>
+                  <Link to="/account" className={s.textLink}>
+                    Manage your private profile →
+                  </Link>
+                </>
+              ) : (
+                <div className={s.notice}>
+                  This is your demo profile. <Link to="/auth">Sign in</Link> to save a private profile to Agree2Met.
+                </div>
+              )}
+              <form
+                className={s.stack}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  update((d) => ({ ...d, profile: { name, email } }));
+                  toast('Demo profile saved');
+                }}
+              >
+                <Input
+                  label="Demo display name"
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+                <Input
+                  label="Demo email address"
+                  type="email"
+                  value={email}
+                  required
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+                <Button type="submit" variant="primary" icon={Save}>
+                  Save demo profile
+                </Button>
+              </form>
+            </div>
+          )}
+
+          {tab === 'Security' && (
+            <div className={s.stack}>
+              <div className={s.notification}>
+                <Monitor />
+                <div>
+                  <h3>Current browser</h3>
+                  <p>{user ? 'Signed-in session' : 'Demo mode · not authenticated'}</p>
+                </div>
+                {user && (
+                  <Button icon={LogOut} onClick={logout}>
+                    Sign out
+                  </Button>
+                )}
+              </div>
+              {user ? (
+                <Link to="/account" className={s.textLink}>
+                  Change your password →
+                </Link>
+              ) : (
+                <Link to="/auth" className={s.textLink}>
+                  Sign in to manage account security →
+                </Link>
+              )}
+            </div>
+          )}
+
+          {tab === 'Notifications' && (
+            <div className={s.stack}>
+              {isPrefReal ? (
+                prefLoading && notifEvents.length === 0 ? (
+                  <Skeleton />
+                ) : (
+                  <form className={s.stack} onSubmit={handleSavePreferences}>
+                    <div className={s.notice}>
+                      <ShieldAlert size={16} />
+                      <span>{securityNotice}</span>
+                    </div>
+
+                    <div className={s.split}>
+                      <Select
+                        label="Timezone (IANA)"
+                        options={timezoneOptions}
+                        value={notifSettings.timezone}
+                        onChange={(e) =>
+                          setNotifSettings((prev) => ({ ...prev, timezone: e.target.value }))
+                        }
+                      />
+                      <Select
+                        label="Email delivery mode"
+                        options={[
+                          { value: 'IMMEDIATE', label: 'Immediate emails' },
+                          { value: 'DAILY_DIGEST', label: 'Daily digest summary' },
+                        ]}
+                        value={notifSettings.digestMode}
+                        onChange={(e) =>
+                          setNotifSettings((prev) => ({ ...prev, digestMode: e.target.value }))
+                        }
+                      />
+                    </div>
+
+                    {notifSettings.digestMode === 'DAILY_DIGEST' && (
+                      <Input
+                        label="Daily digest delivery hour (0-23, local time)"
+                        type="number"
+                        min={0}
+                        max={23}
+                        value={notifSettings.digestHour}
+                        onChange={(e) =>
+                          setNotifSettings((prev) => ({
+                            ...prev,
+                            digestHour: Number(e.target.value),
+                          }))
+                        }
+                      />
+                    )}
+
+                    <div className={s.stack}>
+                      <label className={s.checkRow}>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(notifSettings.quietHoursEnabled)}
+                          onChange={(e) =>
+                            setNotifSettings((prev) => ({
+                              ...prev,
+                              quietHoursEnabled: e.target.checked,
+                            }))
+                          }
+                        />
+                        Enable quiet hours (defer non-security emails during sleep hours)
+                      </label>
+                      {notifSettings.quietHoursEnabled && (
+                        <div className={s.split}>
+                          <Input
+                            label="Quiet hours start (HH:mm)"
+                            value={notifSettings.quietHoursStart}
+                            onChange={(e) =>
+                              setNotifSettings((prev) => ({
+                                ...prev,
+                                quietHoursStart: e.target.value,
+                              }))
+                            }
+                          />
+                          <Input
+                            label="Quiet hours end (HH:mm)"
+                            value={notifSettings.quietHoursEnd}
+                            onChange={(e) =>
+                              setNotifSettings((prev) => ({
+                                ...prev,
+                                quietHoursEnd: e.target.value,
+                              }))
+                            }
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    <h3>Per-Event Delivery Preferences</h3>
+                    <div className={s.stack}>
+                      {notifEvents.map((ev) => (
+                        <div key={ev.eventType} className={s.notification}>
+                          <div style={{ flex: 1 }}>
+                            <strong>{ev.label}</strong>
+                            <p className={s.muted}>{ev.description}</p>
+                          </div>
+                          <div className={s.flex}>
+                            <label className={s.checkRow}>
+                              <input
+                                type="checkbox"
+                                aria-label={`${ev.label} in-app`}
+                                checked={Boolean(ev.inAppEnabled)}
+                                onChange={(e) =>
+                                  setNotifEvents((prev) =>
+                                    prev.map((row) =>
+                                      row.eventType === ev.eventType
+                                        ? { ...row, inAppEnabled: e.target.checked }
+                                        : row
+                                    )
+                                  )
+                                }
+                              />
+                              In-app
+                            </label>
+                            <label className={s.checkRow}>
+                              <input
+                                type="checkbox"
+                                aria-label={`${ev.label} email`}
+                                checked={Boolean(ev.emailEnabled)}
+                                disabled={ev.isSecurityCritical}
+                                onChange={(e) =>
+                                  setNotifEvents((prev) =>
+                                    prev.map((row) =>
+                                      row.eventType === ev.eventType
+                                        ? { ...row, emailEnabled: e.target.checked }
+                                        : row
+                                    )
+                                  )
+                                }
+                              />
+                              Email
+                            </label>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <Button type="submit" variant="primary" icon={Save} disabled={prefSaving}>
+                      {prefSaving ? 'Saving…' : 'Save preferences'}
+                    </Button>
+                  </form>
+                )
+              ) : (
+                <>
+                  {[
+                    'Agreement completed',
+                    'Signature requested',
+                    'Upcoming deadlines',
+                    'Team invitations',
+                    'Product updates',
+                  ].map((item) => (
+                    <label key={item} className={s.checkRow}>
+                      <input
+                        type="checkbox"
+                        checked={data.preferences[item] ?? true}
+                        onChange={(e) =>
+                          update((d) => ({
+                            ...d,
+                            preferences: { ...d.preferences, [item]: e.target.checked },
+                          }))
+                        }
+                      />
+                      {item}
+                    </label>
+                  ))}
+                  <p className={s.muted}>Preferences are saved in this browser. Demo emails are not sent.</p>
+                </>
+              )}
+            </div>
+          )}
+
+          {tab === 'Appearance' && (
+            <Select
+              label="Theme"
+              options={[
+                { value: 'system', label: 'Follow system' },
+                { value: 'light', label: 'Light' },
+                { value: 'dark', label: 'Dark' },
+              ]}
+              value={theme}
+              onChange={(e) => setTheme(e.target.value)}
+            />
+          )}
+
+          {tab === 'Organization' && (
+            <div className={s.stack}>
+              <form
+                className={s.stack}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  update((d) => ({
+                    ...d,
+                    organization: { ...d.organization, [d.org]: organization },
+                  }));
+                  toast('Organization saved');
+                }}
+              >
+                <Input
+                  label="Organization name"
+                  required
+                  value={organization}
+                  onChange={(e) => setOrganization(e.target.value)}
+                />
+                <Input label="Workspace plan" value={isRealSession ? 'Workspace' : 'Pro · Demo'} readOnly />
+                <Button type="submit" variant="primary" icon={Save}>
+                  Save organization
+                </Button>
+              </form>
+
+              {isRemReal && (
+                <section className={s.stack} style={{ marginTop: 16 }}>
+                  <div className={s.between}>
+                    <h3>
+                      <Clock size={16} /> Automated Reminder Defaults
+                    </h3>
+                    <Badge status={orgDefaults.enabled ? 'Completed' : 'Draft'} />
+                  </div>
+                  {orgDefLoading ? (
+                    <Skeleton />
+                  ) : (
+                    <form className={s.stack} onSubmit={handleSaveOrgDefaults}>
+                      <label className={s.checkRow}>
+                        <input
+                          type="checkbox"
+                          disabled={!isOrgAdmin}
+                          checked={orgDefaults.enabled}
+                          onChange={(e) =>
+                            setOrgDefaults((prev) => ({ ...prev, enabled: e.target.checked }))
+                          }
+                        />
+                        Automatically schedule signing & expiration reminders on send
+                      </label>
+                      <div className={s.split}>
+                        <Input
+                          label="Signing nudge days after send (comma-separated)"
+                          disabled={!isOrgAdmin}
+                          value={orgDefaults.signingDaysText}
+                          onChange={(e) =>
+                            setOrgDefaults((prev) => ({
+                              ...prev,
+                              signingDaysText: e.target.value,
+                            }))
+                          }
+                        />
+                        <Input
+                          label="Expiration notice days before deadline (comma-separated)"
+                          disabled={!isOrgAdmin}
+                          value={orgDefaults.expirationDaysText}
+                          onChange={(e) =>
+                            setOrgDefaults((prev) => ({
+                              ...prev,
+                              expirationDaysText: e.target.value,
+                            }))
+                          }
+                        />
+                      </div>
+                      <div className={s.split}>
+                        <Input
+                          label="Max daily reminders per signer"
+                          type="number"
+                          min={1}
+                          max={10}
+                          disabled={!isOrgAdmin}
+                          value={orgDefaults.maxDailyPerSigner}
+                          onChange={(e) =>
+                            setOrgDefaults((prev) => ({
+                              ...prev,
+                              maxDailyPerSigner: Number(e.target.value),
+                            }))
+                          }
+                        />
+                        <Input
+                          label="Preferred send hour (0-23, org timezone)"
+                          type="number"
+                          min={0}
+                          max={23}
+                          disabled={!isOrgAdmin}
+                          value={orgDefaults.defaultSendHour}
+                          onChange={(e) =>
+                            setOrgDefaults((prev) => ({
+                              ...prev,
+                              defaultSendHour: Number(e.target.value),
+                            }))
+                          }
+                        />
+                      </div>
+                      {isOrgAdmin ? (
+                        <Button type="submit" variant="primary" icon={Bell} disabled={orgDefSaving}>
+                          {orgDefSaving ? 'Saving…' : 'Save reminder defaults'}
+                        </Button>
+                      ) : (
+                        <p className={s.muted}>Only organization owners or admins can modify reminder defaults.</p>
+                      )}
+                    </form>
+                  )}
+                </section>
+              )}
+            </div>
+          )}
+
+          {tab === 'Data & account' && (
+            <div className={s.stack}>
+              <h3>Demo data</h3>
+              <p className={s.muted}>Export or reset the agreements stored in this browser.</p>
+              <Button
+                icon={Download}
+                onClick={() =>
+                  download('agree2met-demo-export.json', JSON.stringify(data, null, 2), 'application/json')
+                }
+              >
+                Export all demo data
+              </Button>
+              <Button variant="danger" icon={Trash2} onClick={() => setConfirmDelete(true)}>
+                Reset demo data
+              </Button>
+              {user && (
+                <Link to="/account" className={s.textLink}>
+                  Manage or delete your real account →
+                </Link>
+              )}
+            </div>
+          )}
+        </section>
+      </div>
+
+      <Modal open={confirmDelete} onClose={() => setConfirmDelete(false)} title="Reset demo data">
+        <p>
+          Your browser’s demo changes will be removed and the original sample agreements restored. Your real account is
+          unaffected.
+        </p>
+        <Input
+          label='Type "RESET" to confirm'
+          value={confirmation}
+          onChange={(e) => setConfirmation(e.target.value)}
+        />
+        <Button
+          variant="danger"
+          disabled={confirmation !== 'RESET'}
+          onClick={() => {
+            reset();
+            setConfirmation('');
+            setConfirmDelete(false);
+          }}
+        >
+          Reset demo data
+        </Button>
+      </Modal>
+    </main>
+  );
+}

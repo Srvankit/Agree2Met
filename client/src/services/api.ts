@@ -2,7 +2,7 @@
 // Enforces HttpOnly cookies, CSRF double-submit headers, standard response envelopes,
 // and single-flight token refresh retry on 401.
 
-const BASE_URL =
+export const BASE_URL =
   import.meta.env?.VITE_API_URL ||
   import.meta.env?.VITE_API_BASE_URL ||
   'http://localhost:5000/api/v1';
@@ -131,9 +131,72 @@ export async function request<T = any>(
   }
 }
 
+export async function getWithEtag<T = any>(
+  endpoint: string,
+  headers: Record<string, string> = {},
+  etag?: string | null,
+  isRetry = false
+): Promise<{ notModified: boolean; etag: string | null; data: T | null }> {
+  const url = endpoint.startsWith('http')
+    ? endpoint
+    : `${BASE_URL}${endpoint.startsWith('/') ? '' : '/'}${endpoint}`;
+
+  const reqHeaders: Record<string, string> = {
+    'X-Requested-With': 'XMLHttpRequest',
+    ...headers,
+  };
+  if (etag) {
+    reqHeaders['If-None-Match'] = etag;
+  }
+
+  try {
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: reqHeaders,
+      credentials: 'include',
+    });
+
+    if (response.status === 304) {
+      return {
+        notModified: true,
+        etag: response.headers.get('ETag') || etag || null,
+        data: null,
+      };
+    }
+
+    if (response.status === 401 && !isRetry) {
+      const refreshed = await executeSingleFlightRefresh();
+      if (refreshed) {
+        return getWithEtag<T>(endpoint, headers, etag, true);
+      }
+    }
+
+    const json = await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new ApiError(
+        json?.error?.message || `Request failed with status ${response.status}`,
+        response.status,
+        json?.error?.code || 'HTTP_ERROR',
+        json?.error?.details || []
+      );
+    }
+
+    return {
+      notModified: false,
+      etag: response.headers.get('ETag') || null,
+      data: (json?.data ?? json) as T,
+    };
+  } catch (err: any) {
+    if (err instanceof ApiError) throw err;
+    throw new ApiError(err?.message || 'Network request failed', 0, 'NETWORK_ERROR');
+  }
+}
+
 export const apiClient = {
   get: <T = any>(endpoint: string, headers?: Record<string, string>) =>
     request<T>(endpoint, { method: 'GET', headers }),
+  getWithEtag: <T = any>(endpoint: string, headers?: Record<string, string>, etag?: string | null) =>
+    getWithEtag<T>(endpoint, headers, etag),
   post: <T = any>(endpoint: string, body?: any, headers?: Record<string, string>) =>
     request<T>(endpoint, { method: 'POST', body, headers }),
   put: <T = any>(endpoint: string, body?: any, headers?: Record<string, string>) =>

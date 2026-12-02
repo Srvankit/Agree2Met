@@ -7,5 +7,8 @@ export * from './analyticsService';
 export * from './agreementsService';
 export * from './categoriesService';
 export * from './signingService';
+export * from './notificationsService';
+export * from './preferencesService';
+export * from './remindersService';
 export * from './serviceMode';
 export * from './mock/index';

@@ -40,10 +40,11 @@ import { money, dateLabel, download as mockDownload, documentText, verifyAudit }
 import { isServiceReal } from '../services/serviceMode';
 import { agreementsService } from '../services/agreementsService';
 import { documentsService } from '../services/documentsService';
+import { remindersService } from '../services/remindersService';
 import s from './pages.module.css';
 
 export function Detail({ id }) {
-  const { data, editAgreement, toast } = useWorkspace();
+  const { data, editAgreement, toast, user } = useWorkspace();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const isReal = isServiceReal('agreements') || isServiceReal('agreements-read');
@@ -82,6 +83,13 @@ export function Detail({ id }) {
   const [revokingPartyId, setRevokingPartyId] = useState(null);
   const [pdfBusy, setPdfBusy] = useState(false);
 
+  // Phase 8 Reminders state
+  const [realReminders, setRealReminders] = useState([]);
+  const [remRecipientType, setRemRecipientType] = useState('SIGNER');
+  const [remPartyId, setRemPartyId] = useState('');
+  const [remMessage, setRemMessage] = useState('');
+  const [remBusy, setRemBusy] = useState(false);
+
   const loadSigningStatus = useCallback(async () => {
     if (!isReal || !id) return;
     try {
@@ -92,10 +100,21 @@ export function Detail({ id }) {
     }
   }, [isReal, id, data.org]);
 
+  const loadAgreementReminders = useCallback(async () => {
+    if (!isReal || !remindersService.isReal() || !id) return;
+    try {
+      const items = await remindersService.listAgreementReminders(id, data.org);
+      setRealReminders(items || []);
+    } catch (err) {
+      console.warn('Failed to load agreement reminders:', err);
+    }
+  }, [isReal, id, data.org]);
+
   const loadRealDetail = useCallback(async () => {
     if (!isReal || !id) return;
     setLoading(true);
     setError(null);
+    setRealReminders([]);
     try {
       const [res, versionsList] = await Promise.all([
         agreementsService.getAgreementById(id, data.org),
@@ -110,19 +129,22 @@ export function Detail({ id }) {
         setVer2(String(latestNum));
       }
       loadSigningStatus();
+      loadAgreementReminders();
     } catch (err) {
       console.warn('Failed to load agreement detail:', err);
       setError(err.message || 'Agreement not found or access denied.');
     } finally {
       setLoading(false);
     }
-  }, [isReal, id, data.org, loadSigningStatus]);
+  }, [isReal, id, data.org, loadSigningStatus, loadAgreementReminders]);
 
   useEffect(() => {
     if (tab === 'Parties') {
       loadSigningStatus();
+    } else if (tab === 'Reminders' && realAgreement) {
+      loadAgreementReminders();
     }
-  }, [tab, loadSigningStatus]);
+  }, [tab, realAgreement, loadSigningStatus, loadAgreementReminders]);
 
   useEffect(() => {
     setOrigin(window.location.origin);
@@ -154,6 +176,63 @@ export function Detail({ id }) {
       active = false;
     };
   }, [isReal, id, ver1, ver2, realVersions, data.org]);
+
+  // Compute section diff between v1 and v2 for Versions tab (before any early returns per Rules of Hooks)
+  const sectionDiff = useMemo(() => {
+    if (!v1Detail?.content?.clauses && !v2Detail?.content?.clauses) return [];
+    const c1 = v1Detail?.content?.clauses || [];
+    const c2 = v2Detail?.content?.clauses || [];
+
+    const map1 = new Map(c1.map((c) => [c.title, c]));
+    const map2 = new Map(c2.map((c) => [c.title, c]));
+
+    const diffList = [];
+
+    // Check clauses in V2
+    for (const clause2 of c2) {
+      const clause1 = map1.get(clause2.title);
+      if (!clause1) {
+        diffList.push({
+          type: 'ADDED',
+          title: clause2.title,
+          sectionNumber: clause2.sectionNumber,
+          v1Text: null,
+          v2Text: clause2.content,
+        });
+      } else if (clause1.content !== clause2.content) {
+        diffList.push({
+          type: 'MODIFIED',
+          title: clause2.title,
+          sectionNumber: clause2.sectionNumber,
+          v1Text: clause1.content,
+          v2Text: clause2.content,
+        });
+      } else {
+        diffList.push({
+          type: 'UNCHANGED',
+          title: clause2.title,
+          sectionNumber: clause2.sectionNumber,
+          v1Text: clause1.content,
+          v2Text: clause2.content,
+        });
+      }
+    }
+
+    // Check deleted clauses (in V1 but not in V2)
+    for (const clause1 of c1) {
+      if (!map2.has(clause1.title)) {
+        diffList.push({
+          type: 'DELETED',
+          title: clause1.title,
+          sectionNumber: clause1.sectionNumber,
+          v1Text: clause1.content,
+          v2Text: null,
+        });
+      }
+    }
+
+    return diffList;
+  }, [v1Detail, v2Detail]);
 
   const mockAgreement = data.agreements?.find((x) => x.id === id && x.org === data.org);
 
@@ -253,6 +332,9 @@ export function Detail({ id }) {
   }
 
   const writable = !isReal && canWrite(data.demoRole);
+  const canManageReminders = isReal
+    ? canWrite(user?.role || data.demoRole) && !['COMPLETED', 'CANCELLED', 'REJECTED', 'EXPIRED'].includes(a.rawStatus || '')
+    : writable;
   const actions = isReal ? [] : validActions(a.status);
 
   // Status transitions
@@ -357,63 +439,6 @@ export function Detail({ id }) {
     }
     e.target.value = '';
   }
-
-  // Compute section diff between v1 and v2 for Versions tab
-  const sectionDiff = useMemo(() => {
-    if (!v1Detail?.content?.clauses && !v2Detail?.content?.clauses) return [];
-    const c1 = v1Detail?.content?.clauses || [];
-    const c2 = v2Detail?.content?.clauses || [];
-
-    const map1 = new Map(c1.map((c) => [c.title, c]));
-    const map2 = new Map(c2.map((c) => [c.title, c]));
-
-    const diffList = [];
-
-    // Check clauses in V2
-    for (const clause2 of c2) {
-      const clause1 = map1.get(clause2.title);
-      if (!clause1) {
-        diffList.push({
-          type: 'ADDED',
-          title: clause2.title,
-          sectionNumber: clause2.sectionNumber,
-          v1Text: null,
-          v2Text: clause2.content,
-        });
-      } else if (clause1.content !== clause2.content) {
-        diffList.push({
-          type: 'MODIFIED',
-          title: clause2.title,
-          sectionNumber: clause2.sectionNumber,
-          v1Text: clause1.content,
-          v2Text: clause2.content,
-        });
-      } else {
-        diffList.push({
-          type: 'UNCHANGED',
-          title: clause2.title,
-          sectionNumber: clause2.sectionNumber,
-          v1Text: clause1.content,
-          v2Text: clause2.content,
-        });
-      }
-    }
-
-    // Check deleted clauses (in V1 but not in V2)
-    for (const clause1 of c1) {
-      if (!map2.has(clause1.title)) {
-        diffList.push({
-          type: 'DELETED',
-          title: clause1.title,
-          sectionNumber: clause1.sectionNumber,
-          v1Text: clause1.content,
-          v2Text: null,
-        });
-      }
-    }
-
-    return diffList;
-  }, [v1Detail, v2Detail]);
 
   return (
     <main className={s.page}>
@@ -1235,56 +1260,175 @@ export function Detail({ id }) {
         {tab === 'Reminders' && (
           <section className={s.panel}>
             <div className={`${s.panelBody} ${s.stack}`}>
-              {writable && (
-                <form
-                  className={s.flex}
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    editAgreement(
-                      id,
-                      { reminders: [...(a.reminders || []), { date: reminder, id: Date.now() }] },
-                      'Demo reminder added'
-                    );
-                    setReminder('');
-                  }}
-                >
-                  <Input
-                    type="datetime-local"
-                    label="Reminder date"
-                    value={reminder}
-                    required
-                    onChange={(e) => setReminder(e.target.value)}
-                  />
-                  <Button type="submit" icon={Plus}>
-                    Add reminder
-                  </Button>
-                </form>
-              )}
-              <p className={s.muted}>
-                {isReal
-                  ? 'Automated email reminders will be configurable in an upcoming release.'
-                  : 'Demo reminders appear here; no email will be sent.'}
-              </p>
-              {(a.reminders || []).map((r) => (
-                <div className={s.between} key={r.id}>
-                  <span>
-                    <Clock3 size={14} /> {new Date(r.date).toLocaleString()}
-                  </span>
+              {isReal && remindersService.isReal() && realAgreement ? (
+                <>
+                  {canManageReminders && (
+                    <form
+                      className={s.stack}
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        if (!reminder) return;
+                        setRemBusy(true);
+                        try {
+                          const targetPartyId =
+                            remRecipientType === 'SIGNER'
+                              ? remPartyId || a.parties?.[0]?.id
+                              : undefined;
+                          const created = await remindersService.createAgreementReminder(
+                            id,
+                            {
+                              recipientType: remRecipientType,
+                              agreementPartyId: targetPartyId,
+                              scheduledFor: new Date(reminder).toISOString(),
+                              message: remMessage.trim() || undefined,
+                            },
+                            data.org
+                          );
+                          setRealReminders((prev) => [created, ...prev]);
+                          setReminder('');
+                          setRemMessage('');
+                          toast('Reminder scheduled');
+                        } catch (err) {
+                          toast(err?.message || 'Failed to schedule reminder');
+                        } finally {
+                          setRemBusy(false);
+                        }
+                      }}
+                    >
+                      <div className={s.split}>
+                        <Select
+                          label="Recipient type"
+                          options={[
+                            { value: 'SIGNER', label: 'Counterparty / Signer' },
+                            { value: 'CREATOR', label: 'Agreement Creator (Me)' },
+                          ]}
+                          value={remRecipientType}
+                          onChange={(e) => setRemRecipientType(e.target.value)}
+                        />
+                        {remRecipientType === 'SIGNER' && (
+                          <Select
+                            label="Participant"
+                            options={(a.parties || []).map((p) => ({
+                              value: p.id,
+                              label: `${p.name} (${p.email})`,
+                            }))}
+                            value={remPartyId || a.parties?.[0]?.id || ''}
+                            onChange={(e) => setRemPartyId(e.target.value)}
+                          />
+                        )}
+                      </div>
+                      <div className={s.split}>
+                        <Input
+                          type="datetime-local"
+                          label="Send reminder at"
+                          value={reminder}
+                          required
+                          onChange={(e) => setReminder(e.target.value)}
+                        />
+                        <Input
+                          label="Optional note"
+                          placeholder="Friendly follow-up note…"
+                          value={remMessage}
+                          onChange={(e) => setRemMessage(e.target.value)}
+                        />
+                      </div>
+                      <Button type="submit" icon={Plus} disabled={remBusy}>
+                        {remBusy ? 'Scheduling…' : 'Schedule reminder'}
+                      </Button>
+                    </form>
+                  )}
+                  {realReminders.length === 0 ? (
+                    <EmptyState
+                      title="No reminders scheduled"
+                      text="Automatic reminders are scheduled when agreements are dispatched, or add a manual reminder above."
+                    />
+                  ) : (
+                    realReminders.map((r) => (
+                      <div className={s.notification} key={r.id}>
+                        <div style={{ flex: 1 }}>
+                          <div className={s.flex}>
+                            <strong>{r.recipientName}</strong>
+                            <small className={s.muted}>{r.recipientEmail}</small>
+                            <Badge status={r.status} />
+                            <small className={s.muted}>{r.isAuto ? 'Auto' : 'Manual'}</small>
+                          </div>
+                          <p className={s.muted}>
+                            <Clock3 size={13} /> Scheduled: {new Date(r.scheduledFor).toLocaleString()}
+                            {r.sentAt ? ` · Sent: ${new Date(r.sentAt).toLocaleString()}` : ''}
+                          </p>
+                          {r.lastError && <p className={s.error}>{r.lastError}</p>}
+                        </div>
+                        {canManageReminders && r.status === 'PENDING' && (
+                          <IconButton
+                            icon={Trash2}
+                            label="Cancel reminder"
+                            onClick={async () => {
+                              try {
+                                const updated = await remindersService.cancelReminder(r.id, data.org);
+                                setRealReminders((prev) =>
+                                  prev.map((x) => (x.id === r.id ? updated : x))
+                                );
+                                toast('Reminder cancelled');
+                              } catch (err) {
+                                toast(err?.message || 'Failed to cancel reminder');
+                              }
+                            }}
+                          />
+                        )}
+                      </div>
+                    ))
+                  )}
+                </>
+              ) : (
+                <>
                   {writable && (
-                    <IconButton
-                      icon={Trash2}
-                      label="Remove reminder"
-                      onClick={() =>
+                    <form
+                      className={s.flex}
+                      onSubmit={(e) => {
+                        e.preventDefault();
                         editAgreement(
                           id,
-                          { reminders: a.reminders.filter((x) => x.id !== r.id) },
-                          'Reminder removed'
-                        )
-                      }
-                    />
+                          { reminders: [...(a.reminders || []), { date: reminder, id: Date.now() }] },
+                          'Demo reminder added'
+                        );
+                        setReminder('');
+                      }}
+                    >
+                      <Input
+                        type="datetime-local"
+                        label="Reminder date"
+                        value={reminder}
+                        required
+                        onChange={(e) => setReminder(e.target.value)}
+                      />
+                      <Button type="submit" icon={Plus}>
+                        Add reminder
+                      </Button>
+                    </form>
                   )}
-                </div>
-              ))}
+                  <p className={s.muted}>Demo reminders appear here; no email will be sent.</p>
+                  {(a.reminders || []).map((r) => (
+                    <div className={s.between} key={r.id}>
+                      <span>
+                        <Clock3 size={14} /> {new Date(r.date).toLocaleString()}
+                      </span>
+                      {writable && (
+                        <IconButton
+                          icon={Trash2}
+                          label="Remove reminder"
+                          onClick={() =>
+                            editAgreement(
+                              id,
+                              { reminders: a.reminders.filter((x) => x.id !== r.id) },
+                              'Reminder removed'
+                            )
+                          }
+                        />
+                      )}
+                    </div>
+                  ))}
+                </>
+              )}
             </div>
           </section>
         )}
