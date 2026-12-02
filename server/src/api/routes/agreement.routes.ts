@@ -2,8 +2,9 @@ import { Router } from 'express';
 import { agreementController } from '../controllers/agreement.controller.js';
 import { documentController } from '../controllers/document.controller.js';
 import { collaborationController } from '../controllers/collaboration.controller.js';
+import { notificationController } from '../controllers/notification.controller.js';
 import { authenticate, requireOrgMember } from '../middlewares/auth.middleware.js';
-import { pdfGenerationRateLimiter } from '../middlewares/rate-limiter.middleware.js';
+import { pdfGenerationRateLimiter, reminderCreateRateLimiter } from '../middlewares/rate-limiter.middleware.js';
 
 export const agreementRouter = Router();
 
@@ -59,3 +60,11 @@ agreementRouter.post('/:id/invitations/:partyId/resend', (req, res, next) => col
 agreementRouter.delete('/:id/invitations/:partyId', (req, res, next) => collaborationController.revokeInvitation(req, res, next));
 agreementRouter.get('/:id/signing-status', (req, res, next) => collaborationController.getSigningStatus(req, res, next));
 agreementRouter.post('/:id/cancel', (req, res, next) => collaborationController.cancelAgreement(req, res, next));
+
+// Phase 8 Agreement Reminders
+agreementRouter.get('/:id/reminders', (req, res, next) =>
+  notificationController.listAgreementReminders(req, res, next)
+);
+agreementRouter.post('/:id/reminders', reminderCreateRateLimiter, (req, res, next) =>
+  notificationController.createAgreementReminder(req, res, next)
+);

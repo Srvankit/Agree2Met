@@ -21,6 +21,8 @@ import { agreementRouter } from './api/routes/agreement.routes.js';
 import { categoryRouter } from './api/routes/category.routes.js';
 import { documentRouter } from './api/routes/document.routes.js';
 import { signingRouter } from './api/routes/signing.routes.js';
+import { notificationRouter } from './api/routes/notification.routes.js';
+import { reminderRouter } from './api/routes/reminder.routes.js';
 
 export function createApp(trustProxyOverride?: string | boolean | number): Express {
   const app = express();
@@ -93,6 +95,8 @@ export function createApp(trustProxyOverride?: string | boolean | number): Expre
   app.use('/api/v1/categories', categoryRouter);
   app.use('/api/v1/documents', documentRouter);
   app.use('/api/v1/signing', signingRouter);
+  app.use('/api/v1/notifications', notificationRouter);
+  app.use('/api/v1/reminders', reminderRouter);
 
   // Dev routes mounted strictly in non-production environments
   if (env.NODE_ENV !== 'production') {
