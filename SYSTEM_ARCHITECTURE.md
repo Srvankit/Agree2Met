@@ -235,7 +235,14 @@ sequenceDiagram
 To eliminate Server-Side Request Forgery (SSRF), local file read vulnerabilities, and denial-of-service risks during PDF generation, the Puppeteer worker must adhere to four mandatory security constraints:
 1. **Render Only Server-Sanitized HTML:** HTML templates must use strict template escaping. User-provided clause text is sanitized and rendered strictly as text nodes; raw user HTML or embedded `<script>` execution is strictly forbidden.
 2. **Block All Outbound Network Requests:** Puppeteer request interception (`page.setRequestInterception(true)`) must abort all external HTTP/HTTPS requests, data URIs, and resource loads. All fonts, styles, and vector assets must be bundled locally.
-3. **Run Unprivileged in Sandbox:** Chromium processes must execute under a dedicated, unprivileged non-root OS user in the container with standard Chrome sandbox flags enabled (`--no-sandbox` is prohibited in production).
+3. **Run Unprivileged in Sandbox & Environment Sandboxing Controls:**
+   - **Environment Flags:** Governed by `PDF_ALLOW_NO_SANDBOX` (default: `false`) and `PDF_ALLOW_NO_SANDBOX_IN_PROD` (default: `false`).
+   - **Windows Dev Environment Rationale:** Chromium multi-process sandboxing relies on Linux kernel namespaces (`CLONE_NEWUSER`, `CLONE_NEWPID`) or Windows AppContainer/Job Object privilege isolation. In standard Windows developer sessions without elevated OS administrator tokens, launching headless Chromium requires `--no-sandbox` to avoid OS process spawn failures.
+   - **Compensating Controls in Dev:** When `--no-sandbox` is enabled in development, defense-in-depth is strictly maintained via three orthogonal safeguards:
+     1. JavaScript execution is disabled entirely at the browser context (`javaScriptEnabled: false`).
+     2. Network request interception aborts all outbound HTTP, HTTPS, WebSocket, file, and external data calls (`request.abort('blockedbyclient')`).
+     3. Hard process timeout of 10,000ms via `Promise.race()` terminates runaway rendering.
+   - **Production Requirement (Phase 12 DevOps):** In Linux container production environments (Docker/Kubernetes), Chromium must run with sandbox enabled under a dedicated non-root user (`node` or `pkiuser`) with proper Linux capabilities (`SYS_ADMIN` or Chrome-tailored seccomp profile). If `NODE_ENV=production` and `PDF_ALLOW_NO_SANDBOX=true`, the worker issues a loud security error and refuses to start unless explicitly overridden by `PDF_ALLOW_NO_SANDBOX_IN_PROD=true`.
 4. **Resource Constraints:** Enforce strict execution timeouts (maximum 10 seconds per document) and worker memory limits (maximum 512MB per process) to neutralize infinite rendering loops or complex DOM DoS attacks.
 
 ---

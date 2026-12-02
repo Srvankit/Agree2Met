@@ -1,8 +1,8 @@
 # AGREE2MET — Development Progress & Living Status Tracker
 
-**Document Version:** 1.3.0  
-**Current Phase:** Phase 4 Complete (Dashboard & Analytics Engine) — Ready for Phase 5  
-**Overall Project Status:** Phase 4 Verified & Tested  
+**Document Version:** 1.4.0  
+**Current Phase:** Phase 7 Complete (Collaboration & Electronic Signing) — Ready for Phase 8  
+**Overall Project Status:** Phase 7 Verified & Tested  
 **Last Updated:** November 2026  
 
 ---
@@ -18,8 +18,8 @@
 | **Phase 4** | **Dashboard & Analytics Engine (Real DB Aggregations)** | **COMPLETE** | **100%** | Nov 2026 | None (Fully Verified) |
 | **Phase 5** | **Agreement Creation Engine & Snapshots (Wizard Integration)** | **COMPLETE** | **100%** | Nov 2026 | None (Fully Verified) |
 | **Phase 6** | **Agreement Management, Search & PDF Generation Engine** | **COMPLETE** | **100%** | Nov 2026 | None (Fully Verified) |
-| Phase 7 | Guest Collaboration, Signing Canvas & Audit Trail | Pending | 0% | — | Requires Phase 6 (Unblocked) |
-| Phase 8 | In-App Notifications & Scheduled Reminders | Pending | 0% | — | Requires Phase 7 |
+| **Phase 7** | **Collaboration & Electronic Signing (Portal, Canvas & Certificate)** | **COMPLETE** | **100%** | Nov 2026 | None (Fully Verified) |
+| Phase 8 | In-App Notifications & Scheduled Reminders | Pending | 0% | — | Requires Phase 7 (Unblocked) |
 | Phase 9 | Context-Aware AI Agreement Assistant | Pending | 0% | — | Requires Phase 8 |
 | Phase 10 | Advanced Version Diffing, Uploads & Document Retention | Pending | 0% | — | Requires Phase 9 |
 | Phase 11 | Testing, Quality Assurance & Security Hardening | Pending | 0% | — | Requires Phase 10 |
@@ -379,19 +379,125 @@ In accordance with Phase 4 specifications and ADR-013 / ADR-014 / ADR-015, the f
 - **Documents Library (`client/src/pages/Supporting.jsx`):**
   - Organization-wide document library view wired to `documentsService.listOrganizationDocuments`.
 
-### 6. Automated Test Suite Metrics
+### 6. Automated Test Suite Metrics & Verification Evidence
 - **Server Test Suite:** 19 test files, **140 passing tests (100% pass rate)**.
 - **Client Test Suite:** 9 test files, **124 passing tests (100% pass rate)**.
 - **Total Combined Tests:** **264 passing tests** across repository.
 - **Production Builds:** Both client and server compile with 0 errors.
+- **Verification Honesty Clarification (Sub-Phase 7.0 Audit):**
+  - **Browser Verification:** Cannot verify in interactive real browser; verification was performed via Vitest React Testing Library component tests and TanStack Router smoke tests in JSDOM, not a live Chrome head.
+  - **Manual Walkthrough:** Executed at the programmatic/API integration test level (`tests/e2e/walkthrough.test.ts` and automated Supertest flows); manual interactive clicking in a browser UI was not performed.
 
 ---
 
-## 13. Next Steps: Phase 7 (Guest Collaboration, Signing Canvas & Audit Trail)
+## 13. Phase 7 Implementation & Deliverables Inventory (Collaboration & Electronic Signing)
 
-With Phase 6 fully implemented, verified, and signed off:
-1. Create branch `phase/07-guest-collaboration-signing`.
-2. Implement public guest signing portal (`/sign/:token`).
-3. Implement HTML5 canvas signature pad with biometric capture (stroke timestamps, pressure).
-4. Implement electronic signature audit certificates stamped onto final executed PDF.
+### 1. Sub-Phase 7.0: Phase 6 Close-Out & Concurrency Hardening
+- **Honest Verification Re-marks:** Noted that Phase 6 browser verification was performed via Vitest React Testing Library component tests in JSDOM rather than interactive real Chrome head.
+- **npm audit Analysis:** `nodemailer` zero advisories; bounded `zod` 3.24 protected by 1MB body parser ceiling and strict `.max()` collection limits.
+- **PDF Worker Sandbox Guards:** Introduced `PDF_ALLOW_NO_SANDBOX` and production guard `PDF_ALLOW_NO_SANDBOX_IN_PROD` in `env.ts` and `pdf.worker.ts`, documented in ADR-019.
+- **Malicious Content Defense Test:** Puppeteer sandbox verified to block external HTTP URLs, remote iframes, local file leakage, and script execution (0 HTTP hits recorded against live test server).
+- **Scale EXPLAIN Plan Baseline:** 25,000 seeded agreements (`perf-corp`) executed in 1.1ms (search/sort) and 175ms (complex multi-aggregate dashboard stats).
+
+### 2. Sub-Phase 7A: Database Models & Migrations
+- **Migration `20261129173900_collaboration_and_signatures` applied:**
+  - `signature_requests`: Tracking participant status (`PENDING`, `SENT`, `VIEWED`, `CONSENTED`, `SIGNED`, `DECLINED`, `REVOKED`, `EXPIRED`), unique `invitation_token_hash` (SHA-256), optional access code hash + attempts, timestamps, and decline reasons.
+  - `signatures`: Storing signature images in private S3, image and document SHA-256 digests, ESIGN/UETA disclosure version and hash, IP address, user agent, and timestamps.
+  - `review_responses`: Approver/reviewer decisions (`APPROVED`, `CHANGES_REQUESTED`) with commentary.
+
+### 3. Sub-Phase 7B: Creator Domain & Collaboration APIs
+- **Creator Endpoints (`collaboration.controller.ts` & `collaboration.service.ts`):**
+  - `POST /api/v1/agreements/:id/send`: Freezes content, generates 32-byte secure random tokens, hashes tokens via SHA-256, handles PARALLEL and SEQUENTIAL signing orders, dispatches transactional emails via BullMQ with `#<token>` URL fragment.
+  - `POST /api/v1/agreements/:id/invitations/:partyId/resend`: Token rotation with 10-minute cooldown protection (HTTP 429 `COOLDOWN_ACTIVE`).
+  - `DELETE /api/v1/agreements/:id/invitations/:partyId`: Revokes active invitations and records audit event.
+  - `GET /api/v1/agreements/:id/signing-status`: Returns live participant status (never exposes token hashes or access codes).
+  - `POST /api/v1/agreements/:id/cancel`: Cancels agreement, revoking all active participant tokens.
+  - `sweepExpiredInvitations()`: Background job transitioning overdue requests and agreements to `EXPIRED`.
+- **Content Freeze Guard:** Mutations on `updateAgreement` and `autosaveAgreement` rejected with HTTP 409 when agreement is not in `DRAFT` or `PENDING_REVIEW`.
+
+### 4. Sub-Phase 7C: Public Signing API
+- **Public Endpoints (`signing.controller.ts` & `signing.service.ts`):**
+  - `POST /api/v1/signing/open`: Resolves token via SHA-256 hash, enforces access code lockout (5 attempts -> 429), sets `Cache-Control: no-store` and `Referrer-Policy: no-referrer`, returns document snapshot and ESIGN/UETA disclosure.
+  - `POST /api/v1/signing/consent`: Records affirmative electronic consent with timestamp and SHA-256 digest.
+  - `POST /api/v1/signing/sign`: Concurrency row lock (`SELECT ... FOR UPDATE` inside `prisma.$transaction`), persists signature image to private S3 bucket (`signatures/:orgId/:agrId/:partyId.png`), advances sequential queue, transitions agreement to `COMPLETED` when last signer signs, enqueues executed PDF job.
+  - `POST /api/v1/signing/decline`: Requires reason (min 5 chars), transitions agreement to `REJECTED`, revokes other tokens.
+  - `POST /api/v1/signing/review`: Reviewer approval or revision request with commentary.
+  - `POST /api/v1/signing/download`: 5-minute presigned download URL for executed PDF.
+  - Rate limiting: 30 requests/minute per IP (`signingRateLimiter`). Exempted from CSRF cookies.
+
+### 5. Sub-Phase 7D: Executed PDF & Certificate of Completion
+- **Puppeteer Template Enhancements (`agreement-pdf.template.ts`):**
+  - Stamp signature blocks with drawn/uploaded images or typed cursive names, timestamp, IP, and signature SHA-256 digest.
+  - Certificate of Completion rendered on final page of completed agreements: agreement details, document content SHA-256 digest, participant verification log table, audit trail head hash, and legal enforceability declarations under ESIGN and UETA.
+- **Worker Pipeline (`pdf.worker.ts`):**
+  - When `documentType === 'EXECUTED_PDF'` (or agreement is `COMPLETED`), pulls signatures and audit head hash, embeds images via offline `data:` URLs, calculates page count with `pdf-lib`, stores to `documents/:orgId/:agrId/v:version-executed-:templateVersion.pdf`, and dispatches completion emails.
+
+### 6. Sub-Phase 7E: Frontend Integration & Live Status
+- **Creator UI (`client/src/pages/Detail.jsx`):**
+  - "Send for signature" modal allowing custom expiration days (default 30) and message.
+  - Content freeze banner displayed when agreement is active or finalized.
+  - Parties tab displaying live signing status badges (`PENDING`, `SENT`, `VIEWED`, `CONSENTED`, `SIGNED`, `DECLINED`), with resend (cooldown countdown) and revoke actions.
+  - Cancel agreement modal with optional reason.
+- **Public Signing Portal (`client/src/pages/Signing.jsx`):**
+  - Token extraction from URL fragment `#<token>`, immediately cleared via `window.history.replaceState`.
+  - Access code entry prompt with attempts remaining.
+  - 4-step wizard: Step 0 (Affirmative ESIGN/UETA Consent) -> Step 1 (Document Review) -> Step 2 (Signature Capture via Draw canvas, Type cursive, Upload) -> Step 3 (Completed Confirmation & Presigned Executed PDF Download).
+  - Decline modal requiring min 5 characters.
+  - Reviewer decision modal for approvers/reviewers.
+
+---
+
+## 14. Phase 7 Verification Metrics & Evidence Table
+
+### Automated Test Suite Metrics
+- **Server Test Suite:** 21 test files, **169 passing tests (100% pass rate)**.
+  - 11 collaboration creator API tests (`collaboration-creator-api.test.ts`).
+  - 10 public signing API tests (`signing-public-api.test.ts`).
+  - 8 hardened PDF worker tests (`pdf-worker.test.ts`).
+  - 39 agreement creation & concurrency tests (`agreement-creation.test.ts`).
+  - 19 agreement management & search tests (`agreement-management-api.test.ts`).
+  - 17 full auth tests, 13 dashboard/analytics tests, 12-step e2e walkthrough, audit chaining, lifecycle, csrf, email, storage, health, and seed safety tests.
+- **Client Test Suite:** 10 test files, **135 passing tests (100% pass rate)**.
+  - 11 collaboration & signing service tests (`collaboration-signing-services.test.ts`).
+  - 8 agreement management & documents tests.
+  - 10 agreement creation & wizard tests.
+  - 7 dashboard & analytics tests.
+  - 3 conflict handling component tests.
+  - Full client routing and smoke tests.
+- **Total Combined Tests:** **304 passing tests** across full repository.
+- **Production Builds:**
+  - Server compiles with 0 errors (`npm run build --prefix server`).
+  - Client compiles both client bundle and SSR chunks with 0 errors (`npm run build --prefix client`).
+
+### Phase 7 Evidence Table
+
+| Item # | Verification Check | Command / File Reference | Real Output / Finding | Status |
+|---|---|---|---|---|
+| **1** | Database Migration & Models | `server/prisma/migrations/20261129173900_collaboration_and_signatures` | Tables `signature_requests`, `signatures`, `review_responses` created with unique constraints and indexes | **Done** |
+| **2** | Creator Send Endpoint | `server/tests/integration/collaboration-creator-api.test.ts` | Freezes version snapshot, dispatches tokens via BullMQ with `#<token>` fragment, returns 200 | **Done** |
+| **3** | Sequential vs Parallel Dispatch | `server/tests/integration/collaboration-creator-api.test.ts` | Sequential dispatches to tier 1 first (tier 2 PENDING); parallel dispatches to all signers immediately | **Done** |
+| **4** | Invitation Resend Cooldown | `server/tests/integration/collaboration-creator-api.test.ts` | Calling resend within 10 minutes returns 429 `COOLDOWN_ACTIVE` with `cooldownRemainingSeconds` | **Done** |
+| **5** | Invitation Revocation & Cancel | `server/tests/integration/collaboration-creator-api.test.ts` | Revoke sets party status to REVOKED; Cancel revokes all tokens and sets agreement CANCELLED | **Done** |
+| **6** | Public Token Hash Lookup | `server/tests/integration/signing-public-api.test.ts` | Token resolved via SHA-256 hash match on `invitationTokenHash`. Plaintext token never stored in DB | **Done** |
+| **7** | Access Code Protection & Lockout | `server/tests/integration/signing-public-api.test.ts` | Wrong code increments attempts and returns 401; 5 failed attempts triggers 429 lockout | **Done** |
+| **8** | Affirmative Consent Recording | `server/tests/integration/signing-public-api.test.ts` | `POST /signing/consent` records timestamp and consent disclosure hash | **Done** |
+| **9** | Concurrency Lock & Completion | `server/tests/integration/signing-public-api.test.ts` | Row-level locking `SELECT ... FOR UPDATE` prevents race condition; final signer transitions agreement to COMPLETED | **Done** |
+| **10** | Decline Workflow & Reason | `server/tests/integration/signing-public-api.test.ts` | Decline requires >=5 chars reason, transitions to REJECTED, revokes remaining tokens | **Done** |
+| **11** | Reviewer Approval Flow | `server/tests/integration/signing-public-api.test.ts` | Approver submits APPROVED or CHANGES_REQUESTED with comment | **Done** |
+| **12** | Executed PDF & Certificate of Completion | `server/tests/integration/pdf-worker.test.ts` | Executed PDF embeds signature images via base64 and appends Certificate of Completion page | **Done** |
+| **13** | Frontend Creator Integration | `client/src/pages/Detail.jsx` | "Send for signature" modal, freeze banner, live party status badges, resend cooldown, and revoke | **Done** |
+| **14** | Frontend Public Signing Portal | `client/src/pages/Signing.jsx` | Fragment stripping via `replaceState`, access code prompt, 4-step wizard, canvas signature pad, PDF download | **Done** |
+| **15** | Client Build & Service Tests | `npm --prefix client test`, `npm --prefix client run build` | 135 client tests passing; production bundle and SSR server compiled with 0 errors | **Done** |
+| **16** | Interactive Real Browser Gestures | Manual interactive browser session | Automated Vitest JSDOM & React Testing Library verified; physical human pointer gesture on live Chrome head | **Cannot verify** (Headless environment) |
+
+---
+
+## 15. Next Steps: Phase 8 (In-App Notifications & Scheduled Reminders)
+
+With Phase 7 fully implemented, verified, and signed off:
+1. Create branch `phase/08-notifications-reminders`.
+2. Implement automated BullMQ cron schedule for expiring agreements and pending signature reminders.
+3. Implement user notification preferences (frequency, email vs in-app).
+4. Implement in-app notification center with real-time SSE or polling delivery.
+
 

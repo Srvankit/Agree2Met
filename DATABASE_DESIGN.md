@@ -735,6 +735,89 @@ model IdempotencyKey {
   @@index([expiresAt], map: "idx_idempotency_expires_at")
   @@map("idempotency_keys")
 }
+
+// -----------------------------------------------------------------------------
+// 4.14 Phase 7 — Collaboration & Electronic Signing Models
+// -----------------------------------------------------------------------------
+
+model SignatureRequest {
+  id                  String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId      String    @map("organization_id") @db.Uuid
+  agreementId         String    @map("agreement_id") @db.Uuid
+  agreementPartyId    String    @map("agreement_party_id") @db.Uuid
+  agreementVersionId  String    @map("agreement_version_id") @db.Uuid
+  role                String    @default("SIGNER") @db.VarChar(50)
+  signingSequence     Int       @default(1) @map("signing_sequence")
+  status              String    @default("PENDING") @db.VarChar(50)
+  invitationTokenHash String    @unique(map: "uq_sigreq_token_hash") @map("invitation_token_hash") @db.VarChar(64)
+  accessCodeHash      String?   @map("access_code_hash") @db.VarChar(255)
+  accessCodeAttempts  Int       @default(0) @map("access_code_attempts")
+  tokenExpiresAt      DateTime  @map("token_expires_at") @db.Timestamptz
+  sentAt              DateTime? @map("sent_at") @db.Timestamptz
+  firstViewedAt       DateTime? @map("first_viewed_at") @db.Timestamptz
+  consentedAt         DateTime? @map("consented_at") @db.Timestamptz
+  signedAt            DateTime? @map("signed_at") @db.Timestamptz
+  declinedAt          DateTime? @map("declined_at") @db.Timestamptz
+  declineReason       String?   @map("decline_reason") @db.Text
+  lastResentAt        DateTime? @map("last_resent_at") @db.Timestamptz
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  organization     Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  agreement        Agreement        @relation(fields: [agreementId], references: [id], onDelete: Cascade)
+  agreementParty   AgreementParty   @relation(fields: [agreementPartyId], references: [id], onDelete: Cascade)
+  agreementVersion AgreementVersion @relation(fields: [agreementVersionId], references: [id], onDelete: Cascade)
+  signature        Signature?
+  reviewResponse   ReviewResponse?
+
+  @@index([organizationId], map: "idx_sigreq_org")
+  @@index([agreementId, status], map: "idx_sigreq_agreement_status")
+  @@index([agreementPartyId], map: "idx_sigreq_party")
+  @@index([tokenExpiresAt], map: "idx_sigreq_expires")
+  @@map("signature_requests")
+}
+
+model Signature {
+  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  signatureRequestId String   @unique(map: "uq_signature_sigreq") @map("signature_request_id") @db.Uuid
+  agreementId        String   @map("agreement_id") @db.Uuid
+  agreementVersionId String   @map("agreement_version_id") @db.Uuid
+  signatureType      String   @map("signature_type") @db.VarChar(50)
+  typedName          String?  @map("typed_name") @db.VarChar(255)
+  fontId             String?  @map("font_id") @db.VarChar(50)
+  storageKey         String?  @map("storage_key") @db.VarChar(1024)
+  imageSha256        String?  @map("image_sha256") @db.VarChar(64)
+  documentSha256     String   @map("document_sha256") @db.VarChar(64)
+  consentTextVersion String   @default("v1") @map("consent_text_version") @db.VarChar(50)
+  consentTextSha256  String   @map("consent_text_sha256") @db.VarChar(64)
+  consentedAt        DateTime @map("consented_at") @db.Timestamptz
+  signedAt           DateTime @map("signed_at") @db.Timestamptz
+  ipAddress          String   @map("ip_address") @db.VarChar(45)
+  userAgent          String   @map("user_agent") @db.Text
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  signatureRequest SignatureRequest @relation(fields: [signatureRequestId], references: [id], onDelete: Cascade)
+  agreement        Agreement        @relation(fields: [agreementId], references: [id], onDelete: Cascade)
+  agreementVersion AgreementVersion @relation(fields: [agreementVersionId], references: [id], onDelete: Cascade)
+
+  @@index([agreementId], map: "idx_signatures_agreement")
+  @@map("signatures")
+}
+
+model ReviewResponse {
+  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  signatureRequestId String   @unique(map: "uq_review_sigreq") @map("signature_request_id") @db.Uuid
+  agreementId        String   @map("agreement_id") @db.Uuid
+  decision           String   @db.VarChar(50)
+  comment            String?  @db.Text
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  signatureRequest SignatureRequest @relation(fields: [signatureRequestId], references: [id], onDelete: Cascade)
+  agreement        Agreement        @relation(fields: [agreementId], references: [id], onDelete: Cascade)
+
+  @@index([agreementId], map: "idx_reviews_agreement")
+  @@map("review_responses")
+}
 ```
 
 ---

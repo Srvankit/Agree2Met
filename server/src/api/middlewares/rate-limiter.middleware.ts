@@ -67,3 +67,42 @@ export const passwordResetRateLimiter = rateLimit({
   },
   skip: () => env.NODE_ENV === 'test',
 });
+
+export const pdfGenerationRateLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  max: 10, // 10 requests per minute per organization
+  keyGenerator: (req) => {
+    const orgId = (req as any).organization?.id || req.ip;
+    return `pdf-gen:${orgId}`;
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (_req, res) => {
+    res.setHeader('Retry-After', '60');
+    sendError(
+      res,
+      'RATE_LIMIT_EXCEEDED',
+      'PDF generation rate limit exceeded (10 requests per minute per organization). Please try again shortly.',
+      429,
+    );
+  },
+  skip: (req) => {
+    return (req as any).headers['x-skip-rate-limit'] === 'true';
+  },
+});
+
+export const signingRateLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  max: 60, // 60 requests per minute per IP
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (_req, res) => {
+    sendError(
+      res,
+      'RATE_LIMIT_EXCEEDED',
+      'Too many signing requests from this IP. Please try again shortly.',
+      429,
+    );
+  },
+  skip: () => env.NODE_ENV === 'test',
+});

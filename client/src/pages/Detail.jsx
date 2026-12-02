@@ -16,6 +16,7 @@ import {
   X,
   History,
   Diff,
+  LockKeyhole,
 } from 'lucide-react';
 import { useWorkspace } from '../context/Workspace';
 import {
@@ -66,6 +67,28 @@ export function Detail({ id }) {
   const [loading, setLoading] = useState(isReal);
   const [error, setError] = useState(null);
 
+  // Phase 7 Collaboration & Signing state
+  const [signingStatus, setSigningStatus] = useState(null);
+  const [sendModalOpen, setSendModalOpen] = useState(false);
+  const [sendExpiryDays, setSendExpiryDays] = useState(30);
+  const [sendMessage, setSendMessage] = useState('');
+  const [sendingInProgress, setSendingInProgress] = useState(false);
+  const [cancelModalOpen, setCancelModalOpen] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelingInProgress, setCancelingInProgress] = useState(false);
+  const [resendingPartyId, setResendingPartyId] = useState(null);
+  const [revokingPartyId, setRevokingPartyId] = useState(null);
+
+  const loadSigningStatus = useCallback(async () => {
+    if (!isReal || !id) return;
+    try {
+      const res = await agreementsService.getSigningStatus(id, data.org);
+      setSigningStatus(res);
+    } catch (err) {
+      console.warn('Failed to load signing status:', err);
+    }
+  }, [isReal, id, data.org]);
+
   const loadRealDetail = useCallback(async () => {
     if (!isReal || !id) return;
     setLoading(true);
@@ -83,13 +106,20 @@ export function Detail({ id }) {
         setVer1(String(prevNum));
         setVer2(String(latestNum));
       }
+      loadSigningStatus();
     } catch (err) {
       console.warn('Failed to load agreement detail:', err);
       setError(err.message || 'Agreement not found or access denied.');
     } finally {
       setLoading(false);
     }
-  }, [isReal, id, data.org]);
+  }, [isReal, id, data.org, loadSigningStatus]);
+
+  useEffect(() => {
+    if (tab === 'Parties') {
+      loadSigningStatus();
+    }
+  }, [tab, loadSigningStatus]);
 
   useEffect(() => {
     setOrigin(window.location.origin);
@@ -164,10 +194,14 @@ export function Detail({ id }) {
       created: String(realAgreement.createdAt).split('T')[0],
       description: realAgreement.description,
       parties: (realAgreement.parties || []).map((p) => ({
+        id: p.id,
         name: p.name,
+        companyName: p.companyName,
         email: p.email,
         signed: p.status === 'SIGNED',
         role: p.role,
+        signingSequence: p.signingSequence,
+        status: p.status,
       })),
       clauses: (realAgreement.clauses || []).map((c) => ({
         title: `${c.sectionNumber} ${c.title}`,
@@ -398,6 +432,41 @@ export function Detail({ id }) {
         </div>
       </div>
 
+      {['AWAITING_SIGNATURES', 'PARTIALLY_SIGNED', 'COMPLETED', 'CANCELLED', 'REJECTED', 'EXPIRED'].includes(
+        a.rawStatus
+      ) && (
+        <div
+          className={s.notice}
+          style={{
+            marginBottom: 16,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            backgroundColor:
+              a.rawStatus === 'COMPLETED'
+                ? 'var(--success-bg, #ecfdf5)'
+                : ['CANCELLED', 'REJECTED', 'EXPIRED'].includes(a.rawStatus)
+                  ? 'var(--danger-bg, #fef2f2)'
+                  : 'var(--accent, #f1f5f9)',
+            color:
+              a.rawStatus === 'COMPLETED'
+                ? 'var(--success, #16a34a)'
+                : ['CANCELLED', 'REJECTED', 'EXPIRED'].includes(a.rawStatus)
+                  ? 'var(--danger, #dc2626)'
+                  : 'var(--primary, #2563eb)',
+          }}
+        >
+          <LockKeyhole size={16} />
+          <span>
+            {a.rawStatus === 'COMPLETED'
+              ? 'Agreement is fully executed and locked. Content cannot be edited.'
+              : ['CANCELLED', 'REJECTED', 'EXPIRED'].includes(a.rawStatus)
+                ? `Agreement is ${a.status.toLowerCase()} and closed. Content cannot be edited.`
+                : 'Document content is locked for signing — edits to clauses, parties, and terms are disabled while active.'}
+          </span>
+        </div>
+      )}
+
       <Tabs
         items={['Overview', 'Document', 'Parties', 'Activity & Audit', 'Versions', 'Files', 'Reminders']}
         value={tab}
@@ -486,11 +555,10 @@ export function Detail({ id }) {
                             Delete draft
                           </Button>
                           <Button
-                            variant="default"
+                            variant="primary"
                             icon={Send}
-                            disabled={true}
-                            title="Available in an upcoming release"
-                            aria-label="Send for signature (Available in an upcoming release)"
+                            disabled={busy}
+                            onClick={() => setSendModalOpen(true)}
                           >
                             Send for signature
                           </Button>
@@ -525,11 +593,10 @@ export function Detail({ id }) {
                             Duplicate agreement
                           </Button>
                           <Button
-                            variant="default"
+                            variant="primary"
                             icon={Send}
-                            disabled={true}
-                            title="Available in an upcoming release"
-                            aria-label="Send for signature (Available in an upcoming release)"
+                            disabled={busy}
+                            onClick={() => setSendModalOpen(true)}
                           >
                             Send for signature
                           </Button>
@@ -546,11 +613,31 @@ export function Detail({ id }) {
                         </>
                       )}
 
-                      {/* ACTIVE / COMPLETED SIGNING STATES */}
-                      {!['DRAFT', 'PENDING_REVIEW', 'CANCELLED'].includes(a.rawStatus) && (
+                      {/* ACTIVE SIGNING STATES */}
+                      {['AWAITING_SIGNATURES', 'PARTIALLY_SIGNED'].includes(a.rawStatus) && (
                         <>
                           <p className={s.muted}>
-                            This agreement is in an active signing state or completed.
+                            This agreement is actively collecting electronic signatures.
+                          </p>
+                          <Button
+                            variant="default"
+                            icon={X}
+                            disabled={busy}
+                            onClick={() => setCancelModalOpen(true)}
+                          >
+                            Cancel agreement
+                          </Button>
+                          <Button variant="default" icon={Copy} disabled={busy} onClick={handleDuplicate}>
+                            Duplicate agreement
+                          </Button>
+                        </>
+                      )}
+
+                      {/* COMPLETED / FINALIZED STATES */}
+                      {['COMPLETED', 'EXPIRED', 'REJECTED'].includes(a.rawStatus) && (
+                        <>
+                          <p className={s.muted}>
+                            This agreement is {a.status.toLowerCase()} and sealed.
                           </p>
                           <Button variant="default" icon={Copy} disabled={busy} onClick={handleDuplicate}>
                             Duplicate agreement
@@ -607,46 +694,134 @@ export function Detail({ id }) {
 
         {tab === 'Parties' && (
           <section className={s.panel}>
-            {(a.parties || []).map((p, i) => (
-              <div key={i} className={s.notification}>
-                <Avatar name={p.name} />
-                <div style={{ flex: 1 }}>
-                  <h3>{p.name}</h3>
-                  <p>
-                    {p.email} ·{' '}
-                    {p.signed ? 'Signed' : p.revoked ? 'Invitation revoked' : 'Signature pending'}
-                  </p>
+            {((signingStatus?.participants?.length ? signingStatus.participants : a.parties) || []).map((p, i) => {
+              const partyId = p.id;
+              const isSigned = p.status === 'SIGNED' || p.signed;
+              const isDeclined = p.status === 'DECLINED';
+              const cooldown = p.cooldownRemainingSeconds ?? 0;
+              const partyStatusLabel = isSigned
+                ? 'Signed'
+                : isDeclined
+                  ? `Declined${p.declineReason ? `: "${p.declineReason}"` : ''}`
+                  : p.status === 'CONSENTED'
+                    ? 'Consent Given'
+                    : p.status === 'VIEWED'
+                      ? 'Viewed'
+                      : p.status === 'SENT'
+                        ? 'Invitation Sent'
+                        : p.revoked
+                          ? 'Invitation Revoked'
+                          : 'Pending';
+
+              return (
+                <div key={p.id || i} className={s.notification}>
+                  <Avatar name={p.name} />
+                  <div style={{ flex: 1 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <h3 style={{ margin: 0 }}>{p.name}</h3>
+                      <span
+                        style={{
+                          fontSize: 10,
+                          padding: '2px 6px',
+                          borderRadius: 4,
+                          fontWeight: 600,
+                          backgroundColor: isSigned
+                            ? 'var(--success-bg, #ecfdf5)'
+                            : isDeclined
+                              ? 'var(--danger-bg, #fef2f2)'
+                              : 'var(--accent, #f1f5f9)',
+                          color: isSigned
+                            ? 'var(--success, #16a34a)'
+                            : isDeclined
+                              ? 'var(--danger, #dc2626)'
+                              : 'var(--primary, #2563eb)',
+                        }}
+                      >
+                        {partyStatusLabel}
+                      </span>
+                    </div>
+                    <p style={{ marginTop: 4 }}>
+                      {p.email} · Role: {p.role || 'Signer'}{p.signingSequence ? ` · Order: #${p.signingSequence}` : ''}
+                      {p.signedAt && ` · Signed ${new Date(p.signedAt).toLocaleDateString()}`}
+                      {p.sentAt && ` · Sent ${new Date(p.sentAt).toLocaleDateString()}`}
+                    </p>
+                  </div>
+                  {isReal ? (
+                    ['AWAITING_SIGNATURES', 'PARTIALLY_SIGNED'].includes(a.rawStatus) && !isSigned && !isDeclined && partyId && (
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <Button
+                          icon={Send}
+                          disabled={busy || resendingPartyId === partyId || cooldown > 0}
+                          onClick={async () => {
+                            setResendingPartyId(partyId);
+                            try {
+                              await agreementsService.resendInvitation(id, partyId, data.org);
+                              toast(`Invitation resent to ${p.name}`);
+                              await loadSigningStatus();
+                            } catch (err) {
+                              toast(err.message || 'Failed to resend invitation');
+                            } finally {
+                              setResendingPartyId(null);
+                            }
+                          }}
+                        >
+                          {cooldown > 0 ? `Resend (${cooldown}s)` : resendingPartyId === partyId ? 'Resending…' : 'Resend'}
+                        </Button>
+                        <Button
+                          variant="danger"
+                          disabled={busy || revokingPartyId === partyId}
+                          onClick={async () => {
+                            if (!confirm(`Revoke invitation for ${p.name}? They will no longer be able to sign.`)) return;
+                            setRevokingPartyId(partyId);
+                            try {
+                              await agreementsService.revokeInvitation(id, partyId, data.org);
+                              toast(`Invitation revoked for ${p.name}`);
+                              await loadSigningStatus();
+                              await loadRealDetail();
+                            } catch (err) {
+                              toast(err.message || 'Failed to revoke invitation');
+                            } finally {
+                              setRevokingPartyId(null);
+                            }
+                          }}
+                        >
+                          {revokingPartyId === partyId ? 'Revoking…' : 'Revoke'}
+                        </Button>
+                      </div>
+                    )
+                  ) : (
+                    writable && !p.signed && (
+                      <>
+                        <Button
+                          icon={Send}
+                          disabled={p.revoked}
+                          onClick={() => editAgreement(id, {}, `Demo invitation resent to ${p.name}`)}
+                        >
+                          Resend
+                        </Button>
+                        <Button
+                          variant="danger"
+                          onClick={() =>
+                            editAgreement(
+                              id,
+                              {
+                                parties: a.parties.map((x, j) =>
+                                  j === i ? { ...x, revoked: !x.revoked } : x
+                                ),
+                              },
+                              p.revoked ? 'Invitation restored' : 'Invitation revoked'
+                            )
+                          }
+                        >
+                          {p.revoked ? 'Restore' : 'Revoke'}
+                        </Button>
+                      </>
+                    )
+                  )}
                 </div>
-                {writable && !p.signed && (
-                  <>
-                    <Button
-                      icon={Send}
-                      disabled={p.revoked}
-                      onClick={() => editAgreement(id, {}, `Demo invitation resent to ${p.name}`)}
-                    >
-                      Resend
-                    </Button>
-                    <Button
-                      variant="danger"
-                      onClick={() =>
-                        editAgreement(
-                          id,
-                          {
-                            parties: a.parties.map((x, j) =>
-                              j === i ? { ...x, revoked: !x.revoked } : x
-                            ),
-                          },
-                          p.revoked ? 'Invitation restored' : 'Invitation revoked'
-                        )
-                      }
-                    >
-                      {p.revoked ? 'Restore' : 'Revoke'}
-                    </Button>
-                  </>
-                )}
-              </div>
-            ))}
-            {writable && (
+              );
+            })}
+            {writable && a.status === 'Draft' && (
               <div className={s.panelBody}>
                 <Button icon={Plus} onClick={() => setInvite(true)}>
                   Invite party
@@ -1028,6 +1203,103 @@ export function Detail({ id }) {
           <Button type="submit" variant="primary" icon={Send}>
             Invite
           </Button>
+        </form>
+      </Modal>
+
+      {/* Send Agreement for Signature Modal */}
+      <Modal open={sendModalOpen} onClose={() => setSendModalOpen(false)} title="Send agreement for signature">
+        <form
+          className={s.stack}
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setSendingInProgress(true);
+            try {
+              await agreementsService.sendAgreementForSignature(
+                id,
+                { expiryDays: Number(sendExpiryDays), message: sendMessage || undefined },
+                data.org
+              );
+              toast('Agreement sent for signature!');
+              setSendModalOpen(false);
+              await loadRealDetail();
+              await loadSigningStatus();
+              await queryClient.invalidateQueries({ queryKey: ['agreements'] });
+              await queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+            } catch (err) {
+              toast(err.message || 'Failed to send agreement');
+            } finally {
+              setSendingInProgress(false);
+            }
+          }}
+        >
+          <p className={s.muted}>
+            Sending will freeze document content and dispatch secure signing links to all designated parties.
+          </p>
+          <Input
+            label="Invitation Expiration (Days)"
+            type="number"
+            min="1"
+            max="90"
+            value={sendExpiryDays}
+            onChange={(e) => setSendExpiryDays(e.target.value)}
+            required
+          />
+          <Textarea
+            label="Optional Message to Signers"
+            value={sendMessage}
+            onChange={(e) => setSendMessage(e.target.value)}
+            placeholder="e.g. Please review and execute the agreement before closing."
+          />
+          <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end', marginTop: 12 }}>
+            <Button variant="default" onClick={() => setSendModalOpen(false)} disabled={sendingInProgress}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" icon={Send} disabled={sendingInProgress}>
+              {sendingInProgress ? 'Sending…' : 'Send invitations'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Cancel Agreement Modal */}
+      <Modal open={cancelModalOpen} onClose={() => setCancelModalOpen(false)} title="Cancel agreement">
+        <form
+          className={s.stack}
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setCancelingInProgress(true);
+            try {
+              await agreementsService.cancelAgreement(id, cancelReason || undefined, data.org);
+              toast('Agreement cancelled');
+              setCancelModalOpen(false);
+              await loadRealDetail();
+              await loadSigningStatus();
+              await queryClient.invalidateQueries({ queryKey: ['agreements'] });
+              await queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+            } catch (err) {
+              toast(err.message || 'Failed to cancel agreement');
+            } finally {
+              setCancelingInProgress(false);
+            }
+          }}
+        >
+          <p className={s.muted}>
+            Cancelling will immediately revoke all outstanding signing links and mark the agreement as Cancelled.
+          </p>
+          <Textarea
+            label="Reason for cancellation (optional)"
+            value={cancelReason}
+            onChange={(e) => setCancelReason(e.target.value)}
+            placeholder="e.g. Terms renegotiated with counterparty."
+          />
+          <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end', marginTop: 12 }}>
+            <Button variant="default" onClick={() => setCancelModalOpen(false)} disabled={cancelingInProgress}>
+              Keep agreement
+            </Button>
+            <Button type="submit" variant="danger" icon={X} disabled={cancelingInProgress}>
+              {cancelingInProgress ? 'Cancelling…' : 'Confirm cancellation'}
+            </Button>
+          </div>
         </form>
       </Modal>
     </main>

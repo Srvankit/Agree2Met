@@ -50,6 +50,16 @@ const envSchema = z.object({
   JWT_REFRESH_SECRET: z.string().default('agree2met_super_secret_jwt_refresh_key_min_32_characters!'),
   JWT_REFRESH_EXPIRATION: z.string().default('14d'),
   COOKIE_DOMAIN: z.string().optional().default(''),
+
+  // PDF Generation Worker Sandbox (Phase 7 close-out)
+  PDF_ALLOW_NO_SANDBOX: z
+    .string()
+    .transform((val) => val === 'true')
+    .default('false'),
+  PDF_ALLOW_NO_SANDBOX_IN_PROD: z
+    .string()
+    .transform((val) => val === 'true')
+    .default('false'),
 });
 
 export type Env = z.infer<typeof envSchema>;
