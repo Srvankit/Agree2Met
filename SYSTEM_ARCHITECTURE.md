@@ -259,7 +259,7 @@ Foundational storage and asynchronous workers are initialized in **Phase 1** to 
 | `transactional-email-queue` | Dispatches invitation emails, OTPs, signature notices, and reset links. | **Phase 1** | Phase 3 (verifications), Phase 7 (invites), Phase 8 (reminders) |
 | `pdf-generation-queue` | Compiles HTML agreement templates into high-res PDF documents. | **Phase 1** | Phase 5 (draft preview), Phase 6 (repository PDFs), Phase 7 (final sealed PDF) |
 | `cron-scheduler-queue` | Repeatable jobs: hourly expiry sweep (`0 * * * *`), 5m PDF recovery (`*/5 * * * *`), 1m reminder scheduler & deferred/digest sweeps (`* * * * *`), daily 90d retention purge (`0 3 * * *`). | **Phase 1** | Phase 7 (expiry/PDF), Phase 8 (reminders, digests, retention) |
-| `ai-processing-queue` | Asynchronous processing of document summarization and clause reviews. | **Phase 1** | Phase 9 (AI assistant) |
+| `ai-processing-queue` | Optional async queue scaffold (Phase 9 executes interactive synchronous REST calls via `aiService` with 45s `AbortController` timeout, client disconnect cancellation, circuit breaker, PII redaction, and deterministic checklist computation; `@google/genai` SDK backend-only). | **Phase 1** | Phase 9 (`AiService` backend-mediated pipeline + `npm run ai:eval`) |
 
 ---
 

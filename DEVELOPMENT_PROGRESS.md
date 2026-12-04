@@ -1,8 +1,8 @@
 # AGREE2MET — Development Progress & Living Status Tracker
 
-**Document Version:** 1.5.0  
-**Current Phase:** Phase 8 — Implemented; real-browser verification pending  
-**Overall Project Status:** Phase 8 Implemented; real-browser verification pending  
+**Document Version:** 1.6.0  
+**Current Phase:** Phase 9 — Implemented; real-browser & live AI evaluation pending  
+**Overall Project Status:** Phase 9 Implemented; real-browser & live AI evaluation pending  
 **Last Updated:** December 2026  
 
 ---
@@ -20,7 +20,7 @@
 | **Phase 6** | **Agreement Management, Search & PDF Generation Engine** | **Implemented; real-browser verification pending** | — | Nov 2026 | Real-browser verification pending |
 | **Phase 7** | **Collaboration & Electronic Signing (Portal, Canvas & Certificate)** | **Implemented; real-browser verification pending** | — | — | Real-browser verification pending |
 | **Phase 8** | **Notifications, Reminders & Background Jobs** | **Implemented; real-browser verification pending** | — | — | Real-browser verification pending |
-| Phase 9 | Context-Aware AI Agreement Assistant | Pending | 0% | — | Requires Phase 8 |
+| **Phase 9** | **Context-Aware AI Agreement Assistant** | **Implemented; real-browser & live AI eval pending** | — | — | Requires live `AI_API_KEY` + physical Chrome verification |
 | Phase 10 | Advanced Version Diffing, Uploads & Document Retention | Pending | 0% | — | Requires Phase 9 |
 | Phase 11 | Testing, Quality Assurance & Security Hardening | Pending | 0% | — | Requires Phase 10 |
 | Phase 12 | Production Deployment & DevOps | Pending | 0% | — | Requires Phase 11 |
@@ -502,11 +502,23 @@ In accordance with Phase 4 specifications and ADR-013 / ADR-014 / ADR-015, the f
   - Server suite: **26 test files passed, 193 tests passed** (`npx --prefix server vitest run --root server --fileParallelism=false`).
   - Client suite: **12 test files passed, 142 tests passed** (`npm --prefix client test`), `npm --prefix client run lint` (0 errors), `npm --prefix client run build` (0 errors), `npm --prefix server run build` (0 errors).
 
-## 16. Next Steps: Phase 9 (Context-Aware AI Agreement Assistant)
+## 16. Phase 9 Progress Summary: Context-Aware AI Agreement Assistant (Including Phase 8 Close-Out)
 
-Prerequisites for Phase 9 (`phase/09-ai-assistant`):
-1. Run physical Chrome UI walkthrough across `Shell`, `/app/notifications`, `Settings > Notifications`, `Settings > Organization`, `Deadlines`, and `Detail > Reminders` + public signing portal before closing browser-verification sign-off.
-2. Connect Phase 9 `ai-processing-queue` worker and endpoints using the redacted/consent-scoped agreement summaries and notification hooks established in Phase 8.
+- **Branch:** `phase/09-ai-assistant`
+- **Status:** **Implemented; real-browser & live AI evaluation pending** (`AI_PROVIDER=gemini` with live credentials was not run in this environment; all backend unit/integration tests ran deterministically with `FakeProvider` + `GeminiProvider` unconfigured `503` checks, and frontend checks ran in JSDOM + production build).
+- **Sub-Phase 9.0 (Phase 8 Close-Out):** Added explicit named close-out tests (`CO.1`–`CO.5`) in `phase8-notifications-reminders.test.ts` (including transactional rollback atomicity, security bypass, `7/3/1` + `[2,5]` cadences, missed-run recovery, delivery transitions, role matrix, cursor stability, and guessed-ID/cross-org 404), resolved `zod` `GHSA-mrhx-c7xc-m3w5` via ADR-028 (`.max()` across all server validators + 1MB body parser limit + `413 PAYLOAD_TOO_LARGE` + `zod-bounds.test.ts`), verified zero `esign`/`ueta` names and `sharp`/`pdf-parse` placement, and captured full 25,000-row `EXPLAIN (ANALYZE, BUFFERS)` query plans.
+- **Sub-Phases 9A–9D:** Added `organization_ai_settings`, `ai_conversations`, `ai_messages` (`ON DELETE CASCADE`), `ai_usage_daily`, and `category_checklists` (seeded for all 9 default categories) verified across all 10 migrations on an empty DB; built `AIProvider` (`GeminiProvider` via `@google/genai` + `FakeProvider`), pre-provider PII redactor & secret exclusion, delimited prompt framing, JSON repair retry, circuit breaker, deterministic category checklist comparison, per-user hourly / org daily quotas with `Retry-After`, metadata-only logging, `AI_ASSISTANCE_USED` audit events, REST routes (`/api/v1/ai/*` & `/organizations/:id/ai-settings`), `ai:eval` script, and integrated `AI.jsx`, `Shell.jsx`, `Wizard.jsx`, `Detail.jsx`, and `Settings.jsx`.
+- **Verification Snapshot:**
+  - Server suite: **29 test files passed, 212 tests passed** (`npm --prefix server test` -> `vitest run --no-file-parallelism`).
+  - Client suite: **13 test files passed, 146 tests passed** (`npm --prefix client test`), `npm --prefix client run lint` (0 errors, 6 pre-existing shadcn warnings), `npm --prefix client run build` (0 errors), `npm --prefix server run build` (0 errors).
+  - Live AI evaluation (`npm --prefix server run ai:eval`) & physical Chrome walkthrough: **Cannot verify** in headless environment without live `AI_API_KEY` / interactive browser session.
+
+## 17. Next Steps: Phase 10 (Version Diffing, File Attachments & Document Retention)
+
+Prerequisites before sign-off & Phase 10:
+1. Run `npm --prefix server run ai:eval` with live `AI_PROVIDER=gemini`, `AI_API_KEY`, and `AI_MODEL` credentials.
+2. Perform physical Chrome UI walkthrough across `/app/ai`, AI drawer in `Wizard` / `Detail`, and `Settings > Organization` toggle.
+3. Begin Phase 10 file uploads, version restoration, and document retention workflows.
 
 
 

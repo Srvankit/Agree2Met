@@ -27,6 +27,7 @@ import { useWorkspace } from '../../context/Workspace';
 import { Button, IconButton, Modal, Input, Avatar, Menu, EmptyState } from './ui';
 import { AI } from '../../pages/AI';
 import { notificationsService } from '../../services/notificationsService';
+import { aiService } from '../../services/aiService';
 import s from './Shell.module.css';
 
 export const navItems = [
@@ -71,7 +72,7 @@ export function Logo() {
 }
 
 export function Shell({ children }) {
-  const { data, update, theme, setTheme, user, profile, logout } = useWorkspace();
+  const { data, update, theme, setTheme, user, profile, logout, aiDrawerOpen, setAiDrawerOpen } = useWorkspace();
   const path = useRouterState({ select: (r) => r.location.pathname });
   const navigate = useNavigate();
   const active = path === '/' || path === '/app' ? 'dashboard' : (path.split('/')[2] ?? 'dashboard');
@@ -80,7 +81,9 @@ export function Shell({ children }) {
   const [mobile, setMobile] = useState(false);
   const [command, setCommand] = useState(false);
   const [search, setSearch] = useState('');
-  const [ai, setAi] = useState(false);
+  const [localAi, setLocalAi] = useState(false);
+  const ai = typeof aiDrawerOpen === 'boolean' ? aiDrawerOpen : localAi;
+  const setAi = setAiDrawerOpen || setLocalAi;
   const [notificationsOpen, setNotificationsOpen] = useState(false);
 
   const isRealSession = Boolean(user && user.id !== 'usr-demo-01' && notificationsService.isReal());
@@ -128,6 +131,7 @@ export function Shell({ children }) {
     setRealItems([]);
     if (!isRealSession) return;
     notificationsService.clearCache();
+    aiService.clearCache();
     pollUnread();
   }, [orgKey, isRealSession, pollUnread]);
 
@@ -413,7 +417,7 @@ export function Shell({ children }) {
       </Modal>
 
       <Modal drawer open={ai} onClose={() => setAi(false)} title="Agree2Met AI">
-        <AI compact />
+        <AI compact onCloseDrawer={() => setAi(false)} />
       </Modal>
 
       <Modal open={notificationsOpen} onClose={() => setNotificationsOpen(false)} title="Notifications">

@@ -19,7 +19,7 @@ export const updateProfileSchema = z.object({
 });
 
 export const changePasswordSchema = z.object({
-  currentPassword: z.string().min(1, 'Current password is required'),
+  currentPassword: z.string().min(1, 'Current password is required').max(128),
   newPassword: z
     .string()
     .min(10, 'New password must be at least 10 characters long')
@@ -33,7 +33,7 @@ export const deleteAccountSchema = z.object({
   confirmation: z.literal('DELETE', {
     errorMap: () => ({ message: 'Please type DELETE to confirm account deletion.' }),
   }),
-  password: z.string().min(1, 'Password is required to confirm deletion'),
+  password: z.string().min(1, 'Password is required to confirm deletion').max(128),
 });
 
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;

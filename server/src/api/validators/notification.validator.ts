@@ -11,6 +11,7 @@ export const listNotificationsQuerySchema = z.object({
     .transform((v) => v === 'true'),
   eventType: z
     .string()
+    .max(64)
     .refine((v) => isValidNotificationEventType(v), 'Unknown notification event type')
     .optional(),
   cursor: z.string().uuid().optional(),
@@ -39,6 +40,7 @@ export const updatePreferencesSchema = z
         z.object({
           eventType: z
             .string()
+            .max(64)
             .refine((v) => isValidNotificationEventType(v), 'Unknown notification event type'),
           inAppEnabled: z.boolean(),
           emailEnabled: z.boolean(),
@@ -54,13 +56,13 @@ export const updatePreferencesSchema = z
 export const createReminderSchema = z.object({
   agreementPartyId: z.string().uuid().optional(),
   recipientType: z.enum(['SIGNER', 'CREATOR']).optional(),
-  scheduledFor: z.string().datetime({ offset: true }).or(z.string().min(4)),
+  scheduledFor: z.string().datetime({ offset: true }).max(64).or(z.string().min(4).max(64)),
   message: z.string().max(500).optional(),
 });
 
 export const listRemindersQuerySchema = z.object({
-  from: z.string().optional(),
-  to: z.string().optional(),
+  from: z.string().max(64).optional(),
+  to: z.string().max(64).optional(),
   status: z.enum(['PENDING', 'PROCESSING', 'SENT', 'FAILED', 'CANCELLED']).optional(),
   limit: z.coerce.number().int().min(1).max(250).optional(),
 });
