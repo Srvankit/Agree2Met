@@ -35,6 +35,7 @@
 - [ADR-025: Quiet Hours Deferral, Daily Digest Batching & Security Email Bypass](#adr-025-quiet-hours-deferral-daily-digest-batching--security-email-bypass)
 - [ADR-026: Signer Token Rotation & 10-Minute Cooldown on Automated Reminders](#adr-026-signer-token-rotation--10-minute-cooldown-on-automated-reminders)
 - [ADR-027: Visibility/Focus-Aware ETag Unread Polling vs. WebSockets/SSE](#adr-027-visibilityfocus-aware-etag-unread-polling-vs-websocketssse)
+- [ADR-028: Zod v3 Defense-in-Depth Against GHSA-mrhx-c7xc-m3w5 (Collection/String .max() + Body Limit)](#adr-028-zod-v3-defense-in-depth-against-ghsa-mrhx-c7xc-m3w5-collectionstring-max--body-limit)
 - [Shared Contracts Plan & API Synchronization](#shared-contracts-plan--api-synchronization)
 - [Frontend Service to Backend API Mapping](#frontend-service-to-backend-api-mapping)
 
@@ -579,6 +580,17 @@ Electronic signing requires counterparties (frequently guest users without Agree
 - **Status:** Accepted (Phase 8)
 - **Context:** Live notification badges need low server overhead without introducing stateful WebSocket connection affinity across multi-instance Node deployments yet.
 - **Decision:** `Shell.jsx` polls `GET /api/v1/notifications/unread-count` every 45 seconds ONLY when `document.visibilityState === 'visible'` and `document.hasFocus()` are true, sending `If-None-Match` (`ETag`) so unchanged counts return lightweight `304 Not Modified` responses. Organization switches immediately clear cached ETag/counts and refetch for the new tenant.
+
+---
+
+## ADR-028: Zod v3 Defense-in-Depth Against `GHSA-mrhx-c7xc-m3w5` (Collection/String `.max()` + Body Limit)
+- **Status:** Accepted (Sub-Phase 9.0 / Phase 8 Close-Out)
+- **Context:** `npm audit` reports `GHSA-mrhx-c7xc-m3w5` on `zod < 4.6.6` (memory exhaustion while validating oversized constrained collections). Upgrading directly to Zod v4 is a major breaking API change across route validators, env parsing, and error formatters.
+- **Decision:** Retain `zod@^3.24.2` while making the memory-exhaustion vector unreachable through layered bounds:
+  1. Express global body parsers (`express.json({ limit: '1mb' })`, `express.urlencoded({ extended: true, limit: '1mb' })`) reject oversized payloads with `413 PAYLOAD_TOO_LARGE` (`entity.too.large` in `error.middleware.ts`) before Zod executes.
+  2. Explicit `.max()` upper bounds on **every** `z.array(...)` and `z.string(...)` field across all validator schemas (`agreement.validator.ts`, `analytics.validator.ts`, `auth.validator.ts`, `dashboard.validator.ts`, `organization.validator.ts`, `user.validator.ts`, `notification.validator.ts`, and all new Phase 9 AI schemas).
+  3. Automated boundary tests (`server/tests/unit/zod-bounds.test.ts`) verifying rejection of oversized collections, oversized strings, and `>1MB` HTTP bodies.
+- **Consequences:** Preserves stable Zod v3 runtime behavior across all server tests while bounding input cardinality and payload bytes strictly below exhaustion thresholds. Re-evaluate Zod v4 upgrade alongside Express/Prisma major dependency bumps.
 
 ---
 

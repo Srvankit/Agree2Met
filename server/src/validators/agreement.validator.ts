@@ -3,9 +3,9 @@ import { z } from 'zod';
 export const listAgreementsQuerySchema = z.object({
   page: z.coerce.number().int().positive().default(1),
   limit: z.coerce.number().int().positive().max(100).default(10),
-  search: z.string().trim().optional(),
-  q: z.string().trim().optional(),
-  status: z.string().trim().optional(),
+  search: z.string().trim().max(200).optional(),
+  q: z.string().trim().max(200).optional(),
+  status: z.string().trim().max(200).optional(),
   categoryId: z.string().uuid().optional(),
   from: z.string().datetime({ offset: true }).optional(),
   to: z.string().datetime({ offset: true }).optional(),
@@ -48,7 +48,7 @@ export const paymentTermsInputSchema = z.object({
   currency: z.string().trim().length(3).default('USD'),
   paymentSchedule: z.enum(['LUMP_SUM', 'MONTHLY', 'MILESTONE', 'NET_30', 'NET_60']).default('MILESTONE'),
   billingNotes: z.string().max(2000).nullable().optional(),
-  milestones: z.array(paymentMilestoneSchema).optional().default([]),
+  milestones: z.array(paymentMilestoneSchema).max(50, 'Maximum 50 payment milestones allowed').optional().default([]),
 });
 
 /**
@@ -60,8 +60,8 @@ export const baseAgreementDraftSchema = z.object({
   description: z.string().max(2000).nullable().optional(),
   categoryId: z.string().uuid('Invalid category ID').optional(),
   signingOrder: z.enum(['PARALLEL', 'SEQUENTIAL']).default('PARALLEL'),
-  effectiveDate: z.string().nullable().optional(),
-  expirationDate: z.string().nullable().optional(),
+  effectiveDate: z.string().max(64).nullable().optional(),
+  expirationDate: z.string().max(64).nullable().optional(),
   parties: z.array(partyInputSchema).max(20, 'Maximum 20 parties allowed').optional().default([]),
   clauses: z.array(clauseInputSchema).max(200, 'Maximum 200 clauses allowed').optional().default([]),
   paymentTerms: paymentTermsInputSchema.nullable().optional(),
@@ -107,8 +107,8 @@ export const autosaveAgreementSchema = z.object({
   description: z.string().max(2000).nullable().optional(),
   categoryId: z.string().uuid().optional(),
   signingOrder: z.enum(['PARALLEL', 'SEQUENTIAL']).optional(),
-  effectiveDate: z.string().nullable().optional(),
-  expirationDate: z.string().nullable().optional(),
+  effectiveDate: z.string().max(64).nullable().optional(),
+  expirationDate: z.string().max(64).nullable().optional(),
   parties: z.array(partyInputSchema).max(20).optional(),
   clauses: z.array(clauseInputSchema).max(200).optional(),
   paymentTerms: paymentTermsInputSchema.nullable().optional(),
@@ -154,6 +154,7 @@ export const finalizeAgreementSchema = z.object({
   parties: z
     .array(partyInputSchema)
     .min(1, 'At least 1 counterparty is required')
+    .max(20, 'Maximum 20 parties allowed')
     .refine((parties) => {
       // Must contain at least one signer
       return parties.some((p) => p.role === 'SIGNER');
@@ -166,6 +167,7 @@ export const finalizeAgreementSchema = z.object({
   clauses: z
     .array(clauseInputSchema)
     .min(1, 'Agreement must contain at least 1 clause')
+    .max(200, 'Maximum 200 clauses allowed')
     .refine((clauses) => {
       return clauses.every((c) => c.content.trim().length > 0);
     }, { message: 'All clauses must have non-empty content' }),
@@ -222,8 +224,8 @@ export const listDocumentsQuerySchema = z.object({
   page: z.coerce.number().int().positive().default(1),
   limit: z.coerce.number().int().positive().max(100).default(10),
   status: z.enum(['PENDING', 'PROCESSING', 'READY', 'FAILED']).optional(),
-  documentType: z.string().trim().optional(),
-  search: z.string().trim().optional(),
+  documentType: z.string().trim().max(50).optional(),
+  search: z.string().trim().max(200).optional(),
 });
 
 export const getDocumentParamsSchema = z.object({

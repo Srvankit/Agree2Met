@@ -29,9 +29,14 @@ export function errorHandlerMiddleware(
     return;
   }
 
-  // Handle Body parser / JSON syntax errors
+  // Handle Body parser / JSON syntax & payload size errors
   if (err instanceof SyntaxError && 'status' in err && (err as any).status === 400) {
     sendError(res, 'MALFORMED_JSON', 'Malformed JSON payload in request body.', 400);
+    return;
+  }
+
+  if ((err as any).type === 'entity.too.large' || (err as any).status === 413) {
+    sendError(res, 'PAYLOAD_TOO_LARGE', 'Request body exceeds the maximum allowed size of 1MB.', 413);
     return;
   }
 

@@ -24,7 +24,7 @@ export const updateMemberRoleSchema = z.object({
 });
 
 export const acceptInvitationSchema = z.object({
-  token: z.string().trim().min(1, 'Invitation token is required'),
+  token: z.string().trim().min(1, 'Invitation token is required').max(255),
 });
 
 export type CreateOrganizationInput = z.infer<typeof createOrganizationSchema>;
