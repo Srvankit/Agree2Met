@@ -1,5 +1,6 @@
 import { createEmailWorker } from './email.worker.js';
 import { createPdfWorker } from './pdf.worker.js';
+import { createCronWorker, registerCronSchedules } from './cron.worker.js';
 import { logger } from '../utils/logger.js';
 import { prisma } from '../config/db.js';
 import { redis } from '../config/redis.js';
@@ -9,11 +10,16 @@ logger.info('Initializing Agree2Met background worker runtime...');
 
 const emailWorker = createEmailWorker();
 const pdfWorker = createPdfWorker();
+const cronWorker = createCronWorker();
+
+registerCronSchedules().catch((err) => {
+  logger.error({ err }, 'Failed to register BullMQ repeatable cron schedules');
+});
 
 async function handleShutdown(signal: string) {
   logger.info(`Received ${signal}. Shutting down worker process gracefully...`);
   try {
-    await Promise.allSettled([emailWorker.close(), pdfWorker.close()]);
+    await Promise.allSettled([emailWorker.close(), pdfWorker.close(), cronWorker.close()]);
     await closeQueues();
     await prisma.$disconnect();
     await redis.quit();

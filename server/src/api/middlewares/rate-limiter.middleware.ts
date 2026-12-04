@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import rateLimit from 'express-rate-limit';
 import { env } from '../../config/env.js';
 import { sendError } from '../../utils/response.js';
@@ -93,10 +94,11 @@ export const pdfGenerationRateLimiter = rateLimit({
 
 export const signingRateLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
-  max: 60, // 60 requests per minute per IP
+  max: 30, // 30 requests per minute per IP
   standardHeaders: true,
   legacyHeaders: false,
   handler: (_req, res) => {
+    res.setHeader('Retry-After', '60');
     sendError(
       res,
       'RATE_LIMIT_EXCEEDED',
@@ -104,5 +106,64 @@ export const signingRateLimiter = rateLimit({
       429,
     );
   },
-  skip: () => env.NODE_ENV === 'test',
+  skip: (req) => env.NODE_ENV === 'test' && req.headers['x-test-rate-limit'] !== 'true',
+});
+
+export const signingTokenRateLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  max: 20, // 20 requests per minute per signing token hash
+  keyGenerator: (req) => {
+    const raw = (req.body?.token || req.headers['x-signing-token'] || '').toString().trim();
+    if (!raw) return `sign-token-empty:${req.ip}`;
+    const hash = crypto.createHash('sha256').update(raw).digest('hex');
+    return `sign-token:${hash}`;
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (_req, res) => {
+    res.setHeader('Retry-After', '60');
+    sendError(
+      res,
+      'RATE_LIMIT_EXCEEDED',
+      'Too many requests for this signing invitation. Please try again shortly.',
+      429,
+    );
+  },
+  skip: (req) => env.NODE_ENV === 'test' && req.headers['x-test-rate-limit'] !== 'true',
+});
+
+export const notificationPollingRateLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  max: 120, // generous for 45s polling + burst navigation
+  keyGenerator: (req) => `notif-poll:${(req as any).user?.id || req.ip}`,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (_req, res) => {
+    res.setHeader('Retry-After', '60');
+    sendError(
+      res,
+      'RATE_LIMIT_EXCEEDED',
+      'Too many notification polling requests. Please slow down.',
+      429,
+    );
+  },
+  skip: (req) => env.NODE_ENV === 'test' && req.headers['x-test-rate-limit'] !== 'true',
+});
+
+export const reminderCreateRateLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  max: 20, // max 20 manual reminder schedules per minute per user+org
+  keyGenerator: (req) => `rem-create:${(req as any).organization?.id || 'none'}:${(req as any).user?.id || req.ip}`,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (_req, res) => {
+    res.setHeader('Retry-After', '60');
+    sendError(
+      res,
+      'RATE_LIMIT_EXCEEDED',
+      'Too many reminder creation requests. Please try again shortly.',
+      429,
+    );
+  },
+  skip: (req) => env.NODE_ENV === 'test' && req.headers['x-test-rate-limit'] !== 'true',
 });

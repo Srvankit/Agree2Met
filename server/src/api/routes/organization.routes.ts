@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { organizationController } from '../controllers/organization.controller.js';
+import { notificationController } from '../controllers/notification.controller.js';
 import { authenticate } from '../middlewares/auth.middleware.js';
 
 export const organizationRouter = Router();
@@ -16,3 +17,9 @@ organizationRouter.patch('/:id/members/:memberId', organizationController.update
 organizationRouter.delete('/:id/members/:memberId', organizationController.removeMember);
 organizationRouter.post('/:id/invitations/:invitationId/resend', organizationController.resendInvitation);
 organizationRouter.delete('/:id/invitations/:invitationId', organizationController.revokeInvitation);
+organizationRouter.get('/:id/reminder-defaults', (req, res, next) =>
+  notificationController.getOrgReminderDefaults(req, res, next)
+);
+organizationRouter.put('/:id/reminder-defaults', (req, res, next) =>
+  notificationController.updateOrgReminderDefaults(req, res, next)
+);

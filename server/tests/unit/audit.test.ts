@@ -128,7 +128,7 @@ describe('Audit Service & Cryptographic Hash Chaining', () => {
     const event3 = await auditService.createEvent({
       agreementId: testAgreementId,
       eventType: 'AGREEMENT_VIEWED',
-      actorType: 'COUNTERPARTY',
+      actorType: 'PARTY',
       actorName: 'Counterparty Rep',
       actorEmail: 'partner@example.com',
       payload: { ip: '1.2.3.4' },

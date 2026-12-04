@@ -313,7 +313,7 @@ export function generateAgreementPdfHtml(data: AgreementPdfTemplateData): string
       vertical-align: top;
       color: #1f2937;
     }
-    .cert-legal-box {
+    .cert-notice-box {
       background-color: #f9fafb;
       border: 1px solid #e5e7eb;
       border-radius: 6px;
@@ -542,10 +542,13 @@ export function generateAgreementPdfHtml(data: AgreementPdfTemplateData): string
       </tbody>
     </table>
 
-    <div class="cert-legal-box">
+    <div class="cert-notice-box">
       <strong>Audit Trail Head Hash:</strong> <span style="font-family: monospace;">${escapeHtml(data.auditTrailHeadHash || 'Genesis')}</span><br/>
       <div style="margin-top: 6px;">
-        <strong>Legal Enforceability Statement:</strong> This document and its accompanying Certificate of Completion constitute an electronic record executed pursuant to the Electronic Signatures in Global and National Commerce Act (ESIGN Act, 15 U.S.C. § 7001 et seq.) and the Uniform Electronic Transactions Act (UETA). The cryptographic audit trail, SHA-256 content hashes, and recorded timestamps provide tamper-evident verification of intent and execution.
+        Signer identity is established by access to the invitation sent to their email address (and an access code where used). Agree2Met does not independently verify identity.
+      </div>
+      <div style="margin-top: 6px;">
+        This is a basic electronic signature record, not a certificate-based digital signature; legal validity depends on jurisdiction and document type.
       </div>
       <div style="margin-top: 6px; font-weight: 600; color: #b91c1c;">
         Notice: Any manual alteration or tampering with this document invalidates the Certificate of Completion and cryptographic verification.

@@ -2,9 +2,11 @@ import crypto from 'crypto';
 import { prisma } from '../config/db.js';
 import { env } from '../config/env.js';
 import { auditService } from './audit.service.js';
-import { enqueueTransactionalEmail } from '../queues/index.js';
+import { notificationService, OutboxDispatchItem } from './notification.service.js';
+import { reminderService } from './reminder.service.js';
 import { AppError, NotFoundError, ForbiddenError, BadRequestError } from '../errors/app-error.js';
 import { logger } from '../utils/logger.js';
+import { escapeHtml } from '../utils/html.js';
 
 export interface SendAgreementInput {
   expiresInDays?: number;
@@ -45,6 +47,10 @@ export class CollaborationService {
       throw new NotFoundError('Agreement not found.');
     }
 
+    if (userRole === 'MEMBER' && agreement.creatorId !== userId) {
+      throw new ForbiddenError('Members can only send their own agreements for signature.');
+    }
+
     if (agreement.status !== 'DRAFT' && agreement.status !== 'PENDING_REVIEW') {
       throw new AppError(
         `Cannot send agreement for signature in status '${agreement.status}'.`,
@@ -71,6 +77,7 @@ export class CollaborationService {
     const tokenExpiresAt = new Date(Date.now() + expiresInDays * 24 * 60 * 60 * 1000);
 
     const minSeq = Math.min(...agreement.parties.map((p) => p.signingSequence || 1));
+    const sendOutbox: OutboxDispatchItem[] = [];
     const dispatches: Array<{
       email: string;
       name: string;
@@ -169,37 +176,74 @@ export class CollaborationService {
         },
         tx
       );
+
+      // 4b. Transactional outbox notifications (internal creator + external signer emails)
+      const creatorSentOutbox = await notificationService.recordInTx(
+        {
+          kind: 'INTERNAL',
+          organizationId,
+          userId: agreement.creatorId,
+          agreementId,
+          eventType: 'AGREEMENT_SENT',
+          title: `Agreement sent: ${agreement.title}`,
+          body: `Dispatched to ${dispatches.length} initial participant(s) for review/signing.`,
+          linkPath: `/app/agreements/${agreementId}`,
+          dedupeKey: `ag-sent:${agreementId}:v${version.versionNumber}`,
+        },
+        tx
+      );
+      sendOutbox.push(...creatorSentOutbox);
+
+      await reminderService.scheduleAutoRemindersInTx(agreementId, tx);
+
+      const clientUrl = env.CLIENT_URL || 'http://localhost:5173';
+      for (const item of dispatches) {
+        const signingUrl = `${clientUrl}/sign#${item.token}`;
+        const safeTitle = escapeHtml(agreement.title);
+        const safeName = escapeHtml(item.name);
+        const safeActorName = escapeHtml(actorName);
+        const safeActorEmail = escapeHtml(actorEmail);
+        const safeOrgName = escapeHtml(agreement.organization?.name || 'Agree2Met');
+        const customMsgHtml = data.customMessage
+          ? `<blockquote style="border-left: 4px solid #3b82f6; padding-left: 12px; margin: 16px 0; color: #4b5563;">${escapeHtml(data.customMessage)}</blockquote>`
+          : '';
+
+        const actionWord = item.role === 'REVIEWER' ? 'review' : 'review and sign';
+        const subjectPrefix = item.role === 'REVIEWER' ? 'Review requested' : 'Signature requested';
+
+        const extItems = await notificationService.recordInTx(
+          {
+            kind: 'EXTERNAL_EMAIL',
+            organizationId,
+            agreementId,
+            eventType: 'AGREEMENT_SENT',
+            recipientEmail: item.email,
+            recipientName: item.name,
+            subject: `${subjectPrefix}: ${agreement.title}`,
+            html: `
+              <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; line-height: 1.5;">
+                <h2 style="color: #111827;">${subjectPrefix}: ${safeTitle}</h2>
+                <p>Hello ${safeName},</p>
+                <p><strong>${safeActorName}</strong> (${safeActorEmail}) from <strong>${safeOrgName}</strong> has invited you to ${actionWord} the agreement <strong>${safeTitle}</strong>.</p>
+                ${customMsgHtml}
+                <div style="margin: 28px 0;">
+                  <a href="${signingUrl}" style="background-color: #2563eb; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">${item.role === 'REVIEWER' ? 'Review Document' : 'Review &amp; Sign Document'}</a>
+                </div>
+                <p style="font-size: 13px; color: #6b7280;">If the button above does not work, copy and paste this URL into your browser:<br/><a href="${signingUrl}" style="color: #2563eb;">${signingUrl}</a></p>
+                <p style="font-size: 12px; color: #9ca3af; margin-top: 30px; border-top: 1px solid #e5e7eb; padding-top: 12px;">Signer identity is established by access to the invitation sent to their email address (and an access code where used). Agree2Met does not independently verify identity. This invitation is private and confidential. Do not forward this link.</p>
+              </div>
+            `,
+            text: `Hello ${item.name},\n\n${actorName} has invited you to ${actionWord} "${agreement.title}".\n\nOpen this link:\n${signingUrl}\n\nThis link is private and confidential.`,
+            deliveryKey: `invite:${agreementId}:${item.partyId}:v${version.versionNumber}`,
+          },
+          tx
+        );
+        sendOutbox.push(...extItems);
+      }
     });
 
-    // 5. Asynchronously dispatch transactional emails via BullMQ
-    const clientUrl = env.CLIENT_URL || 'http://localhost:5173';
-    for (const item of dispatches) {
-      const signingUrl = `${clientUrl}/sign#${item.token}`;
-      const customMsgHtml = data.customMessage
-        ? `<blockquote style="border-left: 4px solid #3b82f6; padding-left: 12px; margin: 16px 0; color: #4b5563;">${data.customMessage}</blockquote>`
-        : '';
-
-      await enqueueTransactionalEmail({
-        to: item.email,
-        subject: `Signature requested: ${agreement.title}`,
-        html: `
-          <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; line-height: 1.5;">
-            <h2 style="color: #111827;">Signature Request: ${agreement.title}</h2>
-            <p>Hello ${item.name},</p>
-            <p><strong>${actorName}</strong> (${actorEmail}) from <strong>${agreement.organization?.name || 'Agree2Met'}</strong> has invited you to review and sign the agreement <strong>${agreement.title}</strong>.</p>
-            ${customMsgHtml}
-            <div style="margin: 28px 0;">
-              <a href="${signingUrl}" style="background-color: #2563eb; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">Review & Sign Document</a>
-            </div>
-            <p style="font-size: 13px; color: #6b7280;">If the button above does not work, copy and paste this URL into your browser:<br/><a href="${signingUrl}" style="color: #2563eb;">${signingUrl}</a></p>
-            <p style="font-size: 12px; color: #9ca3af; margin-top: 30px; border-top: 1px solid #e5e7eb; padding-top: 12px;">This invitation is private and confidential. Do not forward this link.</p>
-          </div>
-        `,
-        text: `Hello ${item.name},\n\n${actorName} has invited you to sign "${agreement.title}".\n\nOpen this link to sign:\n${signingUrl}\n\nThis link is private and confidential.`,
-      }).catch((err) => {
-        logger.error({ err, email: item.email }, 'Failed to enqueue signature invitation email');
-      });
-    }
+    // 5. Post-commit transactional outbox dispatch
+    await notificationService.dispatchOutboxItems(sendOutbox);
 
     logger.info({ agreementId, sentCount: dispatches.length }, 'Agreement sent for signatures successfully');
 
@@ -237,6 +281,10 @@ export class CollaborationService {
 
     if (!agreement || agreement.organizationId !== organizationId || agreement.deletedAt !== null) {
       throw new NotFoundError('Agreement not found.');
+    }
+
+    if (userRole === 'MEMBER' && agreement.creatorId !== userId) {
+      throw new ForbiddenError('Members can only send their own agreements for signature.');
     }
 
     const sigReq = await prisma.signatureRequest.findFirst({
@@ -309,21 +357,29 @@ export class CollaborationService {
     const clientUrl = env.CLIENT_URL || 'http://localhost:5173';
     const signingUrl = `${clientUrl}/sign#${rawToken}`;
 
-    await enqueueTransactionalEmail({
-      to: sigReq.party.email,
-      subject: `Reminder: Signature requested for ${agreement.title}`,
-      html: `
-        <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
-          <h2>Signature Reminder: ${agreement.title}</h2>
-          <p>Hello ${sigReq.party.name},</p>
-          <p>This is a reminder that your signature is requested on <strong>${agreement.title}</strong>.</p>
-          <p><a href="${signingUrl}" style="background-color: #2563eb; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">Review & Sign Document</a></p>
-        </div>
-      `,
-      text: `Hello ${sigReq.party.name},\n\nReminder: Please sign "${agreement.title}".\n\nLink:\n${signingUrl}`,
-    }).catch((err) => {
-      logger.error({ err, email: sigReq.party.email }, 'Failed to enqueue reminder email');
-    });
+    await notificationService
+      .emit({
+        kind: 'EXTERNAL_EMAIL',
+        organizationId,
+        agreementId,
+        eventType: 'AGREEMENT_SENT',
+        recipientEmail: sigReq.party.email,
+        recipientName: sigReq.party.name,
+        subject: `Reminder: Signature requested for ${agreement.title}`,
+        html: `
+          <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+            <h2>Signature Reminder: ${escapeHtml(agreement.title)}</h2>
+            <p>Hello ${escapeHtml(sigReq.party.name)},</p>
+            <p>This is a reminder that your signature is requested on <strong>${escapeHtml(agreement.title)}</strong>.</p>
+            <p><a href="${signingUrl}" style="background-color: #2563eb; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">Review &amp; Sign Document</a></p>
+          </div>
+        `,
+        text: `Hello ${sigReq.party.name},\n\nReminder: Please sign "${agreement.title}".\n\nLink:\n${signingUrl}`,
+        deliveryKey: `resend:${sigReq.id}:${Date.now()}`,
+      })
+      .catch((err) => {
+        logger.error({ err, email: sigReq.party.email }, 'Failed to enqueue reminder email');
+      });
 
     return {
       success: true,
@@ -357,6 +413,10 @@ export class CollaborationService {
       throw new NotFoundError('Agreement not found.');
     }
 
+    if (userRole === 'MEMBER' && agreement.creatorId !== userId) {
+      throw new ForbiddenError('Members can only send their own agreements for signature.');
+    }
+
     const sigReq = await prisma.signatureRequest.findFirst({
       where: { agreementId, agreementPartyId: partyId },
       include: { party: true },
@@ -380,6 +440,8 @@ export class CollaborationService {
         where: { id: partyId },
         data: { status: 'REVOKED' },
       });
+
+      await reminderService.cancelPendingForPartyInTx(partyId, tx);
 
       await auditService.createEvent(
         {
@@ -432,27 +494,39 @@ export class CollaborationService {
       throw new NotFoundError('Agreement not found.');
     }
 
-    const requests = await prisma.signatureRequest.findMany({
-      where: { agreementId },
-      include: {
-        party: true,
-        signature: {
-          select: {
-            signatureType: true,
-            typedName: true,
-            signedAt: true,
+    const [requests, executedDoc] = await Promise.all([
+      prisma.signatureRequest.findMany({
+        where: { agreementId },
+        include: {
+          party: true,
+          signature: {
+            select: {
+              signatureType: true,
+              typedName: true,
+              signedAt: true,
+            },
+          },
+          reviewResponse: {
+            select: {
+              decision: true,
+              comment: true,
+              createdAt: true,
+            },
           },
         },
-        reviewResponse: {
-          select: {
-            decision: true,
-            comment: true,
-            createdAt: true,
-          },
-        },
-      },
-      orderBy: [{ signingSequence: 'asc' }, { createdAt: 'asc' }],
-    });
+        orderBy: [{ signingSequence: 'asc' }, { createdAt: 'asc' }],
+      }),
+      prisma.agreementDocument.findFirst({
+        where: { agreementId, documentType: 'EXECUTED_PDF' },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true, status: true, sha256: true, pageCount: true, generatedAt: true },
+      }),
+    ]);
+
+    const cooldownMs = 10 * 60 * 1000;
+    const now = Date.now();
+    const finalizingDocument =
+      agreement.status === 'COMPLETED' && (!executedDoc || executedDoc.status !== 'READY');
 
     return {
       agreementId: agreement.id,
@@ -463,26 +537,34 @@ export class CollaborationService {
       currentSignerSequence: agreement.currentSignerSequence,
       totalSignersCount: agreement.totalSignersCount,
       completedSignersCount: agreement.completedSignersCount,
-      participants: requests.map((r) => ({
-        signatureRequestId: r.id,
-        partyId: r.agreementPartyId,
-        name: r.party.name,
-        companyName: r.party.companyName,
-        email: r.party.email,
-        role: r.role,
-        signingSequence: r.signingSequence,
-        status: r.status,
-        sentAt: r.sentAt,
-        firstViewedAt: r.firstViewedAt,
-        consentedAt: r.consentedAt,
-        signedAt: r.signedAt,
-        declinedAt: r.declinedAt,
-        declineReason: r.declineReason,
-        lastResentAt: r.lastResentAt,
-        tokenExpiresAt: r.tokenExpiresAt,
-        signature: r.signature,
-        reviewResponse: r.reviewResponse,
-      })),
+      finalizingDocument,
+      executedDocumentStatus: executedDoc?.status || null,
+      participants: requests.map((r) => {
+        const elapsed = r.lastResentAt ? now - r.lastResentAt.getTime() : cooldownMs;
+        const cooldownRemainingSeconds = elapsed < cooldownMs ? Math.ceil((cooldownMs - elapsed) / 1000) : 0;
+        return {
+          signatureRequestId: r.id,
+          partyId: r.agreementPartyId,
+          name: r.party.name,
+          companyName: r.party.companyName,
+          email: r.party.email,
+          role: r.role,
+          signingSequence: r.signingSequence,
+          status: r.status,
+          sentAt: r.sentAt,
+          firstViewedAt: r.firstViewedAt,
+          consentedAt: r.consentedAt,
+          signedAt: r.signedAt,
+          declinedAt: r.declinedAt,
+          declineReason: r.declineReason,
+          lastResentAt: r.lastResentAt,
+          tokenExpiresAt: r.tokenExpiresAt,
+          canResend: !['SIGNED', 'DECLINED', 'REVOKED'].includes(r.status) && cooldownRemainingSeconds === 0,
+          cooldownRemainingSeconds,
+          signature: r.signature,
+          reviewResponse: r.reviewResponse,
+        };
+      }),
     };
   }
 
@@ -512,9 +594,24 @@ export class CollaborationService {
       throw new NotFoundError('Agreement not found.');
     }
 
+    if (userRole === 'MEMBER' && agreement.creatorId !== userId) {
+      throw new ForbiddenError('Members can only send their own agreements for signature.');
+    }
+
     if (agreement.status === 'COMPLETED' || agreement.status === 'CANCELLED') {
       throw new BadRequestError(`Cannot cancel agreement in status '${agreement.status}'.`);
     }
+
+    const activeNotifiedRequests = await prisma.signatureRequest.findMany({
+      where: {
+        agreementId,
+        status: { in: ['SENT', 'VIEWED', 'CONSENTED'] },
+      },
+      include: { party: true },
+    });
+
+    const cancelReasonText = reason || 'Cancelled by creator';
+    const cancelOutbox: OutboxDispatchItem[] = [];
 
     await prisma.$transaction(async (tx) => {
       await tx.agreement.update({
@@ -522,7 +619,7 @@ export class CollaborationService {
         data: {
           status: 'CANCELLED',
           cancelledAt: new Date(),
-          cancellationReason: reason || 'Cancelled by creator',
+          cancellationReason: cancelReasonText,
           rowVersion: { increment: 1 },
         },
       });
@@ -536,6 +633,8 @@ export class CollaborationService {
         data: { status: 'REVOKED' },
       });
 
+      await reminderService.cancelPendingForAgreementInTx(agreementId, tx);
+
       await auditService.createEvent(
         {
           agreementId,
@@ -547,13 +646,60 @@ export class CollaborationService {
           ipAddress,
           userAgent,
           payload: {
-            reason: reason || 'Cancelled by creator',
+            reason: cancelReasonText,
             previousStatus: agreement.status,
           },
         },
         tx
       );
+
+      if (agreement.creatorId && agreement.creatorId !== userId) {
+        const cItems = await notificationService.recordInTx(
+          {
+            kind: 'INTERNAL',
+            organizationId,
+            userId: agreement.creatorId,
+            agreementId,
+            eventType: 'AGREEMENT_CANCELLED',
+            title: `Agreement cancelled: ${agreement.title}`,
+            body: `${actorName} cancelled the agreement. Reason: ${cancelReasonText}`,
+            linkPath: `/app/agreements/${agreementId}`,
+            dedupeKey: `ag-cancelled:${agreementId}`,
+          },
+          tx
+        );
+        cancelOutbox.push(...cItems);
+      }
+
+      for (const reqItem of activeNotifiedRequests) {
+        const extItems = await notificationService.recordInTx(
+          {
+            kind: 'EXTERNAL_EMAIL',
+            organizationId,
+            agreementId,
+            eventType: 'AGREEMENT_CANCELLED',
+            recipientEmail: reqItem.party.email,
+            recipientName: reqItem.party.name,
+            subject: `Cancelled: ${agreement.title}`,
+            html: `
+              <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+                <h2 style="color: #dc2626;">Agreement Cancelled: ${escapeHtml(agreement.title)}</h2>
+                <p>Hello ${escapeHtml(reqItem.party.name)},</p>
+                <p><strong>${escapeHtml(actorName)}</strong> has cancelled the agreement <strong>${escapeHtml(agreement.title)}</strong>.</p>
+                <p><strong>Reason:</strong> ${escapeHtml(cancelReasonText)}</p>
+                <p style="font-size: 13px; color: #6b7280;">Your previous signing link is no longer active.</p>
+              </div>
+            `,
+            text: `Hello ${reqItem.party.name},\n\n${actorName} has cancelled "${agreement.title}".\nReason: ${cancelReasonText}\n\nYour previous signing link is no longer active.`,
+            deliveryKey: `cancelled:${agreementId}:${reqItem.id}`,
+          },
+          tx
+        );
+        cancelOutbox.push(...extItems);
+      }
     });
+
+    await notificationService.dispatchOutboxItems(cancelOutbox);
 
     return {
       success: true,
@@ -580,6 +726,7 @@ export class CollaborationService {
     }
 
     const ids = expiredReqs.map((r) => r.id);
+    const expireOutbox: OutboxDispatchItem[] = [];
     await prisma.$transaction(async (tx) => {
       await tx.signatureRequest.updateMany({
         where: { id: { in: ids } },
@@ -599,10 +746,13 @@ export class CollaborationService {
         });
 
         if (remainingActive === 0) {
-          await tx.agreement.update({
+          const expiredAg = await tx.agreement.update({
             where: { id: agId },
             data: { status: 'EXPIRED', rowVersion: { increment: 1 } },
+            select: { organizationId: true, creatorId: true, title: true },
           });
+
+          await reminderService.cancelPendingForAgreementInTx(agId, tx);
 
           await auditService.createEvent(
             {
@@ -616,9 +766,27 @@ export class CollaborationService {
             },
             tx
           );
+
+          const expItems = await notificationService.recordInTx(
+            {
+              kind: 'INTERNAL',
+              organizationId: expiredAg.organizationId,
+              userId: expiredAg.creatorId,
+              agreementId: agId,
+              eventType: 'AGREEMENT_EXPIRED',
+              title: `Agreement expired: ${expiredAg.title}`,
+              body: 'Signing invitations expired before all required signatures were collected.',
+              linkPath: `/app/agreements/${agId}`,
+              dedupeKey: `ag-expired:${agId}`,
+            },
+            tx
+          );
+          expireOutbox.push(...expItems);
         }
       }
     });
+
+    await notificationService.dispatchOutboxItems(expireOutbox);
 
     logger.info({ expiredCount: expiredReqs.length }, 'Completed expired invitations sweep');
     return { expiredCount: expiredReqs.length };

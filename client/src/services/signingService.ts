@@ -48,19 +48,34 @@ export interface SigningSession {
   status: string;
   signingSequence: number;
   requiresAccessCode?: boolean;
+  partyName?: string;
+  agreementTitle?: string;
   hasConsented?: boolean;
   hasSigned?: boolean;
+  finalizingDocument?: boolean;
+  contentHash?: string;
   document: SigningDocumentSnapshot;
-  consentDisclosure: string;
+  consentText: string;
+  identityNotice?: string;
+  signatureRecordNotice?: string;
 }
 
 export interface SignDocumentPayload {
   token: string;
   signatureType: 'DRAWN' | 'TYPED' | 'UPLOADED';
   typedName?: string;
+  signatureData?: string;
   signatureImageBase64?: string;
+  documentHash?: string;
   fontId?: string;
 }
+
+const DEFAULT_CONSENT_TEXT =
+  'I consent to transact electronically and to apply my electronic signature to this document.';
+const DEFAULT_IDENTITY_NOTICE =
+  'Signer identity is established by access to the invitation sent to their email address (and an access code where used). Agree2Met does not independently verify identity.';
+const DEFAULT_RECORD_NOTICE =
+  'This is a basic electronic signature record, not a certificate-based digital signature; legal validity depends on jurisdiction and document type.';
 
 export const signingService = {
   isReal(): boolean {
@@ -70,12 +85,22 @@ export const signingService = {
   async openSigning(token: string, accessCode?: string): Promise<SigningSession> {
     if (!this.isReal()) {
       const mockData = loadMock();
-      const ag = (mockData.agreements || []).find((a: any) => a.token === token || a.id === token) || mockData.agreements?.[0];
-      if (!ag) {
-        throw new ApiError('Signing session not found or invalid token', 404, 'NOT_FOUND');
+      const ag =
+        (mockData.agreements || []).find((a: any) => a.token === token || a.id === token) ||
+        mockData.agreements?.[0];
+      if (!ag || token === 'invalid') {
+        throw new ApiError(
+          'This link is no longer valid. Check your latest email from Agree2Met or ask the sender to resend.',
+          404,
+          'INVALID_LINK'
+        );
       }
 
-      const party = ag.parties?.[0] || { name: 'Counterparty Signer', email: 'signer@example.com', role: 'Signer' };
+      const party = ag.parties?.[0] || {
+        name: 'Counterparty Signer',
+        email: 'signer@example.com',
+        role: 'SIGNER',
+      };
       return {
         participantId: party.id || 'mock-participant-1',
         name: party.name,
@@ -86,6 +111,8 @@ export const signingService = {
         requiresAccessCode: false,
         hasConsented: false,
         hasSigned: !!party.signed,
+        finalizingDocument: false,
+        contentHash: 'mock-hash',
         document: {
           id: ag.id,
           referenceNumber: ag.referenceNumber || `A2M-${ag.id}`,
@@ -110,12 +137,13 @@ export const signingService = {
             status: p.signed ? 'SIGNED' : 'PENDING',
           })),
         },
-        consentDisclosure:
-          'By checking this box, I acknowledge that I am agreeing to conduct this transaction electronically pursuant to the Electronic Signatures in Global and National Commerce Act (ESIGN) and the Uniform Electronic Transactions Act (UETA). I agree that my electronic signature constitutes my legal signature and holds the same validity and effect as a handwritten pen-and-ink signature.',
+        consentText: DEFAULT_CONSENT_TEXT,
+        identityNotice: DEFAULT_IDENTITY_NOTICE,
+        signatureRecordNotice: DEFAULT_RECORD_NOTICE,
       };
     }
 
-    const res = await request<{ data: { session: SigningSession } }>('/signing/open', {
+    const res = await request<{ data: any }>('/signing/open', {
       method: 'POST',
       headers: {
         'X-Signing-Token': token,
@@ -123,7 +151,62 @@ export const signingService = {
       body: { token, accessCode },
     });
 
-    return res.data.session;
+    const d = res.data;
+    // Support both flat backend envelope and wrapped session shape (for unit test mocks)
+    if (d.session) {
+      return d.session as SigningSession;
+    }
+
+    if (d.requiresAccessCode) {
+      return {
+        participantId: '',
+        name: d.partyName || '',
+        email: '',
+        role: 'SIGNER',
+        status: 'SENT',
+        signingSequence: 1,
+        requiresAccessCode: true,
+        partyName: d.partyName,
+        agreementTitle: d.agreementTitle,
+        document: {
+          id: '',
+          referenceNumber: '',
+          title: d.agreementTitle || '',
+          clauses: [],
+          parties: [],
+        },
+        consentText: DEFAULT_CONSENT_TEXT,
+        identityNotice: DEFAULT_IDENTITY_NOTICE,
+        signatureRecordNotice: DEFAULT_RECORD_NOTICE,
+      };
+    }
+
+    return {
+      participantId: d.participant?.id || '',
+      name: d.participant?.name || '',
+      email: d.participant?.email || '',
+      role: d.participant?.role || 'SIGNER',
+      status: d.participant?.status || 'VIEWED',
+      signingSequence: d.participant?.signingSequence || 1,
+      requiresAccessCode: false,
+      hasConsented: !!d.participant?.consentedAt || d.participant?.status === 'CONSENTED',
+      hasSigned: d.participant?.status === 'SIGNED' || !!d.participant?.signedAt,
+      finalizingDocument: !!d.finalizingDocument,
+      contentHash: d.contentHash,
+      document: {
+        id: d.agreementId,
+        referenceNumber: d.referenceNumber,
+        title: d.title,
+        effectiveDate: d.effectiveDate,
+        expirationDate: d.expirationDate,
+        paymentTerms: d.paymentTerms,
+        clauses: d.clauses || [],
+        parties: d.parties || [],
+      },
+      consentText: d.consentText || DEFAULT_CONSENT_TEXT,
+      identityNotice: d.identityNotice || DEFAULT_IDENTITY_NOTICE,
+      signatureRecordNotice: d.signatureRecordNotice || DEFAULT_RECORD_NOTICE,
+    };
   },
 
   async giveConsent(token: string): Promise<{ success: boolean; consentedAt: string }> {
@@ -147,7 +230,9 @@ export const signingService = {
   ): Promise<{ success: boolean; status: string; signedAt: string }> {
     if (!this.isReal()) {
       const mockData = loadMock();
-      const ag = (mockData.agreements || []).find((a: any) => a.token === payload.token || a.id === payload.token) || mockData.agreements?.[0];
+      const ag =
+        (mockData.agreements || []).find((a: any) => a.token === payload.token || a.id === payload.token) ||
+        mockData.agreements?.[0];
       if (ag) {
         if (ag.parties && ag.parties[0]) {
           ag.parties[0].signed = true;
@@ -155,17 +240,28 @@ export const signingService = {
         }
         ag.status = 'Completed';
         persistMock(mockData);
-        appendAudit(ag.id, 'AGREEMENT_SIGNED', 'PARTICIPANT', 'Document electronically signed');
+        appendAudit(ag.id, 'AGREEMENT_SIGNED', 'PARTY', 'Document electronically signed');
       }
       return { success: true, status: 'COMPLETED', signedAt: new Date().toISOString() };
     }
+
+    const bodyPayload: Record<string, any> = {
+      token: payload.token,
+      signatureType: payload.signatureType,
+    };
+    if (payload.typedName !== undefined) bodyPayload.typedName = payload.typedName;
+    if (payload.signatureData || payload.signatureImageBase64) {
+      bodyPayload.signatureData = payload.signatureData || payload.signatureImageBase64;
+    }
+    if (payload.documentHash) bodyPayload.documentHash = payload.documentHash;
+    if (payload.fontId) bodyPayload.fontId = payload.fontId;
 
     const res = await request<{ data: { success: boolean; status: string; signedAt: string } }>('/signing/sign', {
       method: 'POST',
       headers: {
         'X-Signing-Token': payload.token,
       },
-      body: payload,
+      body: bodyPayload,
     });
 
     return res.data;
@@ -177,12 +273,14 @@ export const signingService = {
   ): Promise<{ success: boolean; status: string; declinedAt: string }> {
     if (!this.isReal()) {
       const mockData = loadMock();
-      const ag = (mockData.agreements || []).find((a: any) => a.token === token || a.id === token) || mockData.agreements?.[0];
+      const ag =
+        (mockData.agreements || []).find((a: any) => a.token === token || a.id === token) ||
+        mockData.agreements?.[0];
       if (ag) {
         ag.status = 'Rejected';
         ag.declineReason = reason;
         persistMock(mockData);
-        appendAudit(ag.id, 'AGREEMENT_DECLINED', 'PARTICIPANT', `Signing declined: ${reason}`);
+        appendAudit(ag.id, 'AGREEMENT_DECLINED', 'PARTY', `Signing declined: ${reason}`);
       }
       return { success: true, status: 'REJECTED', declinedAt: new Date().toISOString() };
     }
@@ -218,12 +316,12 @@ export const signingService = {
     return res.data;
   },
 
-  async downloadDocument(token: string): Promise<{ downloadUrl: string; expiresIn: number }> {
+  async downloadDocument(token: string): Promise<{ downloadUrl: string; expiresIn?: number }> {
     if (!this.isReal()) {
       return { downloadUrl: '#', expiresIn: 300 };
     }
 
-    const res = await request<{ data: { downloadUrl: string; expiresIn: number } }>('/signing/download', {
+    const res = await request<{ data: { downloadUrl: string; expiresIn?: number } }>('/signing/download', {
       method: 'POST',
       headers: {
         'X-Signing-Token': token,

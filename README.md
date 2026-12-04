@@ -1,7 +1,7 @@
 # AGREE2MET — Digital Agreement Management SaaS Platform
 
-[![Phase](https://img.shields.io/badge/Phase-7%20Collaboration%20%26%20Electronic%20Signing-success.svg)](./IMPLEMENTATION_ROADMAP.md)
-[![Status](https://img.shields.io/badge/Status-Phase%207%20Complete%20%E2%80%94%20Verified-brightgreen.svg)](./DEVELOPMENT_PROGRESS.md)
+[![Phase](https://img.shields.io/badge/Phase-8%20Notifications%20%26%20Reminders-blue.svg)](./IMPLEMENTATION_ROADMAP.md)
+[![Status](https://img.shields.io/badge/Status-Implemented%20(Real--Browser%20Verification%20Pending)-yellow.svg)](./DEVELOPMENT_PROGRESS.md)
 [![Architecture](https://img.shields.io/badge/Architecture-Decoupled%20Multi--Tier-orange.svg)](./SYSTEM_ARCHITECTURE.md)
 [![Frontend](https://img.shields.io/badge/Frontend-React%2019%20%2B%20TypeScript%20%2B%20Tailwind%20v4-61dafb.svg)](./TECHNICAL_DECISIONS.md#adr-010)
 [![Backend](https://img.shields.io/badge/Backend-Node.js%20(LTS)%20%2B%20Express%20%2B%20TypeScript-339933.svg)](./TECHNICAL_DECISIONS.md#adr-001)
@@ -16,7 +16,7 @@
 ### Core Architecture Highlights:
 - **Decoupled Architecture:** React 19 client (`client/`) powered by TypeScript, Vite, TanStack Start / Router, Tailwind CSS v4, and shadcn/ui (ADR-010), communicating via cookie-authenticated REST API with Express 4 TypeScript backend (`server/`).
 - **Comprehensive Mock & Offline Layer:** The client features a versioned mock store (`MOCK_STORE_VERSION = 4`) allowing full standalone exploration of all SaaS screens and state transitions with demo credentials without requiring backend services to be active.
-- **Security by Default:** Zod environment validation, helmet HTTP security headers, CORS origin restrictions with credentials, cookie-only JWT delivery scaffold, and active CSRF protection (`X-Requested-With` header check + double-submit token).
+- **Security by Default:** Zod environment validation, helmet HTTP security headers, CORS origin restrictions with credentials, cookie-only JWT delivery scaffold, active CSRF protection (`X-Requested-With` header check + double-submit token), and configurable Express `TRUST_PROXY` (`false` locally; must be set e.g. `TRUST_PROXY=1` in Phase 12 behind Nginx/CDN proxies so rate limiters and audit IPs resolve real client IPs).
 - **Relational Data Tier:** PostgreSQL 16 managed via Prisma 5 ORM with baseline migrations.
 - **Asynchronous Task Runtime:** Redis 7 powering BullMQ queues (`transactional-email-queue`, `pdf-generation-queue`, `cron-scheduler-queue`) and decoupled background workers.
 - **S3-Compatible Document Storage:** S3 SDK client configured for private bucket access (local Zenko/MinIO storage) with pre-signed download and upload URLs.

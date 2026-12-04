@@ -145,9 +145,12 @@ Agree2Met enforces a clean **Four-Tier Architecture** with strict boundary separ
 - **SameSite Deployment Assumptions:**
   - The client application (`app.agree2met.com`) and API (`api.agree2met.com`) share a parent same-site domain (`agree2met.com`), allowing `SameSite=Strict` or `SameSite=Lax` cookies to be transmitted reliably.
 - **Handling of Email Deep Links:**
-  - Deep links sent in transactional emails (e.g. `/sign/:token`, `/verify-email?token=...`, or password reset links) target top-level browser navigation to the frontend SPA route (e.g. `https://app.agree2met.com/sign/:token`).
-  - Standard top-level GET navigations load the client application bundle cleanly. The client SPA then issues same-origin/same-site API calls containing custom CSRF headers to validate the token.
+  - Deep links sent in transactional emails (e.g. `/sign#<token>`, `/verify-email?token=...`, or password reset links) target top-level browser navigation to the frontend SPA route (e.g. `https://app.agree2met.com/sign#<token>`), using the URL fragment (`#`) on signing links so tokens are not sent in server access logs or `Referer` headers.
+  - Standard top-level GET navigations load the client application bundle cleanly. The client SPA then issues same-origin/same-site API calls containing custom CSRF headers (`X-Requested-With: XMLHttpRequest`) to validate the token.
   - Plaintext tokens in deep links are hashed with SHA-256 on the backend before database comparison.
+- **Reverse Proxy & Client IP Resolution (`TRUST_PROXY`, Phase 12 Requirement):**
+  - `server/src/app.ts` configures Express `trust proxy` via `TRUST_PROXY` (default `false` in local/test so spoofed `X-Forwarded-For` headers are ignored).
+  - For Phase 12 production deployment behind a reverse proxy or CDN (e.g., Nginx, ALB, Cloudflare), `TRUST_PROXY` **must** be explicitly set (e.g., `TRUST_PROXY=1` for a single proxy hop or trusted proxy subnet) so rate limiters (`signingRateLimiter`, auth lockouts) and audit IP recording (`audit_events.ip_address`, `signatures.ip_address`) reflect the real client IP rather than the proxy IP.
 
 ### 4.2 Multi-Tenant Data Isolation
 - Organizations relate to users exclusively through `organization_members`.
@@ -186,13 +189,12 @@ flowchart LR
 
 ---
 
-## 5. Electronic Signature Legal Model
+## 5. Electronic Signature Record Model
 
-### 5.1 Legal Characterization & Disclaimers
-- Agree2Met is **designed to support basic electronic signature (SES) workflows**.
-- **Not a Qualified Electronic Signature (QES):** Agree2Met does not issue certificate-based digital signatures or Qualified Electronic Signatures under EU eIDAS or accredited Trust Service Provider schemes.
-- **No Statutory Compliance Claim:** The platform does not claim statutory legal validity under the US ESIGN Act, UETA, EU eIDAS, or other jurisdiction-specific laws.
-- **Mandatory Legal Counsel Notice:** Legal validity, admissibility, and enforceability depend on jurisdiction, agreement subject matter, process integrity, and case-specific factors. Users must have agreements and workflows reviewed by qualified legal counsel.
+### 5.1 Signature Identity & Record Disclaimers
+- Signer identity is established by access to the invitation sent to their email address (and an access code where used). Agree2Met does not independently verify identity.
+- This is a basic electronic signature record, not a certificate-based digital signature; legal validity depends on jurisdiction and document type.
+- Users must have agreements and workflows reviewed by qualified legal counsel.
 
 ### 5.2 Electronic Consent & Process Requirements:
 1. **Affirmative Electronic Consent:** Signers must check an explicit confirmation before accessing the signature canvas:
@@ -256,7 +258,7 @@ Foundational storage and asynchronous workers are initialized in **Phase 1** to 
 | **S3 Storage (MinIO/S3)** | Object storage for avatars, compiled PDFs, and signature images. | **Phase 1** | Phase 3 (avatars), Phase 6 (PDFs), Phase 7 (signatures), Phase 10 (uploads) |
 | `transactional-email-queue` | Dispatches invitation emails, OTPs, signature notices, and reset links. | **Phase 1** | Phase 3 (verifications), Phase 7 (invites), Phase 8 (reminders) |
 | `pdf-generation-queue` | Compiles HTML agreement templates into high-res PDF documents. | **Phase 1** | Phase 5 (draft preview), Phase 6 (repository PDFs), Phase 7 (final sealed PDF) |
-| `cron-scheduler-queue` | Scans for agreements approaching expiration (7d, 3d, 24h) and sends reminders. | **Phase 1** | Phase 8 (scheduled reminder engine) |
+| `cron-scheduler-queue` | Repeatable jobs: hourly expiry sweep (`0 * * * *`), 5m PDF recovery (`*/5 * * * *`), 1m reminder scheduler & deferred/digest sweeps (`* * * * *`), daily 90d retention purge (`0 3 * * *`). | **Phase 1** | Phase 7 (expiry/PDF), Phase 8 (reminders, digests, retention) |
 | `ai-processing-queue` | Asynchronous processing of document summarization and clause reviews. | **Phase 1** | Phase 9 (AI assistant) |
 
 ---

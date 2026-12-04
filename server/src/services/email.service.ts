@@ -8,6 +8,7 @@ export interface EmailOptions {
   html?: string;
   text?: string;
   from?: string;
+  deliveryId?: string;
 }
 
 export class EmailService {

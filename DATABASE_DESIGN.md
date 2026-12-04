@@ -846,3 +846,14 @@ The seed script (`server/prisma/seed.ts`) includes a strict production guard ref
 4. **Sequential Reference Counters:** Seeded reference counters guaranteeing atomic `A2M-YYYY-NNNN` sequence formatting.
 5. **Cryptographic Audit Trails:** 220 immutable `AuditEvent` records with monotonic sequence numbers (`seq`), real wall-clock timestamps, and SHA-256 hash chaining from genesis block `0`.repeat(64), verified 100% valid.
 6. **Activity Logs:** 25 user and system operational events for live dashboard activity feeds.
+7. **Phase 8 Fixtures:** `OrganizationReminderDefault`, `UserNotificationSetting`, sample `Notification` feed rows (`unread`/`read` mix across tenants), and sample upcoming/historical `Reminder` schedules for `acme-corp` and `globex-corp`.
+
+### 5.3 Phase 8 Notification & Reminder Tables (`20261202161229_phase8_notifications_reminders`)
+- **`notifications`**: `id`, `organization_id`, `user_id`, `agreement_id`, `event_type`, `title`, `body`, `link_path`, `is_read`, `read_at`, `archived_at`, `dedupe_key` (`UNIQUE(user_id, dedupe_key)`), `metadata`, `created_at`. Indexed on `(user_id, is_read, created_at DESC)`, `(organization_id, user_id, created_at DESC)`, `(created_at)`.
+- **`notification_preferences`**: per-event `(organization_id, user_id, event_type)` overrides for `in_app_enabled` and `email_enabled`.
+- **`user_notification_settings`**: per `(organization_id, user_id)` IANA `timezone`, `digest_mode` (`IMMEDIATE` | `DAILY_DIGEST`), `digest_hour`, `quiet_hours_enabled`, `quiet_hours_start`, `quiet_hours_end`, `last_digest_sent_at`.
+- **`reminders`**: `id`, `organization_id`, `agreement_id`, `agreement_party_id`, `created_by_user_id`, `recipient_type` (`SIGNER` | `CREATOR`), `recipient_email`, `recipient_name`, `reminder_type` (`SIGNING_NUDGE` | `EXPIRING_SOON` | `MANUAL`), `is_auto`, `auto_key` (`UNIQUE(agreement_id, auto_key)`), `scheduled_for`, `status`, `attempt_count`, `locked_at`, `next_retry_at`, `sent_at`, `cancelled_at`, `last_error`, `message`.
+- **`notification_deliveries`**: transactional email & digest outbox table (`UNIQUE(channel, delivery_key)`), supporting `PENDING`, `DEFERRED`, `SENT`, `FAILED`, `SKIPPED`.
+- **`organization_reminder_defaults`**: per-org auto-reminder configuration (`enabled`, `signing_reminder_days`, `expiration_reminder_days`, `max_daily_per_signer`, `default_send_hour`).
+- Applied & verified cleanly from empty database across all 9 migrations via `prisma migrate deploy`.
+

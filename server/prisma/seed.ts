@@ -260,6 +260,15 @@ export async function main() {
   // Clear existing agreement data for both organizations for clean idempotent seed
   const orgIds = [acmeOrg.id, globexOrg.id];
   console.log('Cleaning old agreements & audit events for clean seeding...');
+  await prisma.notificationDelivery.deleteMany({
+    where: { organizationId: { in: orgIds } },
+  });
+  await prisma.reminder.deleteMany({
+    where: { organizationId: { in: orgIds } },
+  });
+  await prisma.notification.deleteMany({
+    where: { organizationId: { in: orgIds } },
+  });
   await prisma.auditEvent.deleteMany({
     where: { agreement: { organizationId: { in: orgIds } } },
   });
@@ -545,7 +554,7 @@ export async function main() {
         await auditService.createEvent({
           agreementId: agreement.id,
           eventType: 'AGREEMENT_VIEWED',
-          actorType: 'COUNTERPARTY',
+          actorType: 'PARTY',
           actorName: cp.name,
           actorEmail: cp.email,
           payload: { ipAddress: '198.51.100.42' },
@@ -572,7 +581,7 @@ export async function main() {
         await auditService.createEvent({
           agreementId: agreement.id,
           eventType: 'AGREEMENT_SIGNED',
-          actorType: 'COUNTERPARTY',
+          actorType: 'PARTY',
           actorName: cp.name,
           actorEmail: cp.email,
           payload: { sequence: 2, counterpartyCompany: cp.company },
@@ -594,7 +603,7 @@ export async function main() {
         await auditService.createEvent({
           agreementId: agreement.id,
           eventType: 'AGREEMENT_REJECTED',
-          actorType: 'COUNTERPARTY',
+          actorType: 'PARTY',
           actorName: cp.name,
           actorEmail: cp.email,
           payload: { reason: rejectionReason },
@@ -704,6 +713,212 @@ export async function main() {
     });
   }
 
+  // Phase 8 Dev Seed: Organization Reminder Defaults, Notification Settings, Sample Notifications & Reminders
+  console.log('Seeding Phase 8 notification settings, org reminder defaults, notifications, and reminders...');
+  await prisma.organizationReminderDefault.upsert({
+    where: { organizationId: acmeOrg.id },
+    update: {
+      enabled: true,
+      signingReminderDays: [2, 5],
+      expirationReminderDays: [7, 3, 1],
+      maxDailyPerSigner: 2,
+      defaultSendHour: 9,
+      updatedByUserId: acmeUser.id,
+    },
+    create: {
+      organizationId: acmeOrg.id,
+      enabled: true,
+      signingReminderDays: [2, 5],
+      expirationReminderDays: [7, 3, 1],
+      maxDailyPerSigner: 2,
+      defaultSendHour: 9,
+      updatedByUserId: acmeUser.id,
+    },
+  });
+
+  await prisma.organizationReminderDefault.upsert({
+    where: { organizationId: globexOrg.id },
+    update: {
+      enabled: true,
+      signingReminderDays: [3, 7],
+      expirationReminderDays: [14, 7],
+      maxDailyPerSigner: 1,
+      defaultSendHour: 9,
+      updatedByUserId: globexUser.id,
+    },
+    create: {
+      organizationId: globexOrg.id,
+      enabled: true,
+      signingReminderDays: [3, 7],
+      expirationReminderDays: [14, 7],
+      maxDailyPerSigner: 1,
+      defaultSendHour: 9,
+      updatedByUserId: globexUser.id,
+    },
+  });
+
+  await prisma.userNotificationSetting.upsert({
+    where: { uq_user_notif_settings_org_user: { organizationId: acmeOrg.id, userId: acmeUser.id } },
+    update: { timezone: 'America/New_York', digestMode: 'IMMEDIATE', digestHour: 8, quietHoursEnabled: false },
+    create: {
+      organizationId: acmeOrg.id,
+      userId: acmeUser.id,
+      timezone: 'America/New_York',
+      digestMode: 'IMMEDIATE',
+      digestHour: 8,
+      quietHoursEnabled: false,
+      quietHoursStart: '22:00',
+      quietHoursEnd: '07:00',
+    },
+  });
+
+  await prisma.userNotificationSetting.upsert({
+    where: { uq_user_notif_settings_org_user: { organizationId: globexOrg.id, userId: globexUser.id } },
+    update: { timezone: 'America/Los_Angeles', digestMode: 'IMMEDIATE', digestHour: 9, quietHoursEnabled: false },
+    create: {
+      organizationId: globexOrg.id,
+      userId: globexUser.id,
+      timezone: 'America/Los_Angeles',
+      digestMode: 'IMMEDIATE',
+      digestHour: 9,
+      quietHoursEnabled: false,
+      quietHoursStart: '22:00',
+      quietHoursEnd: '07:00',
+    },
+  });
+
+  const sampleAcmeAgs = await prisma.agreement.findMany({
+    where: { organizationId: acmeOrg.id },
+    orderBy: { createdAt: 'desc' },
+    take: 6,
+    include: { parties: true },
+  });
+
+  if (sampleAcmeAgs.length >= 4) {
+    await prisma.notification.createMany({
+      data: [
+        {
+          organizationId: acmeOrg.id,
+          userId: acmeUser.id,
+          agreementId: sampleAcmeAgs[0].id,
+          eventType: 'AGREEMENT_SIGNED',
+          title: `Signature recorded: ${sampleAcmeAgs[0].title}`,
+          body: 'A signer has recorded their electronic signature.',
+          linkPath: `/app/agreements/${sampleAcmeAgs[0].id}`,
+          isRead: false,
+          dedupeKey: `seed-acme-1-${sampleAcmeAgs[0].id}`,
+          createdAt: new Date(now.getTime() - 25 * 60 * 1000),
+        },
+        {
+          organizationId: acmeOrg.id,
+          userId: acmeUser.id,
+          agreementId: sampleAcmeAgs[1].id,
+          eventType: 'INVITATION_VIEWED',
+          title: `Invitation opened: ${sampleAcmeAgs[1].title}`,
+          body: 'Counterparty opened the signing portal link.',
+          linkPath: `/app/agreements/${sampleAcmeAgs[1].id}`,
+          isRead: false,
+          dedupeKey: `seed-acme-2-${sampleAcmeAgs[1].id}`,
+          createdAt: new Date(now.getTime() - 2 * 60 * 60 * 1000),
+        },
+        {
+          organizationId: acmeOrg.id,
+          userId: acmeUser.id,
+          agreementId: sampleAcmeAgs[2].id,
+          eventType: 'AGREEMENT_EXPIRING_SOON',
+          title: `Expiring soon: ${sampleAcmeAgs[2].title}`,
+          body: 'This agreement is approaching its expiration window.',
+          linkPath: `/app/agreements/${sampleAcmeAgs[2].id}`,
+          isRead: false,
+          dedupeKey: `seed-acme-3-${sampleAcmeAgs[2].id}`,
+          createdAt: new Date(now.getTime() - 5 * 60 * 60 * 1000),
+        },
+        {
+          organizationId: acmeOrg.id,
+          userId: acmeUser.id,
+          agreementId: sampleAcmeAgs[3].id,
+          eventType: 'EXECUTED_PDF_READY',
+          title: `Executed document ready: ${sampleAcmeAgs[3].title}`,
+          body: 'Final executed PDF is ready for download.',
+          linkPath: `/app/agreements/${sampleAcmeAgs[3].id}`,
+          isRead: true,
+          readAt: new Date(now.getTime() - 60 * 60 * 1000),
+          dedupeKey: `seed-acme-4-${sampleAcmeAgs[3].id}`,
+          createdAt: new Date(now.getTime() - 24 * 60 * 60 * 1000),
+        },
+      ],
+      skipDuplicates: true,
+    });
+
+    const p0 = sampleAcmeAgs[0].parties[0];
+    const p1 = sampleAcmeAgs[1].parties[0];
+    await prisma.reminder.createMany({
+      data: [
+        {
+          organizationId: acmeOrg.id,
+          agreementId: sampleAcmeAgs[0].id,
+          agreementPartyId: p0?.id || null,
+          createdByUserId: acmeUser.id,
+          recipientType: 'SIGNER',
+          recipientEmail: p0?.email || 'bruce@wayneenterprises.com',
+          recipientName: p0?.name || 'Bruce Wayne',
+          reminderType: 'SIGNING_NUDGE',
+          isAuto: true,
+          autoKey: p0 ? `SIGNING_NUDGE:${p0.id}:d2` : 'SIGNING_NUDGE:seed:d2',
+          scheduledFor: new Date(now.getTime() + 2 * 24 * 60 * 60 * 1000),
+          status: 'PENDING',
+        },
+        {
+          organizationId: acmeOrg.id,
+          agreementId: sampleAcmeAgs[1].id,
+          agreementPartyId: null,
+          createdByUserId: acmeUser.id,
+          recipientType: 'CREATOR',
+          recipientEmail: 'alex@agree2met.com',
+          recipientName: 'Alex Morgan',
+          reminderType: 'EXPIRING_SOON',
+          isAuto: true,
+          autoKey: 'EXPIRING_SOON:creator:d7',
+          scheduledFor: new Date(now.getTime() + 5 * 24 * 60 * 60 * 1000),
+          status: 'PENDING',
+        },
+        {
+          organizationId: acmeOrg.id,
+          agreementId: sampleAcmeAgs[2].id,
+          agreementPartyId: p1?.id || null,
+          createdByUserId: acmeUser.id,
+          recipientType: 'SIGNER',
+          recipientEmail: p1?.email || 'tony@starkindustries.com',
+          recipientName: p1?.name || 'Tony Stark',
+          reminderType: 'MANUAL',
+          isAuto: false,
+          scheduledFor: new Date(now.getTime() - 24 * 60 * 60 * 1000),
+          status: 'SENT',
+          sentAt: new Date(now.getTime() - 24 * 60 * 60 * 1000),
+          message: 'Friendly reminder to review before quarter end.',
+        },
+      ],
+      skipDuplicates: true,
+    });
+  }
+
+  const glxFirst = await prisma.agreement.findFirst({ where: { organizationId: globexOrg.id } });
+  if (glxFirst) {
+    await prisma.notification.create({
+      data: {
+        organizationId: globexOrg.id,
+        userId: globexUser.id,
+        agreementId: glxFirst.id,
+        eventType: 'AGREEMENT_SENT',
+        title: `Dispatched: ${glxFirst.title}`,
+        body: 'Agreement dispatched to counterparty.',
+        linkPath: `/app/agreements/${glxFirst.id}`,
+        isRead: false,
+        dedupeKey: `seed-globex-1-${glxFirst.id}`,
+      },
+    });
+  }
+
   // Large Scale Dataset (~25,000 agreements for perf-corp)
   if (process.argv.includes('--scale=large')) {
     console.log('\nGenerating LARGE dataset (~25,000 agreements) for performance testing (--scale=large)...');
@@ -807,6 +1022,7 @@ export async function main() {
   console.log('  - 9 System Categories seeded');
   console.log('  - 1 Primary Org (acme-corp) with 62 agreements across all 9 statuses');
   console.log('  - 1 Secondary Org (globex-corp) with 5 agreements for tenant isolation');
+  console.log('  - Phase 8 sample notifications, notification settings, reminder defaults & reminders seeded');
   console.log('  - Cryptographically chained audit events verified for every agreement');
 }
 

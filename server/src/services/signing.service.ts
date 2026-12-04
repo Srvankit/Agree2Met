@@ -3,16 +3,29 @@ import { prisma } from '../config/db.js';
 import { env } from '../config/env.js';
 import { storageService } from './storage.service.js';
 import { auditService } from './audit.service.js';
-import { enqueueTransactionalEmail, pdfGenerationQueue } from '../queues/index.js';
-import { AppError, NotFoundError, BadRequestError, UnauthorizedError } from '../errors/app-error.js';
+import { notificationService, OutboxDispatchItem } from './notification.service.js';
+import { reminderService } from './reminder.service.js';
+import { pdfGenerationQueue } from '../queues/index.js';
+import { AppError, BadRequestError, UnauthorizedError } from '../errors/app-error.js';
 import { logger } from '../utils/logger.js';
+import { escapeHtml } from '../utils/html.js';
+import { validateAndSanitizeSignatureImage } from '../utils/signature-image.js';
 
-export const STANDARD_ELECTRONIC_DISCLOSURE_TEXT = `ELECTRONIC RECORD AND SIGNATURE DISCLOSURE
-By checking this box, you agree to review and electronically sign this agreement. You acknowledge that your electronic signature is legally binding to the same extent as a physical handwritten signature under the Electronic Signatures in Global and National Commerce Act (ESIGN Act, 15 U.S.C. § 7001 et seq.) and the Uniform Electronic Transactions Act (UETA). You confirm that you have read and understood all clauses and terms within this agreement snapshot and consent to receive documents electronically.`;
+export const STANDARD_CONSENT_TEXT =
+  'I consent to transact electronically and to apply my electronic signature to this document.';
+
+export const SIGNER_IDENTITY_NOTICE =
+  'Signer identity is established by access to the invitation sent to their email address (and an access code where used). Agree2Met does not independently verify identity.';
+
+export const SIGNATURE_RECORD_NOTICE =
+  'This is a basic electronic signature record, not a certificate-based digital signature; legal validity depends on jurisdiction and document type.';
+
+export const GENERIC_INVALID_LINK_MESSAGE =
+  'This link is no longer valid. Check your latest email from Agree2Met or ask the sender to resend.';
 
 export const STANDARD_CONSENT_SHA256 = crypto
   .createHash('sha256')
-  .update(STANDARD_ELECTRONIC_DISCLOSURE_TEXT)
+  .update(STANDARD_CONSENT_TEXT)
   .digest('hex');
 
 export interface OpenSigningInput {
@@ -31,6 +44,7 @@ export interface SignInput {
   signatureData?: string;
   typedName?: string;
   fontId?: string;
+  documentHash?: string;
 }
 
 export interface DeclineInput {
@@ -53,23 +67,75 @@ export class SigningService {
   }
 
   /**
-   * Validates base64 image data URL and converts to Buffer.
+   * Lazily expires a stale signature request and cascades EXPIRED status to its agreement if no active requests remain.
    */
-  private parseSignatureImage(dataUrl: string): Buffer {
-    const matches = dataUrl.match(/^data:image\/(png|jpeg|jpg);base64,(.+)$/i);
-    if (!matches) {
-      throw new BadRequestError('Invalid signature image format. Must be a valid PNG or JPEG data URL.');
-    }
-    const buffer = Buffer.from(matches[2], 'base64');
-    if (buffer.length > 300 * 1024) {
-      throw new BadRequestError('Signature image exceeds the maximum permitted size of 300 KB.');
-    }
-    return buffer;
+  private async lazilyExpireRequest(sigReq: {
+    id: string;
+    agreementId: string;
+    agreementPartyId: string;
+    organizationId: string;
+    agreement: { title: string; creatorId: string };
+  }) {
+    const outbox: OutboxDispatchItem[] = [];
+    await prisma.$transaction(async (tx) => {
+      await tx.signatureRequest.update({
+        where: { id: sigReq.id },
+        data: { status: 'EXPIRED' },
+      });
+
+      await tx.agreementParty.update({
+        where: { id: sigReq.agreementPartyId },
+        data: { status: 'EXPIRED' },
+      });
+
+      const remainingActive = await tx.signatureRequest.count({
+        where: { agreementId: sigReq.agreementId, status: { in: ['PENDING', 'SENT', 'VIEWED', 'CONSENTED'] } },
+      });
+
+      if (remainingActive === 0) {
+        await tx.agreement.update({
+          where: { id: sigReq.agreementId },
+          data: { status: 'EXPIRED', rowVersion: { increment: 1 } },
+        });
+
+        await reminderService.cancelPendingForAgreementInTx(sigReq.agreementId, tx);
+
+        await auditService.createEvent(
+          {
+            agreementId: sigReq.agreementId,
+            eventType: 'AGREEMENT_EXPIRED',
+            actorType: 'SYSTEM',
+            actorId: null,
+            actorName: 'System Scheduler',
+            actorEmail: 'system@agree2met.internal',
+            payload: { reason: 'Signing invitation deadline elapsed.' },
+          },
+          tx
+        );
+
+        const items = await notificationService.recordInTx(
+          {
+            kind: 'INTERNAL',
+            organizationId: sigReq.organizationId,
+            userId: sigReq.agreement.creatorId,
+            agreementId: sigReq.agreementId,
+            eventType: 'AGREEMENT_EXPIRED',
+            title: `Agreement expired: ${sigReq.agreement.title}`,
+            body: 'The signing invitation deadline elapsed without all required signatures.',
+            linkPath: `/app/agreements/${sigReq.agreementId}`,
+            dedupeKey: `ag-expired:${sigReq.agreementId}`,
+          },
+          tx
+        );
+        outbox.push(...items);
+      }
+    });
+    await notificationService.dispatchOutboxItems(outbox);
   }
 
   /**
    * Resolves an unauthenticated signing token, enforcing access codes,
-   * expiry checks, and recording first-view timestamps.
+   * expiry checks, sequential turn checks, and recording first-view timestamps.
    */
   public async openSigningSession(
     input: OpenSigningInput,
@@ -77,7 +143,7 @@ export class SigningService {
     userAgent?: string
   ) {
     if (!input.token) {
-      throw new NotFoundError('Invitation token is required.');
+      throw new AppError(GENERIC_INVALID_LINK_MESSAGE, 404, 'INVALID_LINK');
     }
 
     const tokenHash = this.hashToken(input.token);
@@ -95,22 +161,45 @@ export class SigningService {
     });
 
     if (!sigReq || sigReq.agreement.deletedAt !== null) {
-      throw new NotFoundError('Invitation not found or has expired.');
+      throw new AppError(GENERIC_INVALID_LINK_MESSAGE, 404, 'INVALID_LINK');
     }
 
-    // Expiry check
-    if (sigReq.status === 'EXPIRED' || sigReq.tokenExpiresAt < new Date()) {
+    // Revocation / Cancelled check (unified generic anti-enumeration message)
+    if (sigReq.status === 'REVOKED' || sigReq.agreement.status === 'CANCELLED') {
+      throw new AppError(GENERIC_INVALID_LINK_MESSAGE, 410, 'INVITATION_REVOKED');
+    }
+
+    // Lazy expiry check
+    if (sigReq.status === 'EXPIRED' || sigReq.agreement.status === 'EXPIRED' || sigReq.tokenExpiresAt < new Date()) {
+      if (sigReq.status !== 'EXPIRED' && sigReq.status !== 'SIGNED' && sigReq.status !== 'DECLINED') {
+        await this.lazilyExpireRequest(sigReq);
+      }
       throw new AppError('This invitation has expired.', 410, 'INVITATION_EXPIRED');
     }
 
-    // Revocation check
-    if (sigReq.status === 'REVOKED') {
-      throw new AppError('This invitation has been revoked by the sender.', 410, 'INVITATION_REVOKED');
+    // Declined check
+    if (sigReq.status === 'DECLINED' || sigReq.agreement.status === 'REJECTED') {
+      throw new AppError('This invitation was declined.', 410, 'INVITATION_DECLINED');
     }
 
-    // Declined check
-    if (sigReq.status === 'DECLINED') {
-      throw new AppError('This invitation was previously declined.', 410, 'INVITATION_DECLINED');
+    // Sequential waiting check (before turn)
+    if (
+      sigReq.agreement.signingOrder === 'SEQUENTIAL' &&
+      sigReq.status === 'PENDING' &&
+      sigReq.signingSequence > sigReq.agreement.currentSignerSequence
+    ) {
+      throw new AppError(
+        `Waiting for previous signer(s) to finish before your turn (current step ${sigReq.agreement.currentSignerSequence}, your step ${sigReq.signingSequence}).`,
+        409,
+        'WAITING_FOR_PREVIOUS_SIGNER',
+        [
+          {
+            currentSignerSequence: sigReq.agreement.currentSignerSequence,
+            signingSequence: sigReq.signingSequence,
+            agreementTitle: sigReq.agreement.title,
+          },
+        ]
+      );
     }
 
     // Access code verification
@@ -134,11 +223,35 @@ export class SigningService {
 
       const inputCodeHash = crypto.createHash('sha256').update(input.accessCode.trim()).digest('hex');
       if (inputCodeHash !== sigReq.accessCodeHash) {
-        await prisma.signatureRequest.update({
+        const updatedReq = await prisma.signatureRequest.update({
           where: { id: sigReq.id },
           data: { accessCodeAttempts: { increment: 1 } },
         });
-        throw new UnauthorizedError('Invalid access code. Please check your credentials and try again.');
+        if (updatedReq.accessCodeAttempts >= 5) {
+          const creator = await prisma.user.findUnique({
+            where: { id: sigReq.agreement.creatorId },
+            select: { id: true, email: true },
+          });
+          if (creator?.email) {
+            await notificationService.sendSecurityEmail({
+              organizationId: sigReq.organizationId,
+              userId: creator.id,
+              agreementId: sigReq.agreementId,
+              toEmail: creator.email,
+              subject: `Security alert: Access code locked for ${sigReq.agreement.title}`,
+              html: `
+                <div style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:20px;">
+                  <h2 style="color:#dc2626;">Access Code Locked</h2>
+                  <p>Too many invalid access code attempts were entered for participant <strong>${escapeHtml(sigReq.party.name)}</strong> on <strong>${escapeHtml(sigReq.agreement.title)}</strong>.</p>
+                  <p>You can review signing status or resend a fresh invitation from the agreement page.</p>
+                </div>
+              `,
+              text: `Security alert: Access code locked after 5 failed attempts for ${sigReq.party.name} on "${sigReq.agreement.title}".`,
+              deliveryKey: `access-code-lock:${sigReq.id}`,
+            });
+          }
+        }
+        throw new UnauthorizedError('Invalid access code. Please try again.');
       }
 
       // Successful verification resets attempt counter
@@ -148,27 +261,30 @@ export class SigningService {
       });
     }
 
-    // First-view tracking
-    if (sigReq.status === 'SENT' || !sigReq.firstViewedAt) {
+    // First-view tracking (only if not yet signed)
+    let effectiveStatus = sigReq.status;
+    if (sigReq.status === 'SENT' || (!sigReq.firstViewedAt && sigReq.status !== 'SIGNED')) {
+      effectiveStatus = sigReq.status === 'SENT' ? 'VIEWED' : sigReq.status;
+      const viewOutbox: OutboxDispatchItem[] = [];
       await prisma.$transaction(async (tx) => {
         await tx.signatureRequest.update({
           where: { id: sigReq.id },
           data: {
-            status: sigReq.status === 'SENT' ? 'VIEWED' : sigReq.status,
+            status: effectiveStatus,
             firstViewedAt: sigReq.firstViewedAt || new Date(),
           },
         });
 
         await tx.agreementParty.update({
           where: { id: sigReq.agreementPartyId },
-          data: { status: 'VIEWED' },
+          data: { status: effectiveStatus },
         });
 
         await auditService.createEvent(
           {
             agreementId: sigReq.agreementId,
             eventType: 'INVITATION_VIEWED',
-            actorType: 'COUNTERPARTY',
+            actorType: 'PARTY',
             actorId: null,
             actorName: sigReq.party.name,
             actorEmail: sigReq.party.email,
@@ -182,10 +298,38 @@ export class SigningService {
           },
           tx
         );
+
+        const items = await notificationService.recordInTx(
+          {
+            kind: 'INTERNAL',
+            organizationId: sigReq.organizationId,
+            userId: sigReq.agreement.creatorId,
+            agreementId: sigReq.agreementId,
+            eventType: 'INVITATION_VIEWED',
+            title: `Invitation opened: ${sigReq.agreement.title}`,
+            body: `${sigReq.party.name} opened their ${sigReq.role.toLowerCase()} link.`,
+            linkPath: `/app/agreements/${sigReq.agreementId}`,
+            dedupeKey: `inv-viewed:${sigReq.id}`,
+          },
+          tx
+        );
+        viewOutbox.push(...items);
       });
+      await notificationService.dispatchOutboxItems(viewOutbox);
     }
 
     const content = (sigReq.agreementVersion.content as any) || {};
+    const readyExecutedDoc =
+      sigReq.agreement.status === 'COMPLETED'
+        ? await prisma.agreementDocument.findFirst({
+            where: {
+              agreementId: sigReq.agreementId,
+              documentType: 'EXECUTED_PDF',
+              status: 'READY',
+            },
+            select: { id: true },
+          })
+        : null;
 
     return {
       requiresAccessCode: false,
@@ -194,6 +338,7 @@ export class SigningService {
       title: content.title || sigReq.agreement.title,
       referenceNumber: sigReq.agreement.referenceNumber,
       status: sigReq.agreement.status,
+      finalizingDocument: sigReq.agreement.status === 'COMPLETED' && !readyExecutedDoc,
       contentHash: sigReq.agreementVersion.contentHash,
       effectiveDate: content.effectiveDate || null,
       expirationDate: content.expirationDate || null,
@@ -207,39 +352,50 @@ export class SigningService {
         email: sigReq.party.email,
         role: sigReq.role,
         signingSequence: sigReq.signingSequence,
-        status: sigReq.status === 'SENT' ? 'VIEWED' : sigReq.status,
+        status: effectiveStatus,
         consentedAt: sigReq.consentedAt,
         signedAt: sigReq.signedAt,
       },
-      consentText: STANDARD_ELECTRONIC_DISCLOSURE_TEXT,
+      consentText: STANDARD_CONSENT_TEXT,
+      identityNotice: SIGNER_IDENTITY_NOTICE,
+      signatureRecordNotice: SIGNATURE_RECORD_NOTICE,
       consentTextVersion: 'v1',
       consentTextSha256: STANDARD_CONSENT_SHA256,
     };
   }
 
   /**
-   * Records affirmative consent to electronic record and signature disclosure.
+   * Records affirmative electronic consent before signing.
    */
   public async recordConsent(
     input: ConsentInput,
     ipAddress?: string,
     userAgent?: string
   ) {
+    if (!input.token) {
+      throw new AppError(GENERIC_INVALID_LINK_MESSAGE, 404, 'INVALID_LINK');
+    }
+
     const tokenHash = this.hashToken(input.token);
     const sigReq = await prisma.signatureRequest.findUnique({
       where: { invitationTokenHash: tokenHash },
-      include: { party: true },
+      include: { party: true, agreement: true },
     });
 
-    if (!sigReq) {
-      throw new NotFoundError('Invitation not found.');
+    if (!sigReq || sigReq.status === 'REVOKED' || sigReq.agreement.deletedAt !== null) {
+      throw new AppError(GENERIC_INVALID_LINK_MESSAGE, 404, 'INVALID_LINK');
+    }
+
+    if (sigReq.status === 'EXPIRED' || sigReq.tokenExpiresAt < new Date()) {
+      throw new AppError('This invitation has expired.', 410, 'INVITATION_EXPIRED');
     }
 
     if (sigReq.status === 'SIGNED') {
-      throw new BadRequestError('Agreement has already been signed.');
+      throw new AppError('You have already signed this document.', 409, 'ALREADY_SIGNED');
     }
 
     const consentedAt = new Date();
+    const consentOutbox: OutboxDispatchItem[] = [];
     await prisma.$transaction(async (tx) => {
       await tx.signatureRequest.update({
         where: { id: sigReq.id },
@@ -253,7 +409,7 @@ export class SigningService {
         {
           agreementId: sigReq.agreementId,
           eventType: 'ELECTRONIC_CONSENT_GIVEN',
-          actorType: 'COUNTERPARTY',
+          actorType: 'PARTY',
           actorId: null,
           actorName: sigReq.party.name,
           actorEmail: sigReq.party.email,
@@ -267,7 +423,24 @@ export class SigningService {
         },
         tx
       );
+
+      const items = await notificationService.recordInTx(
+        {
+          kind: 'INTERNAL',
+          organizationId: sigReq.organizationId,
+          userId: sigReq.agreement.creatorId,
+          agreementId: sigReq.agreementId,
+          eventType: 'AGREEMENT_CONSENT_GIVEN',
+          title: `Electronic consent recorded: ${sigReq.agreement.title}`,
+          body: `${sigReq.party.name} consented to transact electronically.`,
+          linkPath: `/app/agreements/${sigReq.agreementId}`,
+          dedupeKey: `consent-given:${sigReq.id}`,
+        },
+        tx
+      );
+      consentOutbox.push(...items);
     });
+    await notificationService.dispatchOutboxItems(consentOutbox);
 
     return {
       success: true,
@@ -278,7 +451,7 @@ export class SigningService {
 
   /**
    * Executes electronic signing with concurrency row lock (FOR UPDATE),
-   * S3 signature image persistence, sequential queue advancement, and executed PDF trigger.
+   * S3 signature image persistence, sequential tier advancement, and executed PDF trigger.
    */
   public async executeSigning(
     input: SignInput,
@@ -286,7 +459,21 @@ export class SigningService {
     userAgent?: string
   ) {
     if (!input.token) {
-      throw new BadRequestError('Invitation token is required.');
+      throw new AppError(GENERIC_INVALID_LINK_MESSAGE, 404, 'INVALID_LINK');
+    }
+
+    // Validate typed full name upfront (422)
+    if (input.signatureType === 'TYPED' && (!input.typedName || input.typedName.trim().length < 2)) {
+      throw new AppError('Typed full name (at least 2 characters) is required for typed signatures.', 422, 'VALIDATION_ERROR');
+    }
+
+    // Pre-validate and sanitize drawn/uploaded image outside DB transaction lock
+    let cleanPngBuffer: Buffer | null = null;
+    if (input.signatureType === 'DRAWN' || input.signatureType === 'UPLOADED') {
+      if (!input.signatureData) {
+        throw new AppError('Signature image data is required.', 422, 'VALIDATION_ERROR');
+      }
+      cleanPngBuffer = await validateAndSanitizeSignatureImage(input.signatureData);
     }
 
     const tokenHash = this.hashToken(input.token);
@@ -296,46 +483,80 @@ export class SigningService {
     let agreementIdToExecute = '';
     let organizationId = '';
     let completedVersionId = '';
+    let creatorIdForDoc = '';
     let agreementTitle = '';
-    let nextSequenceDispatches: Array<{ email: string; name: string; token: string }> = [];
+    let creatorEmail = '';
+    let creatorName = '';
+    let signerDisplayName = '';
+    const signOutbox: OutboxDispatchItem[] = [];
+    const nextSequenceDispatches: Array<{ requestId: string; email: string; name: string; role: string; token: string }> = [];
 
     const result = await prisma.$transaction(async (tx) => {
-      // 1. Resolve and lock SignatureRequest
+      // 1. Resolve SignatureRequest
       const sigReq = await tx.signatureRequest.findUnique({
         where: { invitationTokenHash: tokenHash },
         include: {
-          agreement: true,
+          agreement: {
+            include: {
+              creator: { include: { profile: true } },
+            },
+          },
           party: true,
           agreementVersion: true,
         },
       });
 
-      if (!sigReq) {
-        throw new NotFoundError('Invitation not found or has expired.');
+      if (!sigReq || sigReq.agreement.deletedAt !== null) {
+        throw new AppError(GENERIC_INVALID_LINK_MESSAGE, 404, 'INVALID_LINK');
       }
 
-      if (sigReq.status === 'SIGNED') {
-        throw new BadRequestError('You have already signed this document.');
-      }
-
-      if (sigReq.status === 'REVOKED' || sigReq.status === 'EXPIRED') {
-        throw new AppError(`Cannot sign: invitation is ${sigReq.status.toLowerCase()}.`, 410, 'INVITATION_INVALID');
-      }
-
-      // 2. Concurrency lock on Agreement (SELECT ... FOR UPDATE)
+      // 2. Concurrency lock on Agreement (SELECT ... FOR UPDATE) BEFORE status checks
       await tx.$queryRaw`SELECT id FROM agreements WHERE id = ${sigReq.agreementId}::uuid FOR UPDATE`;
+
+      // Re-fetch locked request and agreement inside lock
+      const lockedReq = await tx.signatureRequest.findUnique({
+        where: { id: sigReq.id },
+      });
+
+      if (!lockedReq) {
+        throw new AppError(GENERIC_INVALID_LINK_MESSAGE, 404, 'INVALID_LINK');
+      }
+
+      if (lockedReq.status === 'SIGNED') {
+        throw new AppError('You have already signed this document.', 409, 'ALREADY_SIGNED');
+      }
+
+      if (lockedReq.status === 'REVOKED' || lockedReq.status === 'EXPIRED' || lockedReq.tokenExpiresAt < now) {
+        throw new AppError(GENERIC_INVALID_LINK_MESSAGE, 410, 'INVITATION_INVALID');
+      }
+
+      if (!lockedReq.consentedAt) {
+        throw new AppError(
+          'Affirmative electronic consent is required before signing.',
+          422,
+          'CONSENT_REQUIRED'
+        );
+      }
+
+      if (input.documentHash && input.documentHash !== sigReq.agreementVersion.contentHash) {
+        throw new AppError(
+          'Document content hash mismatch. Please reload the latest document before signing.',
+          409,
+          'DOCUMENT_HASH_MISMATCH'
+        );
+      }
 
       const freshAgreement = await tx.agreement.findUnique({
         where: { id: sigReq.agreementId },
       });
 
-      if (!freshAgreement) {
-        throw new NotFoundError('Agreement not found.');
+      if (!freshAgreement || ['CANCELLED', 'REJECTED', 'EXPIRED'].includes(freshAgreement.status)) {
+        throw new AppError(GENERIC_INVALID_LINK_MESSAGE, 410, 'AGREEMENT_UNAVAILABLE');
       }
 
       // Sequential signing sequence validation
       if (freshAgreement.signingOrder === 'SEQUENTIAL') {
-        if (sigReq.signingSequence !== freshAgreement.currentSignerSequence) {
+        if (lockedReq.signingSequence !== freshAgreement.currentSignerSequence) {
           throw new AppError(
             `It is not yet your turn to sign. Current sequence is ${freshAgreement.currentSignerSequence}.`,
             409,
@@ -344,44 +565,37 @@ export class SigningService {
         }
       }
 
-      // 3. Process Signature Image and Storage
+      // 3. Persist sanitized signature artifact to S3 with unguessable random key component
       let storageKey: string | null = null;
       let imageSha256: string | null = null;
+      const randomSuffix = crypto.randomBytes(16).toString('hex');
 
-      if (input.signatureType === 'DRAWN' || input.signatureType === 'UPLOADED') {
-        if (!input.signatureData) {
-          throw new BadRequestError('Signature image data is required.');
-        }
-        const imgBuffer = this.parseSignatureImage(input.signatureData);
-        imageSha256 = crypto.createHash('sha256').update(imgBuffer).digest('hex');
-        storageKey = `signatures/${sigReq.organizationId}/${sigReq.agreementId}/${sigReq.agreementPartyId}.png`;
-        await storageService.putObject(storageKey, imgBuffer, 'image/png');
+      if (cleanPngBuffer) {
+        imageSha256 = crypto.createHash('sha256').update(cleanPngBuffer).digest('hex');
+        storageKey = `signatures/${sigReq.organizationId}/${sigReq.agreementId}/${sigReq.agreementPartyId}-${randomSuffix}.png`;
+        await storageService.putObject(storageKey, cleanPngBuffer, 'image/png');
       } else if (input.signatureType === 'TYPED') {
-        if (!input.typedName || input.typedName.trim().length === 0) {
-          throw new BadRequestError('Typed name is required for typed signatures.');
-        }
-        // Minimal fallback image for typed signatures
-        const placeholderBuf = Buffer.from(input.typedName.trim());
+        const placeholderBuf = Buffer.from(input.typedName!.trim(), 'utf8');
         imageSha256 = crypto.createHash('sha256').update(placeholderBuf).digest('hex');
-        storageKey = `signatures/${sigReq.organizationId}/${sigReq.agreementId}/${sigReq.agreementPartyId}-typed.txt`;
+        storageKey = `signatures/${sigReq.organizationId}/${sigReq.agreementId}/${sigReq.agreementPartyId}-${randomSuffix}-typed.txt`;
         await storageService.putObject(storageKey, placeholderBuf, 'text/plain');
       }
 
-      // 4. Create Signature record
+      // 4. Create Signature record (immutable once written)
       await tx.signature.create({
         data: {
-          signatureRequestId: sigReq.id,
+          signatureRequestId: lockedReq.id,
           agreementId: sigReq.agreementId,
           agreementVersionId: sigReq.agreementVersionId,
           signatureType: input.signatureType,
-          typedName: input.typedName || null,
+          typedName: input.typedName ? input.typedName.trim() : null,
           fontId: input.fontId || null,
           storageKey,
           imageSha256,
           documentSha256: sigReq.agreementVersion.contentHash,
           consentTextVersion: 'v1',
           consentTextSha256: STANDARD_CONSENT_SHA256,
-          consentedAt: sigReq.consentedAt || now,
+          consentedAt: lockedReq.consentedAt,
           signedAt: now,
           ipAddress,
           userAgent,
@@ -390,7 +604,7 @@ export class SigningService {
 
       // 5. Update SignatureRequest & Party status
       await tx.signatureRequest.update({
-        where: { id: sigReq.id },
+        where: { id: lockedReq.id },
         data: {
           status: 'SIGNED',
           signedAt: now,
@@ -405,12 +619,14 @@ export class SigningService {
         },
       });
 
-      // 6. Record AGREEMENT_SIGNED audit event
+      await reminderService.cancelPendingForPartyInTx(sigReq.agreementPartyId, tx);
+
+      // 6. Record AGREEMENT_SIGNED audit event with actorType 'PARTY'
       await auditService.createEvent(
         {
           agreementId: sigReq.agreementId,
           eventType: 'AGREEMENT_SIGNED',
-          actorType: 'COUNTERPARTY',
+          actorType: 'PARTY',
           actorId: null,
           actorName: sigReq.party.name,
           actorEmail: sigReq.party.email,
@@ -421,7 +637,7 @@ export class SigningService {
             signatureType: input.signatureType,
             imageSha256,
             documentSha256: sigReq.agreementVersion.contentHash,
-            signingSequence: sigReq.signingSequence,
+            signingSequence: lockedReq.signingSequence,
           },
         },
         tx
@@ -434,15 +650,21 @@ export class SigningService {
 
       const totalSigners = allSignerReqs.length;
       const completedSigners = allSignerReqs.filter((r) => r.status === 'SIGNED').length;
-      const isComplete = completedSigners >= totalSigners;
+      const isComplete = totalSigners > 0 && completedSigners >= totalSigners;
 
       agreementIdToExecute = sigReq.agreementId;
       organizationId = sigReq.organizationId;
       completedVersionId = sigReq.agreementVersionId;
+      creatorIdForDoc = freshAgreement.creatorId;
       agreementTitle = freshAgreement.title;
+      creatorEmail = sigReq.agreement.creator?.email || '';
+      creatorName =
+        sigReq.agreement.creator?.profile?.displayName ||
+        `${sigReq.agreement.creator?.profile?.firstName || ''} ${sigReq.agreement.creator?.profile?.lastName || ''}`.trim() ||
+        creatorEmail;
+      signerDisplayName = sigReq.party.name;
 
       if (isComplete) {
-        // Complete Agreement
         await tx.agreement.update({
           where: { id: sigReq.agreementId },
           data: {
@@ -452,6 +674,8 @@ export class SigningService {
             rowVersion: { increment: 1 },
           },
         });
+
+        await reminderService.cancelPendingForAgreementInTx(sigReq.agreementId, tx);
 
         await auditService.createEvent(
           {
@@ -472,50 +696,77 @@ export class SigningService {
 
         shouldTriggerExecutedPdf = true;
       } else {
-        // Advance sequential queue if applicable
+        // Advance sequential tier ONLY when all signers in the current sequence tier have signed
         if (freshAgreement.signingOrder === 'SEQUENTIAL') {
-          const nextSeq = sigReq.signingSequence + 1;
-          const nextBatch = await tx.signatureRequest.findMany({
-            where: { agreementId: sigReq.agreementId, signingSequence: nextSeq, status: 'PENDING' },
-            include: { party: true },
-          });
+          const remainingInTier = allSignerReqs.filter(
+            (r) => r.signingSequence === lockedReq.signingSequence && r.status !== 'SIGNED'
+          );
 
-          if (nextBatch.length > 0) {
-            await tx.signatureRequest.updateMany({
-              where: { agreementId: sigReq.agreementId, signingSequence: nextSeq, status: 'PENDING' },
-              data: { status: 'SENT', sentAt: now },
+          if (remainingInTier.length === 0) {
+            const pendingNextReqs = await tx.signatureRequest.findMany({
+              where: {
+                agreementId: sigReq.agreementId,
+                signingSequence: { gt: lockedReq.signingSequence },
+                status: { in: ['PENDING', 'SENT', 'VIEWED', 'CONSENTED'] },
+              },
+              include: { party: true },
+              orderBy: { signingSequence: 'asc' },
             });
 
-            await tx.agreementParty.updateMany({
-              where: { id: { in: nextBatch.map((b) => b.agreementPartyId) } },
-              data: { status: 'SENT' },
-            });
+            if (pendingNextReqs.length > 0) {
+              const nextSeq = pendingNextReqs[0].signingSequence;
+              const nextBatch = pendingNextReqs.filter((r) => r.signingSequence === nextSeq);
+              const pendingToSend = nextBatch.filter((r) => r.status === 'PENDING');
 
-            // Prepare next sequence dispatches
-            for (const b of nextBatch) {
-              // Rotate token for next sequence
-              const nextToken = crypto.randomBytes(32).toString('hex');
-              const nextHash = crypto.createHash('sha256').update(nextToken).digest('hex');
-              await tx.signatureRequest.update({
-                where: { id: b.id },
-                data: { invitationTokenHash: nextHash },
+              if (pendingToSend.length > 0) {
+                await tx.signatureRequest.updateMany({
+                  where: { id: { in: pendingToSend.map((b) => b.id) } },
+                  data: { status: 'SENT', sentAt: now },
+                });
+
+                await tx.agreementParty.updateMany({
+                  where: { id: { in: pendingToSend.map((b) => b.agreementPartyId) } },
+                  data: { status: 'SENT' },
+                });
+
+                for (const b of pendingToSend) {
+                  const nextToken = crypto.randomBytes(32).toString('hex');
+                  const nextHash = crypto.createHash('sha256').update(nextToken).digest('hex');
+                  await tx.signatureRequest.update({
+                    where: { id: b.id },
+                    data: { invitationTokenHash: nextHash },
+                  });
+                  nextSequenceDispatches.push({
+                    requestId: b.id,
+                    email: b.party.email,
+                    name: b.party.name,
+                    role: b.role,
+                    token: nextToken,
+                  });
+                }
+              }
+
+              await tx.agreement.update({
+                where: { id: sigReq.agreementId },
+                data: {
+                  status: 'PARTIALLY_SIGNED',
+                  currentSignerSequence: nextSeq,
+                  completedSignersCount: completedSigners,
+                  rowVersion: { increment: 1 },
+                },
               });
-              nextSequenceDispatches.push({
-                email: b.party.email,
-                name: b.party.name,
-                token: nextToken,
+
+              await reminderService.scheduleAutoRemindersInTx(sigReq.agreementId, tx, { includeExpiration: false });
+            } else {
+              await tx.agreement.update({
+                where: { id: sigReq.agreementId },
+                data: {
+                  status: 'PARTIALLY_SIGNED',
+                  completedSignersCount: completedSigners,
+                  rowVersion: { increment: 1 },
+                },
               });
             }
-
-            await tx.agreement.update({
-              where: { id: sigReq.agreementId },
-              data: {
-                status: 'PARTIALLY_SIGNED',
-                currentSignerSequence: nextSeq,
-                completedSignersCount: completedSigners,
-                rowVersion: { increment: 1 },
-              },
-            });
           } else {
             await tx.agreement.update({
               where: { id: sigReq.agreementId },
@@ -527,7 +778,6 @@ export class SigningService {
             });
           }
         } else {
-          // Parallel signing update
           await tx.agreement.update({
             where: { id: sigReq.agreementId },
             data: {
@@ -539,6 +789,73 @@ export class SigningService {
         }
       }
 
+      // Notify creator in-app + email via transactional outbox
+      const signedOutbox = await notificationService.recordInTx(
+        {
+          kind: 'INTERNAL',
+          organizationId: sigReq.organizationId,
+          userId: freshAgreement.creatorId,
+          agreementId: sigReq.agreementId,
+          eventType: 'AGREEMENT_SIGNED',
+          title: `Signed: ${sigReq.party.name} signed ${freshAgreement.title}`,
+          body: `${sigReq.party.name} recorded their electronic signature on ${freshAgreement.title}.`,
+          linkPath: `/app/agreements/${sigReq.agreementId}`,
+          dedupeKey: `ag-signed:${lockedReq.id}`,
+          emailSubject: `Signed: ${sigReq.party.name} signed ${freshAgreement.title}`,
+          emailActionLabel: 'View Agreement',
+        },
+        tx
+      );
+      signOutbox.push(...signedOutbox);
+
+      if (isComplete) {
+        const compOutbox = await notificationService.recordInTx(
+          {
+            kind: 'INTERNAL',
+            organizationId: sigReq.organizationId,
+            userId: freshAgreement.creatorId,
+            agreementId: sigReq.agreementId,
+            eventType: 'AGREEMENT_COMPLETED',
+            title: `Agreement completed: ${freshAgreement.title}`,
+            body: `All ${totalSigners} required signers have signed ${freshAgreement.title}. Executed PDF generation is queued.`,
+            linkPath: `/app/agreements/${sigReq.agreementId}`,
+            dedupeKey: `ag-completed:${sigReq.agreementId}`,
+            emailSubject: `Completed: ${freshAgreement.title}`,
+            emailActionLabel: 'View Agreement',
+          },
+          tx
+        );
+        signOutbox.push(...compOutbox);
+      }
+
+      // Queue sequential next-tier invitations as external email outbox entries
+      for (const d of nextSequenceDispatches) {
+        const signingUrl = `${env.CLIENT_URL || 'http://localhost:5173'}/sign#${d.token}`;
+        const seqOutbox = await notificationService.recordInTx(
+          {
+            kind: 'EXTERNAL_EMAIL',
+            organizationId: sigReq.organizationId,
+            agreementId: sigReq.agreementId,
+            eventType: 'AGREEMENT_SENT',
+            recipientEmail: d.email,
+            recipientName: d.name,
+            subject: `Your turn to sign: ${freshAgreement.title}`,
+            html: `
+              <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+                <h2>It is your turn to sign: ${escapeHtml(freshAgreement.title)}</h2>
+                <p>Hello ${escapeHtml(d.name)},</p>
+                <p>Previous signers have completed their signatures. It is now your turn to review and sign <strong>${escapeHtml(freshAgreement.title)}</strong>.</p>
+                <p><a href="${signingUrl}" style="background-color: #2563eb; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">Review &amp; Sign Document</a></p>
+              </div>
+            `,
+            text: `Hello ${d.name},\n\nIt is now your turn to sign "${freshAgreement.title}".\n\nSign here:\n${signingUrl}`,
+            deliveryKey: `seq-turn:${d.requestId}`,
+          },
+          tx
+        );
+        signOutbox.push(...seqOutbox);
+      }
+
       return {
         agreementId: sigReq.agreementId,
         partyId: sigReq.agreementPartyId,
@@ -547,38 +864,32 @@ export class SigningService {
       };
     });
 
-    // 8. Outside Transaction: Dispatches and Jobs
-    const clientUrl = env.CLIENT_URL || 'http://localhost:5173';
+    // 8. Outside Transaction: Flush Notification Outbox & Executed PDF Job
+    await notificationService.dispatchOutboxItems(signOutbox);
+    void creatorEmail;
+    void creatorName;
+    void agreementTitle;
+    void signerDisplayName;
 
-    // Dispatch next sequence emails
-    for (const d of nextSequenceDispatches) {
-      const signingUrl = `${clientUrl}/sign#${d.token}`;
-      await enqueueTransactionalEmail({
-        to: d.email,
-        subject: `Your turn to sign: ${agreementTitle}`,
-        html: `
-          <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
-            <h2>It is your turn to sign: ${agreementTitle}</h2>
-            <p>Hello ${d.name},</p>
-            <p>Previous signers have completed their signatures. It is now your turn to review and sign <strong>${agreementTitle}</strong>.</p>
-            <p><a href="${signingUrl}" style="background-color: #2563eb; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">Review & Sign Document</a></p>
-          </div>
-        `,
-        text: `Hello ${d.name},\n\nIt is now your turn to sign "${agreementTitle}".\n\nSign here:\n${signingUrl}`,
-      }).catch((err) => logger.error({ err, email: d.email }, 'Failed to enqueue sequential invite email'));
-    }
-
-    // Trigger executed PDF generation when completed
+    // Trigger single idempotent EXECUTED_PDF job when completed
     if (shouldTriggerExecutedPdf) {
       try {
-        const executedDoc = await prisma.agreementDocument.create({
-          data: {
+        const executedDoc = await prisma.agreementDocument.upsert({
+          where: {
+            uq_agreement_version_doc: {
+              agreementVersionId: completedVersionId,
+              documentType: 'EXECUTED_PDF',
+              templateVersion: 'v1',
+            },
+          },
+          update: {},
+          create: {
             organizationId,
             agreementId: agreementIdToExecute,
             agreementVersionId: completedVersionId,
             documentType: 'EXECUTED_PDF',
             status: 'PENDING',
-            requestedBy: (await prisma.agreement.findUnique({ where: { id: agreementIdToExecute } }))!.creatorId,
+            requestedBy: creatorIdForDoc,
             templateVersion: 'v1',
           },
         });
@@ -594,7 +905,7 @@ export class SigningService {
             templateVersion: 'v1',
           },
           {
-            jobId: `pdf-exec-${executedDoc.id}`,
+            jobId: `pdf-exec-${completedVersionId}`,
             attempts: 3,
             backoff: { type: 'exponential', delay: 1000 },
           }
@@ -608,7 +919,7 @@ export class SigningService {
   }
 
   /**
-   * Declines an agreement, marking it REJECTED and revoking all other tokens.
+   * Declines an agreement, marking it REJECTED, revoking all other tokens, and notifying creator.
    */
   public async declineSigning(
     input: DeclineInput,
@@ -616,7 +927,7 @@ export class SigningService {
     userAgent?: string
   ) {
     if (!input.token) {
-      throw new BadRequestError('Invitation token is required.');
+      throw new AppError(GENERIC_INVALID_LINK_MESSAGE, 404, 'INVALID_LINK');
     }
     if (!input.reason || input.reason.trim().length < 5) {
       throw new BadRequestError('A decline reason of at least 5 characters is required.');
@@ -624,19 +935,32 @@ export class SigningService {
 
     const tokenHash = this.hashToken(input.token);
     const now = new Date();
+    const cleanReason = input.reason.trim();
+
+    let creatorEmail = '';
+    let creatorName = '';
+    let agreementId = '';
+    let agreementTitle = '';
+    let partyName = '';
+    const declineOutbox: OutboxDispatchItem[] = [];
 
     const result = await prisma.$transaction(async (tx) => {
       const sigReq = await tx.signatureRequest.findUnique({
         where: { invitationTokenHash: tokenHash },
-        include: { party: true, agreement: true },
+        include: {
+          party: true,
+          agreement: {
+            include: { creator: { include: { profile: true } } },
+          },
+        },
       });
 
-      if (!sigReq) {
-        throw new NotFoundError('Invitation not found or has expired.');
+      if (!sigReq || sigReq.status === 'REVOKED' || sigReq.agreement.deletedAt !== null) {
+        throw new AppError(GENERIC_INVALID_LINK_MESSAGE, 404, 'INVALID_LINK');
       }
 
       if (sigReq.status === 'SIGNED') {
-        throw new BadRequestError('You cannot decline an agreement you have already signed.');
+        throw new AppError('You cannot decline an agreement you have already signed.', 409, 'ALREADY_SIGNED');
       }
 
       // Lock agreement row
@@ -648,7 +972,7 @@ export class SigningService {
         data: {
           status: 'DECLINED',
           declinedAt: now,
-          declineReason: input.reason.trim(),
+          declineReason: cleanReason,
         },
       });
 
@@ -662,7 +986,7 @@ export class SigningService {
         where: { id: sigReq.agreementId },
         data: {
           status: 'REJECTED',
-          rejectionReason: input.reason.trim(),
+          rejectionReason: cleanReason,
           rowVersion: { increment: 1 },
         },
       });
@@ -677,12 +1001,14 @@ export class SigningService {
         data: { status: 'REVOKED' },
       });
 
-      // Record AGREEMENT_DECLINED audit event
+      await reminderService.cancelPendingForAgreementInTx(sigReq.agreementId, tx);
+
+      // Record AGREEMENT_DECLINED audit event with actorType 'PARTY'
       await auditService.createEvent(
         {
           agreementId: sigReq.agreementId,
           eventType: 'AGREEMENT_DECLINED',
-          actorType: 'COUNTERPARTY',
+          actorType: 'PARTY',
           actorId: null,
           actorName: sigReq.party.name,
           actorEmail: sigReq.party.email,
@@ -690,11 +1016,38 @@ export class SigningService {
           userAgent,
           payload: {
             partyId: sigReq.agreementPartyId,
-            reason: input.reason.trim(),
+            reason: cleanReason,
           },
         },
         tx
       );
+
+      agreementId = sigReq.agreementId;
+      agreementTitle = sigReq.agreement.title;
+      partyName = sigReq.party.name;
+      creatorEmail = sigReq.agreement.creator?.email || '';
+      creatorName =
+        sigReq.agreement.creator?.profile?.displayName ||
+        `${sigReq.agreement.creator?.profile?.firstName || ''} ${sigReq.agreement.creator?.profile?.lastName || ''}`.trim() ||
+        creatorEmail;
+
+      const decItems = await notificationService.recordInTx(
+        {
+          kind: 'INTERNAL',
+          organizationId: sigReq.organizationId,
+          userId: sigReq.agreement.creatorId,
+          agreementId: sigReq.agreementId,
+          eventType: 'AGREEMENT_DECLINED',
+          title: `Declined: ${sigReq.party.name} declined ${sigReq.agreement.title}`,
+          body: `${sigReq.party.name} declined to sign. Reason: ${cleanReason}`,
+          linkPath: `/app/agreements/${sigReq.agreementId}`,
+          dedupeKey: `ag-declined:${sigReq.id}`,
+          emailSubject: `Declined: ${sigReq.party.name} declined ${sigReq.agreement.title}`,
+          emailActionLabel: 'View Agreement',
+        },
+        tx
+      );
+      declineOutbox.push(...decItems);
 
       return {
         success: true,
@@ -702,6 +1055,13 @@ export class SigningService {
         declinedAt: now.toISOString(),
       };
     });
+
+    await notificationService.dispatchOutboxItems(declineOutbox);
+    void creatorEmail;
+    void creatorName;
+    void agreementId;
+    void agreementTitle;
+    void partyName;
 
     return result;
   }
@@ -715,20 +1075,32 @@ export class SigningService {
     userAgent?: string
   ) {
     if (!input.token) {
-      throw new BadRequestError('Invitation token is required.');
+      throw new AppError(GENERIC_INVALID_LINK_MESSAGE, 404, 'INVALID_LINK');
     }
 
     const tokenHash = this.hashToken(input.token);
     const now = new Date();
 
-    return prisma.$transaction(async (tx) => {
+    let creatorEmail = '';
+    let creatorName = '';
+    let agreementId = '';
+    let agreementTitle = '';
+    let partyName = '';
+    const reviewOutbox: OutboxDispatchItem[] = [];
+
+    const reviewResult = await prisma.$transaction(async (tx) => {
       const sigReq = await tx.signatureRequest.findUnique({
         where: { invitationTokenHash: tokenHash },
-        include: { party: true, agreement: true },
+        include: {
+          party: true,
+          agreement: {
+            include: { creator: { include: { profile: true } } },
+          },
+        },
       });
 
-      if (!sigReq) {
-        throw new NotFoundError('Invitation not found or has expired.');
+      if (!sigReq || sigReq.status === 'REVOKED' || sigReq.agreement.deletedAt !== null) {
+        throw new AppError(GENERIC_INVALID_LINK_MESSAGE, 404, 'INVALID_LINK');
       }
 
       if (sigReq.role !== 'REVIEWER') {
@@ -739,9 +1111,13 @@ export class SigningService {
         throw new BadRequestError('A comment of at least 5 characters is required when requesting changes.');
       }
 
-      // Record ReviewResponse
-      await tx.reviewResponse.create({
-        data: {
+      await tx.reviewResponse.upsert({
+        where: { signatureRequestId: sigReq.id },
+        update: {
+          decision: input.decision,
+          comment: input.comment ? input.comment.trim() : null,
+        },
+        create: {
           signatureRequestId: sigReq.id,
           agreementId: sigReq.agreementId,
           decision: input.decision,
@@ -751,7 +1127,6 @@ export class SigningService {
       });
 
       if (input.decision === 'CHANGES_REQUESTED') {
-        // Transition agreement back to DRAFT or PENDING_REVIEW
         await tx.agreement.update({
           where: { id: sigReq.agreementId },
           data: {
@@ -769,7 +1144,7 @@ export class SigningService {
           {
             agreementId: sigReq.agreementId,
             eventType: 'REVIEW_CHANGES_REQUESTED',
-            actorType: 'COUNTERPARTY',
+            actorType: 'PARTY',
             actorId: null,
             actorName: sigReq.party.name,
             actorEmail: sigReq.party.email,
@@ -783,7 +1158,6 @@ export class SigningService {
           tx
         );
       } else {
-        // APPROVED
         await tx.signatureRequest.update({
           where: { id: sigReq.id },
           data: { status: 'SIGNED', signedAt: now },
@@ -793,7 +1167,7 @@ export class SigningService {
           {
             agreementId: sigReq.agreementId,
             eventType: 'REVIEW_APPROVED',
-            actorType: 'COUNTERPARTY',
+            actorType: 'PARTY',
             actorId: null,
             actorName: sigReq.party.name,
             actorEmail: sigReq.party.email,
@@ -808,11 +1182,51 @@ export class SigningService {
         );
       }
 
+      agreementId = sigReq.agreementId;
+      agreementTitle = sigReq.agreement.title;
+      partyName = sigReq.party.name;
+      creatorEmail = sigReq.agreement.creator?.email || '';
+      creatorName =
+        sigReq.agreement.creator?.profile?.displayName ||
+        `${sigReq.agreement.creator?.profile?.firstName || ''} ${sigReq.agreement.creator?.profile?.lastName || ''}`.trim() ||
+        creatorEmail;
+
+      const decisionLabel = input.decision === 'APPROVED' ? 'approved' : 'requested changes on';
+      const reviewEventType = input.decision === 'APPROVED' ? 'REVIEW_APPROVED' : 'REVIEW_CHANGES_REQUESTED';
+      const revItems = await notificationService.recordInTx(
+        {
+          kind: 'INTERNAL',
+          organizationId: sigReq.organizationId,
+          userId: sigReq.agreement.creatorId,
+          agreementId: sigReq.agreementId,
+          eventType: reviewEventType,
+          title: `Review submitted: ${sigReq.party.name} ${decisionLabel} ${sigReq.agreement.title}`,
+          body: input.comment?.trim()
+            ? `${sigReq.party.name} ${decisionLabel} the agreement. Comment: ${input.comment.trim()}`
+            : `${sigReq.party.name} ${decisionLabel} the agreement.`,
+          linkPath: `/app/agreements/${sigReq.agreementId}`,
+          dedupeKey: `review:${sigReq.id}:${input.decision}`,
+          emailSubject: `Review submitted: ${sigReq.party.name} ${decisionLabel} ${sigReq.agreement.title}`,
+          emailActionLabel: 'View Agreement',
+        },
+        tx
+      );
+      reviewOutbox.push(...revItems);
+
       return {
         success: true,
         decision: input.decision,
       };
     });
+
+    await notificationService.dispatchOutboxItems(reviewOutbox);
+    void creatorEmail;
+    void creatorName;
+    void agreementId;
+    void agreementTitle;
+    void partyName;
+
+    return reviewResult;
   }
 
   /**
@@ -820,7 +1234,7 @@ export class SigningService {
    */
   public async getDownloadUrl(token: string) {
     if (!token) {
-      throw new NotFoundError('Token is required.');
+      throw new AppError(GENERIC_INVALID_LINK_MESSAGE, 404, 'INVALID_LINK');
     }
 
     const tokenHash = this.hashToken(token);
@@ -829,25 +1243,29 @@ export class SigningService {
       include: { agreement: true },
     });
 
-    if (!sigReq) {
-      throw new NotFoundError('Invitation not found.');
+    if (!sigReq || sigReq.status === 'REVOKED' || sigReq.agreement.deletedAt !== null) {
+      throw new AppError(GENERIC_INVALID_LINK_MESSAGE, 404, 'INVALID_LINK');
     }
 
     if (sigReq.agreement.status !== 'COMPLETED') {
       throw new BadRequestError('Agreement is not completed yet. Download is only available once fully executed.');
     }
 
-    // Look for EXECUTED_PDF or fallback to GENERATED_PDF
     const doc = await prisma.agreementDocument.findFirst({
       where: {
         agreementId: sigReq.agreementId,
+        documentType: 'EXECUTED_PDF',
         status: 'READY',
       },
       orderBy: { createdAt: 'desc' },
     });
 
     if (!doc || !doc.storageKey) {
-      throw new NotFoundError('Executed document is still being generated. Please check back shortly.');
+      throw new AppError(
+        'Executed document is still being finalized. Please check back shortly.',
+        409,
+        'DOCUMENT_FINALIZING'
+      );
     }
 
     const filename = `${sigReq.agreement.referenceNumber || 'agreement'}-executed.pdf`;

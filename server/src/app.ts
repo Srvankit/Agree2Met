@@ -3,7 +3,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import pinoHttp from 'pino-http';
-import { env } from './config/env.js';
+import { env, parseTrustProxy } from './config/env.js';
 import { logger } from './utils/logger.js';
 import { requestIdMiddleware } from './api/middlewares/request-id.middleware.js';
 import { globalRateLimiter } from './api/middlewares/rate-limiter.middleware.js';
@@ -21,9 +21,16 @@ import { agreementRouter } from './api/routes/agreement.routes.js';
 import { categoryRouter } from './api/routes/category.routes.js';
 import { documentRouter } from './api/routes/document.routes.js';
 import { signingRouter } from './api/routes/signing.routes.js';
+import { notificationRouter } from './api/routes/notification.routes.js';
+import { reminderRouter } from './api/routes/reminder.routes.js';
 
-export function createApp(): Express {
+export function createApp(trustProxyOverride?: string | boolean | number): Express {
   const app = express();
+
+  // 0. Configure Express trust proxy so req.ip reflects real client IP behind Nginx/CDN in production
+  const trustProxyValue =
+    trustProxyOverride !== undefined ? parseTrustProxy(trustProxyOverride) : parseTrustProxy(env.TRUST_PROXY);
+  app.set('trust proxy', trustProxyValue);
 
   // 1. Basic security headers
   app.use(helmet());
@@ -42,6 +49,7 @@ export function createApp(): Express {
         'X-Request-Id',
         'X-Organization-ID',
         'Idempotency-Key',
+        'X-Signing-Token',
       ],
       exposedHeaders: ['Idempotent-Replay'],
     }),
@@ -87,6 +95,8 @@ export function createApp(): Express {
   app.use('/api/v1/categories', categoryRouter);
   app.use('/api/v1/documents', documentRouter);
   app.use('/api/v1/signing', signingRouter);
+  app.use('/api/v1/notifications', notificationRouter);
+  app.use('/api/v1/reminders', reminderRouter);
 
   // Dev routes mounted strictly in non-production environments
   if (env.NODE_ENV !== 'production') {

@@ -29,6 +29,7 @@ import {
   IconButton,
   Avatar,
   Badge,
+  Skeleton,
 } from '../components/demo/ui';
 import { AgreementLink } from '../components/demo/Shell';
 import { ActivityChart, CategoryBars, StatusDonut } from '../components/demo/Charts';
@@ -38,6 +39,8 @@ import { organizationsService } from '../services/organizationsService';
 import { analyticsService } from '../services/analyticsService';
 import { dashboardService } from '../services/dashboardService';
 import { documentsService } from '../services/documentsService';
+import { notificationsService } from '../services/notificationsService';
+import { remindersService } from '../services/remindersService';
 import { isServiceReal } from '../services/serviceMode';
 import s from './pages.module.css';
 
@@ -54,14 +57,16 @@ export function Supporting({ page }) {
   const [tab, setTab] = useState('All');
   const [range, setRange] = useState('This month');
   const [view, setView] = useState('Calendar');
-  const [month, setMonth] = useState(10);
-  const [year, setYear] = useState(2026);
+  const [month, setMonth] = useState(() => new Date().getMonth());
+  const [year, setYear] = useState(() => new Date().getFullYear());
 
   // Real service modes
   const isOrgReal = isServiceReal('organizations');
   const isAnalyticsReal = isServiceReal('analytics');
   const isDashboardReal = isServiceReal('dashboard');
   const isDocumentsReal = documentsService.isReal();
+  const isNotificationsReal = Boolean(user && user.id !== 'usr-demo-01' && notificationsService.isReal());
+  const isRemindersReal = Boolean(user && user.id !== 'usr-demo-01' && remindersService.isReal());
 
   const [realMembers, setRealMembers] = useState([]);
   const [realInvitations, setRealInvitations] = useState([]);
@@ -70,7 +75,14 @@ export function Supporting({ page }) {
   const [realAnalytics, setRealAnalytics] = useState(null);
   const [loadingAnalytics, setLoadingAnalytics] = useState(false);
   const [realDeadlines, setRealDeadlines] = useState([]);
+  const [realReminders, setRealReminders] = useState([]);
   const [loadingDeadlines, setLoadingDeadlines] = useState(false);
+
+  const [realNotifications, setRealNotifications] = useState([]);
+  const [notifNextCursor, setNotifNextCursor] = useState(null);
+  const [notifHasMore, setNotifHasMore] = useState(false);
+  const [loadingNotifs, setLoadingNotifs] = useState(false);
+  const [notifFilterEvent, setNotifFilterEvent] = useState('');
 
   const [realDocuments, setRealDocuments] = useState([]);
   const [loadingDocuments, setLoadingDocuments] = useState(false);
@@ -122,15 +134,48 @@ export function Supporting({ page }) {
   };
 
   const loadDeadlinesData = async () => {
-    if (!isDashboardReal) return;
+    if (!isDashboardReal && !isRemindersReal) return;
     setLoadingDeadlines(true);
     try {
-      const res = await dashboardService.getDeadlines(60, data.org);
-      setRealDeadlines(res);
+      const monthStart = new Date(Date.UTC(year, month, 1)).toISOString();
+      const monthEnd = new Date(Date.UTC(year, month + 1, 0, 23, 59, 59)).toISOString();
+      const [deadlinesRes, remRes] = await Promise.all([
+        isDashboardReal && user && user.id !== 'usr-demo-01'
+          ? dashboardService.getDeadlines(60, data.org).catch(() => [])
+          : Promise.resolve([]),
+        isRemindersReal
+          ? remindersService.listOrgReminders({ from: monthStart, to: monthEnd }, data.org).catch(() => [])
+          : Promise.resolve([]),
+      ]);
+      setRealDeadlines(Array.isArray(deadlinesRes) ? deadlinesRes : []);
+      setRealReminders(Array.isArray(remRes) ? remRes : []);
     } catch (e) {
-      console.warn('Failed to load deadlines:', e);
+      console.warn('Failed to load deadlines/reminders:', e);
     } finally {
       setLoadingDeadlines(false);
+    }
+  };
+
+  const loadNotificationsData = async (cursor = null, append = false) => {
+    if (!isNotificationsReal) return;
+    setLoadingNotifs(true);
+    try {
+      const res = await notificationsService.list(
+        {
+          unreadOnly: tab === 'Unread',
+          eventType: notifFilterEvent || undefined,
+          cursor: cursor || undefined,
+          limit: 20,
+        },
+        data.org
+      );
+      setRealNotifications((prev) => (append ? [...prev, ...(res.items || [])] : res.items || []));
+      setNotifNextCursor(res.nextCursor || null);
+      setNotifHasMore(Boolean(res.hasMore));
+    } catch (e) {
+      console.warn('Failed to load notifications:', e);
+    } finally {
+      setLoadingNotifs(false);
     }
   };
 
@@ -152,16 +197,25 @@ export function Supporting({ page }) {
   };
 
   useEffect(() => {
+    // Clear cached organization-scoped feeds when switching organization
+    setRealNotifications([]);
+    setRealDeadlines([]);
+    setRealReminders([]);
+    setNotifNextCursor(null);
+    setNotifHasMore(false);
+
     if (page === 'team' && isOrgReal) {
       loadTeamData();
     } else if (page === 'analytics' && isAnalyticsReal) {
       loadAnalyticsData();
-    } else if (page === 'deadlines' && isDashboardReal) {
+    } else if (page === 'deadlines' && (isDashboardReal || isRemindersReal)) {
       loadDeadlinesData();
     } else if (page === 'documents' && isDocumentsReal) {
       loadDocumentsData();
+    } else if (page === 'notifications' && isNotificationsReal) {
+      loadNotificationsData(null, false);
     }
-  }, [page, isOrgReal, isAnalyticsReal, isDashboardReal, isDocumentsReal, docPage, search, data.org]);
+  }, [page, isOrgReal, isAnalyticsReal, isDashboardReal, isDocumentsReal, isNotificationsReal, isRemindersReal, docPage, search, data.org, tab, notifFilterEvent, month, year]);
 
   async function exportCSV() {
     if (isAnalyticsReal) {
@@ -335,7 +389,18 @@ export function Supporting({ page }) {
           {page === 'notifications' && (
             <Button
               icon={Check}
-              onClick={() => {
+              onClick={async () => {
+                if (isNotificationsReal) {
+                  try {
+                    await notificationsService.markAllRead(data.org);
+                    setRealNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+                    window.dispatchEvent(new Event('agree2met:notifications-changed'));
+                    toast('All notifications marked read');
+                  } catch (err) {
+                    toast(err?.message || 'Failed to mark notifications read');
+                  }
+                  return;
+                }
                 update((d) => ({
                   ...d,
                   notifications: d.notifications.map((n) => ({ ...n, read: true })),
@@ -560,96 +625,239 @@ export function Supporting({ page }) {
               <IconButton icon={ChevronRight} label="Next month" onClick={() => moveMonth(1)} />
             </div>
           </div>
-          {view === 'Calendar' ? (
-            <div className={s.calendar}>
-              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
-                <div className={s.calendarHeader} key={day}>
-                  {day}
-                </div>
-              ))}
-              {Array.from({ length: new Date(year, month, 1).getDay() }, (_, i) => (
-                <div key={`blank${i}`} className={s.calendarCell} />
-              ))}
-              {Array.from({ length: new Date(year, month + 1, 0).getDate() }, (_, i) => {
-                const day = i + 1;
-                const key = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-                return (
-                  <div key={day} className={s.calendarCell}>
-                    {day}
-                    {rows
-                      .filter((a) => a.deadline === key)
-                      .map((a) => (
-                        <AgreementLink key={a.id} id={a.id} title={a.title}>
-                          {a.title}
-                        </AgreementLink>
-                      ))}
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <section className={s.panel}>
-              {[...rows]
-                .sort((a, b) => a.deadline.localeCompare(b.deadline))
-                .map((a) => (
-                  <div key={a.id} className={s.notification}>
-                    <CalendarDays size={20} />
-                    <div style={{ flex: 1 }}>
-                      <AgreementLink id={a.id}>
-                        <h3>{a.title}</h3>
-                      </AgreementLink>
-                      <p>
-                        {dateLabel(a.deadline)} · {a.client}
-                      </p>
+          {(() => {
+            const deadlineEvents = isRemindersReal || (isDashboardReal && realDeadlines.length > 0)
+              ? [
+                  ...realDeadlines.map((d) => ({
+                    id: `dl-${d.id}`,
+                    agreementId: d.id,
+                    title: d.title,
+                    dateKey: (d.expirationDate || '').slice(0, 10),
+                    subtitle: `${d.referenceNumber || ''} · Expires`,
+                    status: d.status,
+                  })),
+                  ...realReminders.map((r) => ({
+                    id: `rem-${r.id}`,
+                    agreementId: r.agreementId,
+                    title: `${r.agreement?.title || 'Reminder'} (${r.recipientName})`,
+                    dateKey: (r.scheduledFor || '').slice(0, 10),
+                    subtitle: `${r.isAuto ? 'Auto' : 'Manual'} reminder · ${r.status}`,
+                    status: r.status,
+                  })),
+                ]
+              : rows.map((a) => ({
+                  id: a.id,
+                  agreementId: a.id,
+                  title: a.title,
+                  dateKey: a.deadline,
+                  subtitle: a.client,
+                  status: a.status,
+                }));
+
+            if (loadingDeadlines) {
+              return <Skeleton />;
+            }
+
+            if (view === 'Calendar') {
+              return (
+                <div className={s.calendar}>
+                  {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
+                    <div className={s.calendarHeader} key={day}>
+                      {day}
                     </div>
-                    <Badge status={a.status} />
-                    <AgreementLink id={a.id} className={s.textLink}>
-                      Set reminder →
-                    </AgreementLink>
-                  </div>
-                ))}
-            </section>
-          )}
+                  ))}
+                  {Array.from({ length: new Date(year, month, 1).getDay() }, (_, i) => (
+                    <div key={`blank${i}`} className={s.calendarCell} />
+                  ))}
+                  {Array.from({ length: new Date(year, month + 1, 0).getDate() }, (_, i) => {
+                    const day = i + 1;
+                    const key = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                    return (
+                      <div key={day} className={s.calendarCell}>
+                        {day}
+                        {deadlineEvents
+                          .filter((ev) => ev.dateKey === key)
+                          .map((ev) => (
+                            <AgreementLink key={ev.id} id={ev.agreementId} title={ev.title}>
+                              {ev.title}
+                            </AgreementLink>
+                          ))}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            }
+
+            return (
+              <section className={s.panel}>
+                {deadlineEvents.length === 0 ? (
+                  <EmptyState title="No upcoming deadlines or reminders" text="Scheduled reminders and expiring agreements appear here." />
+                ) : (
+                  [...deadlineEvents]
+                    .sort((a, b) => (a.dateKey || '').localeCompare(b.dateKey || ''))
+                    .map((ev) => (
+                      <div key={ev.id} className={s.notification}>
+                        <CalendarDays size={20} />
+                        <div style={{ flex: 1 }}>
+                          <AgreementLink id={ev.agreementId}>
+                            <h3>{ev.title}</h3>
+                          </AgreementLink>
+                          <p>
+                            {ev.dateKey ? dateLabel(ev.dateKey) : 'Scheduled'} · {ev.subtitle}
+                          </p>
+                        </div>
+                        <Badge status={ev.status} />
+                        <AgreementLink id={ev.agreementId} className={s.textLink}>
+                          Open →
+                        </AgreementLink>
+                      </div>
+                    ))
+                )}
+              </section>
+            );
+          })()}
         </>
       )}
 
       {page === 'notifications' && (
         <>
-          <Tabs items={['All', 'Unread']} value={tab} onChange={setTab} />
+          <div className={s.toolbar}>
+            <Tabs items={['All', 'Unread']} value={tab} onChange={setTab} />
+            {isNotificationsReal && (
+              <Select
+                aria-label="Filter notifications by event"
+                options={[
+                  { value: '', label: 'All events' },
+                  { value: 'AGREEMENT_SIGNED', label: 'Signatures recorded' },
+                  { value: 'AGREEMENT_COMPLETED', label: 'Agreements completed' },
+                  { value: 'INVITATION_VIEWED', label: 'Invitation viewed' },
+                  { value: 'AGREEMENT_EXPIRING_SOON', label: 'Expiring soon' },
+                  { value: 'REMINDER_SENT', label: 'Reminders sent' },
+                ]}
+                value={notifFilterEvent}
+                onChange={(e) => setNotifFilterEvent(e.target.value)}
+              />
+            )}
+          </div>
           <section className={s.panel}>
-            {data.notifications
-              .filter((n) => tab === 'All' || !n.read)
-              .map((n) => (
-                <div
-                  key={n.id}
-                  className={`${s.notification} ${!n.read ? s.notificationUnread : ''}`}
-                >
-                  <div style={{ flex: 1 }}>
-                    {n.agreement ? (
-                      <AgreementLink id={n.agreement}>
-                        <h3>{n.title}</h3>
-                      </AgreementLink>
-                    ) : (
-                      <h3>{n.title}</h3>
-                    )}
-                    <p>{n.text}</p>
-                  </div>
-                  <Button
-                    onClick={() =>
-                      update((d) => ({
-                        ...d,
-                        notifications: d.notifications.map((x) =>
-                          x.id === n.id ? { ...x, read: !x.read } : x
-                        ),
-                      }))
-                    }
-                  >
-                    {n.read ? 'Mark unread' : 'Mark read'}
-                  </Button>
-                </div>
-              ))}
-            {!data.notifications.some((n) => tab === 'All' || !n.read) && (
-              <EmptyState title="You’re all caught up" text="No unread notifications." />
+            {isNotificationsReal ? (
+              loadingNotifs && realNotifications.length === 0 ? (
+                <Skeleton />
+              ) : realNotifications.length > 0 ? (
+                <>
+                  {realNotifications.map((n) => (
+                    <div
+                      key={n.id}
+                      className={`${s.notification} ${!n.isRead ? s.notificationUnread : ''}`}
+                    >
+                      <div style={{ flex: 1 }}>
+                        {n.linkPath ? (
+                          <a
+                            href={n.linkPath}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              navigate({ to: n.linkPath });
+                            }}
+                          >
+                            <h3>{n.title}</h3>
+                          </a>
+                        ) : (
+                          <h3>{n.title}</h3>
+                        )}
+                        <p>{n.body}</p>
+                        <small className={s.muted}>
+                          {n.eventType} · {new Date(n.createdAt).toLocaleString()}
+                        </small>
+                      </div>
+                      <div className={s.flex}>
+                        <Button
+                          onClick={async () => {
+                            try {
+                              if (n.isRead) {
+                                await notificationsService.markUnread(n.id, data.org);
+                              } else {
+                                await notificationsService.markRead(n.id, data.org);
+                              }
+                              setRealNotifications((prev) =>
+                                prev.map((x) => (x.id === n.id ? { ...x, isRead: !x.isRead } : x))
+                              );
+                              window.dispatchEvent(new Event('agree2met:notifications-changed'));
+                            } catch (err) {
+                              toast(err?.message || 'Action failed');
+                            }
+                          }}
+                        >
+                          {n.isRead ? 'Mark unread' : 'Mark read'}
+                        </Button>
+                        <IconButton
+                          icon={Trash2}
+                          label="Delete notification"
+                          onClick={async () => {
+                            try {
+                              await notificationsService.remove(n.id, data.org);
+                              setRealNotifications((prev) => prev.filter((x) => x.id !== n.id));
+                              window.dispatchEvent(new Event('agree2met:notifications-changed'));
+                              toast('Notification removed');
+                            } catch (err) {
+                              toast(err?.message || 'Delete failed');
+                            }
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                  {notifHasMore && notifNextCursor && (
+                    <div className={s.centerActions} style={{ padding: '12px' }}>
+                      <Button
+                        disabled={loadingNotifs}
+                        onClick={() => loadNotificationsData(notifNextCursor, true)}
+                      >
+                        {loadingNotifs ? 'Loading…' : 'Load more'}
+                      </Button>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <EmptyState title="You’re all caught up" text="No notifications match this filter." />
+              )
+            ) : (
+              <>
+                {data.notifications
+                  .filter((n) => tab === 'All' || !n.read)
+                  .map((n) => (
+                    <div
+                      key={n.id}
+                      className={`${s.notification} ${!n.read ? s.notificationUnread : ''}`}
+                    >
+                      <div style={{ flex: 1 }}>
+                        {n.agreement ? (
+                          <AgreementLink id={n.agreement}>
+                            <h3>{n.title}</h3>
+                          </AgreementLink>
+                        ) : (
+                          <h3>{n.title}</h3>
+                        )}
+                        <p>{n.text}</p>
+                      </div>
+                      <Button
+                        onClick={() =>
+                          update((d) => ({
+                            ...d,
+                            notifications: d.notifications.map((x) =>
+                              x.id === n.id ? { ...x, read: !x.read } : x
+                            ),
+                          }))
+                        }
+                      >
+                        {n.read ? 'Mark unread' : 'Mark read'}
+                      </Button>
+                    </div>
+                  ))}
+                {!data.notifications.some((n) => tab === 'All' || !n.read) && (
+                  <EmptyState title="You’re all caught up" text="No unread notifications." />
+                )}
+              </>
             )}
           </section>
         </>

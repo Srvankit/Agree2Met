@@ -15,9 +15,9 @@ export function TermsPage() {
 
       <div className={`${styles.content} document-body`}>
         <div className={styles.noticeBox}>
-          <strong>Simple Electronic Signatures (SES) Notice:</strong>
+          <strong>Basic Electronic Signature Notice:</strong>
           <span>
-            Agree2Met provides simple electronic signature capabilities and tamper-evident audit logs designed to support legal enforceability under applicable laws. Agree2Met does not provide Qualified Electronic Signatures (QES) or government-certified digital certificate tokens. Legal enforceability depends upon your jurisdiction and specific agreement type.
+            Signer identity is established by access to the invitation sent to their email address (and an access code where used). Agree2Met does not independently verify identity. This is a basic electronic signature record, not a certificate-based digital signature; legal validity depends on jurisdiction and document type.
           </span>
         </div>
 
