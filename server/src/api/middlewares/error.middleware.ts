@@ -15,6 +15,9 @@ export function errorHandlerMiddleware(
     if (!err.isOperational) {
       logger.error({ err, reqId: req.id, url: req.url }, 'Critical operational error');
     }
+    if (typeof err.retryAfterSeconds === 'number' && err.retryAfterSeconds > 0) {
+      res.setHeader('Retry-After', String(Math.ceil(err.retryAfterSeconds)));
+    }
     sendError(res, err.code, err.message, err.statusCode, err.details);
     return;
   }

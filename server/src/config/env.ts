@@ -63,6 +63,15 @@ const envSchema = z.object({
 
   // Reverse proxy trust setting (Phase 7 close-out / Phase 12 production requirement)
   TRUST_PROXY: z.string().optional().default('false'),
+
+  // AI Agreement Assistant (Phase 9)
+  AI_PROVIDER: z.enum(['gemini', 'fake']).default('gemini'),
+  AI_API_KEY: z.string().max(256).optional().default(''),
+  AI_MODEL: z.string().max(120).optional().default(''),
+  AI_RATE_LIMIT_USER_PER_HOUR: z.coerce.number().int().min(1).max(1000).default(20),
+  AI_QUOTA_ORG_PER_DAY: z.coerce.number().int().min(1).max(50000).default(200),
+  AI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(45000),
+  AI_MAX_INPUT_CHARS: z.coerce.number().int().min(1000).max(200000).default(60000),
 });
 
 export function parseTrustProxy(val: string | boolean | number | undefined): boolean | number | string {

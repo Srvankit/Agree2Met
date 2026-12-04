@@ -3,13 +3,21 @@ export class AppError extends Error {
   public readonly code: string;
   public readonly details?: any[];
   public readonly isOperational: boolean;
+  public readonly retryAfterSeconds?: number;
 
-  constructor(message: string, statusCode: number = 500, code: string = 'INTERNAL_ERROR', details?: any[]) {
+  constructor(
+    message: string,
+    statusCode: number = 500,
+    code: string = 'INTERNAL_ERROR',
+    details?: any[],
+    retryAfterSeconds?: number,
+  ) {
     super(message);
     this.statusCode = statusCode;
     this.code = code;
     this.details = details;
     this.isOperational = true;
+    this.retryAfterSeconds = retryAfterSeconds;
 
     Error.captureStackTrace(this, this.constructor);
   }
