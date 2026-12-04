@@ -13,6 +13,7 @@ import {
   CheckCircle2,
   AlertTriangle,
   Clock3,
+  Sparkles,
 } from 'lucide-react';
 import { useWorkspace } from '../context/Workspace';
 import { Button, Input, Select, Textarea, IconButton, Modal } from '../components/demo/ui';
@@ -64,7 +65,15 @@ const blank = () => ({
 });
 
 export function Wizard({ edit }) {
-  const { data, update, toast, editAgreement } = useWorkspace();
+  const {
+    data,
+    update,
+    toast,
+    editAgreement,
+    openAiDrawer,
+    pendingAiClause,
+    clearPendingAiClause,
+  } = useWorkspace();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const isWriteReal = agreementsService.isWriteReal();
@@ -84,6 +93,28 @@ export function Wizard({ edit }) {
 
   const draftRef = useRef(draft);
   draftRef.current = draft;
+
+  // Insert AI-suggested clause into unsaved draft state only (never auto-persists without user save)
+  useEffect(() => {
+    if (!pendingAiClause) return;
+    if (pendingAiClause.agreementId && draft.id && pendingAiClause.agreementId !== draft.id) {
+      return;
+    }
+    setDraft((prev) => ({
+      ...prev,
+      clauses: [
+        ...(prev.clauses || []),
+        {
+          sectionNumber: `${(prev.clauses || []).length + 1}.0`,
+          title: pendingAiClause.title || 'AI Suggested Clause',
+          text: pendingAiClause.text || '',
+          isMandatory: false,
+        },
+      ],
+    }));
+    setStep(2);
+    clearPendingAiClause?.();
+  }, [pendingAiClause, draft.id, clearPendingAiClause]);
 
   // Load categories from API or mock
   useEffect(() => {
@@ -797,18 +828,42 @@ export function Wizard({ edit }) {
             {/* Step 2: Terms & Conditions */}
             {step === 2 && (
               <>
-                <Select
-                  label="Apply category template"
-                  options={[
-                    { label: 'Choose a category template to prefill clauses…', value: '' },
-                    ...categories.map((c) => ({ label: `${c.name} Template`, value: c.id })),
-                  ]}
-                  onChange={(e) => {
-                    if (e.target.value) {
-                      applyCategoryTemplate(e.target.value);
+                <div className={s.between}>
+                  <Select
+                    label="Apply category template"
+                    options={[
+                      { label: 'Choose a category template to prefill clauses…', value: '' },
+                      ...categories.map((c) => ({ label: `${c.name} Template`, value: c.id })),
+                    ]}
+                    onChange={(e) => {
+                      if (e.target.value) {
+                        applyCategoryTemplate(e.target.value);
+                      }
+                    }}
+                  />
+                  <Button
+                    icon={Sparkles}
+                    variant="secondary"
+                    onClick={() =>
+                      openAiDrawer?.({
+                        mode: 'Draft clause',
+                        agreementId: draft.id || undefined,
+                        prompt: `Draft a standard clause for "${draft.title || 'this agreement'}"`,
+                        draftContext: {
+                          title: draft.title,
+                          categorySlug: categories.find((c) => c.id === draft.categoryId)?.slug,
+                          clauses: (draft.clauses || []).map((cl, idx) => ({
+                            sectionNumber: cl.sectionNumber || `${idx + 1}.0`,
+                            title: cl.title,
+                            content: cl.text,
+                          })),
+                        },
+                      })
                     }
-                  }}
-                />
+                  >
+                    Help me draft
+                  </Button>
+                </div>
                 {draft.clauses.map((c, i) => (
                   <div className={`${s.clause} ${s.stack}`} key={i}>
                     <div className={s.between}>
@@ -817,6 +872,20 @@ export function Wizard({ edit }) {
                         {c.isMandatory ? ' (Mandatory)' : ''}
                       </b>
                       <div className={s.flex}>
+                        <Button
+                          variant="ghost"
+                          icon={Sparkles}
+                          onClick={() =>
+                            openAiDrawer?.({
+                              mode: 'Explain clause',
+                              clauseTitle: c.title,
+                              clauseText: c.text,
+                              agreementId: draft.id || undefined,
+                            })
+                          }
+                        >
+                          Explain
+                        </Button>
                         <IconButton
                           icon={ChevronUp}
                           label="Move clause up"

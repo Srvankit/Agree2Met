@@ -17,6 +17,7 @@ import {
   History,
   Diff,
   LockKeyhole,
+  Sparkles,
 } from 'lucide-react';
 import { useWorkspace } from '../context/Workspace';
 import {
@@ -44,7 +45,7 @@ import { remindersService } from '../services/remindersService';
 import s from './pages.module.css';
 
 export function Detail({ id }) {
-  const { data, editAgreement, toast, user } = useWorkspace();
+  const { data, editAgreement, toast, user, openAiDrawer } = useWorkspace();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const isReal = isServiceReal('agreements') || isServiceReal('agreements-read');
@@ -532,8 +533,36 @@ export function Detail({ id }) {
 
             <div className={s.chartGrid}>
               <section className={s.panel}>
-                <div className={s.panelHead}>
+                <div className={`${s.panelHead} ${s.between}`}>
                   <h2>Agreement details</h2>
+                  <div className={s.flex}>
+                    <Button
+                      variant="ghost"
+                      icon={Sparkles}
+                      onClick={() =>
+                        openAiDrawer?.({
+                          mode: 'Review for risks',
+                          agreementId: a.id,
+                          prompt: `Review risks and checklist gaps for ${a.title}`,
+                        })
+                      }
+                    >
+                      Review risks
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      icon={Sparkles}
+                      onClick={() =>
+                        openAiDrawer?.({
+                          mode: 'Summarize',
+                          agreementId: a.id,
+                          prompt: `Summarize ${a.title}`,
+                        })
+                      }
+                    >
+                      Summarize
+                    </Button>
+                  </div>
                 </div>
                 <div className={`${s.panelBody} ${s.stack}`}>
                   <p>
@@ -542,7 +571,23 @@ export function Detail({ id }) {
                   </p>
                   {(a.clauses || []).map((c, i) => (
                     <div key={i}>
-                      <h3>{c.title}</h3>
+                      <div className={s.between}>
+                        <h3>{c.title}</h3>
+                        <Button
+                          variant="ghost"
+                          icon={Sparkles}
+                          onClick={() =>
+                            openAiDrawer?.({
+                              mode: 'Explain clause',
+                              clauseTitle: c.title,
+                              clauseText: c.text,
+                              agreementId: a.id,
+                            })
+                          }
+                        >
+                          Explain
+                        </Button>
+                      </div>
                       <p className={s.muted} style={{ marginTop: 8, lineHeight: 1.8 }}>
                         {c.text}
                       </p>
