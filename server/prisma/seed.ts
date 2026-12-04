@@ -10,6 +10,7 @@ import { PrismaClient } from '@prisma/client';
 import argon2 from 'argon2';
 import crypto from 'crypto';
 import { auditService } from '../src/services/audit.service.js';
+import { DEFAULT_CATEGORY_CHECKLISTS } from '../src/constants/ai-checklists.js';
 
 const prisma = new PrismaClient();
 
@@ -915,6 +916,80 @@ export async function main() {
         linkPath: `/app/agreements/${glxFirst.id}`,
         isRead: false,
         dedupeKey: `seed-globex-1-${glxFirst.id}`,
+      },
+    });
+  }
+
+  // Phase 9: Category Completeness Checklists for all 9 default categories (system-owned)
+  for (const [slug, items] of Object.entries(DEFAULT_CATEGORY_CHECKLISTS)) {
+    const categoryId = categoryMap.get(slug);
+    if (categoryId) {
+      await prisma.categoryChecklist.upsert({
+        where: { categoryId },
+        update: { expectedClauses: items as any, isSystemOwned: true },
+        create: { categoryId, expectedClauses: items as any, isSystemOwned: true },
+      });
+    }
+  }
+
+  // Phase 9: Default organization AI settings (ai_enabled defaults to false for all orgs)
+  for (const org of [acmeOrg, globexOrg]) {
+    await prisma.organizationAiSetting.upsert({
+      where: { organizationId: org.id },
+      update: {},
+      create: {
+        organizationId: org.id,
+        aiEnabled: false,
+        dataNoticeVersion: 'v1',
+      },
+    });
+  }
+
+  // Phase 9: Sample AI conversation in dev seed (idempotent)
+  const existingSampleConvCount = await prisma.aiConversation.count({
+    where: { organizationId: acmeOrg.id, userId: acmeUser.id },
+  });
+  if (existingSampleConvCount === 0) {
+    const acmeFirst = await prisma.agreement.findFirst({ where: { organizationId: acmeOrg.id } });
+    await prisma.aiConversation.create({
+      data: {
+        organizationId: acmeOrg.id,
+        userId: acmeUser.id,
+        agreementId: acmeFirst?.id || null,
+        title: 'Standard Mutual NDA Confidentiality Review',
+        mode: 'explain-clause',
+        messages: {
+          create: [
+            {
+              role: 'USER',
+              mode: 'explain-clause',
+              content: 'Explain what the Mutual Confidentiality Obligations clause requires in plain language.',
+              status: 'OK',
+            },
+            {
+              role: 'ASSISTANT',
+              mode: 'explain-clause',
+              content:
+                'This clause creates two-way confidentiality obligations: each party must protect proprietary disclosures using at least reasonable care and limit internal access to personnel who need the information for the stated evaluation.',
+              structuredResult: {
+                summary:
+                  'Both parties must protect each other’s non-public business and technical information using reasonable care and share it only on a need-to-know basis.',
+                keyObligations: [
+                  'Restrict disclosure strictly to authorized personnel bound by confidentiality duties.',
+                  'Use disclosed materials solely for evaluating the business relationship.',
+                ],
+                disclaimer:
+                  'Agree2Met AI provides informational assistance only and does not constitute legal advice. Consult a qualified legal professional.',
+              },
+              provider: 'fake',
+              model: 'seed-demo',
+              inputTokens: 48,
+              outputTokens: 64,
+              latencyMs: 12,
+              status: 'OK',
+            },
+          ],
+        },
       },
     });
   }
