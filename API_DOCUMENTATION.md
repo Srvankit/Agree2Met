@@ -977,3 +977,39 @@ All endpoints below require an authenticated cookie session (`authenticate`), `r
 | `GET` | `/api/v1/organizations/:id/reminder-defaults` | Any org member of `:id` | Returns org auto-reminder schedule (`enabled`, `signingReminderDays`, `expirationReminderDays`, `maxDailyPerSigner`, `defaultSendHour`) |
 | `PUT` | `/api/v1/organizations/:id/reminder-defaults` | `OWNER` or `ADMIN` of `:id` | Updates organization reminder defaults and records `ActivityLog` entry |
 
+---
+
+## 11. AI Agreement Assistant & Organization AI Settings APIs (Phase 9)
+
+All `/api/v1/ai/*` endpoints require `authenticate`, `requireOrgMember`, CSRF headers on mutations (`X-Requested-With: XMLHttpRequest` + double-submit `X-CSRF-Token`), and an organization with `ai_enabled = true` (`organization_ai_settings` defaults to `false` for all organizations).
+
+### Error Codes
+| HTTP | Code | Meaning |
+|---|---|---|
+| `403` | `AI_DISABLED_FOR_ORGANIZATION` | Organization has not enabled AI features in Settings -> Organization |
+| `403` | `FORBIDDEN` | Insufficient role (e.g., `VIEWER` calling `/ai/draft-clause` or non-admin updating org AI settings) |
+| `413` | `AI_INPUT_TOO_LARGE` | Combined redacted input + history exceeds `AI_MAX_INPUT_CHARS` (default `60,000`) |
+| `429` | `AI_RATE_LIMIT_EXCEEDED` / `AI_ORG_DAILY_QUOTA_EXCEEDED` | Exceeded user hourly (`20/hr`) or org daily (`200/day`) limit; includes `Retry-After` header |
+| `502` | `AI_BAD_OUTPUT` | Upstream response failed schema validation even after single JSON repair retry |
+| `503` | `AI_NOT_CONFIGURED` | Real provider enabled without `AI_API_KEY` or `AI_MODEL` configured on server |
+| `503` | `AI_CIRCUIT_OPEN` | Provider circuit breaker open after 5 consecutive upstream failures; includes `Retry-After` |
+| `504` | `AI_TIMEOUT` | Upstream provider request exceeded 45s timeout or was aborted on client disconnect |
+
+### Endpoints
+
+| Method | Path | Role / Access | Description |
+|---|---|---|---|
+| `POST` | `/api/v1/ai/draft-clause` | `OWNER`, `ADMIN`, `MEMBER` | Generates structured clause draft (`title`, `clauseText`, `explanation`, `cautions`) + server disclaimer |
+| `POST` | `/api/v1/ai/explain-clause` | Any org member (`VIEWER`+) | Plain-language explanation grounded strictly in supplied clause text + source-grounding note |
+| `POST` | `/api/v1/ai/summarize` | Any org member (`VIEWER`+) | Summarizes redacted agreement / draft context into structured key terms and roles |
+| `POST` | `/api/v1/ai/review-risks` | Any org member (`VIEWER`+) | Identifies risks + deterministic `missingSections` computed from `category_checklists` in code |
+| `POST` | `/api/v1/ai/chat` | Any org member (`VIEWER`+) | Multi-turn context-aware agreement assistant (`conversationId` continuity, off-topic polite refusal) |
+| `GET` | `/api/v1/ai/conversations` | Owner of conversations in active org | Cursor-paginated conversation history (`?cursor=&limit=`) |
+| `GET` | `/api/v1/ai/conversations/:id` | Owner of conversation in active org | Returns conversation metadata + ordered `ai_messages` (`404` for cross-org / other-user) |
+| `PATCH` | `/api/v1/ai/conversations/:id` | Owner of conversation in active org | Renames conversation title (HTML-sanitized) |
+| `DELETE` | `/api/v1/ai/conversations/:id` | Owner of conversation in active org | **Hard-deletes** conversation and cascades deletion of all child `ai_messages` (`ON DELETE CASCADE`) |
+| `POST` | `/api/v1/ai/messages/:id/feedback` | Owner of message's conversation | Records `UP`, `DOWN`, or `null` message feedback |
+| `GET` | `/api/v1/organizations/:id/ai-settings` | Any active member of `:id` | Returns `aiEnabled`, `dataNoticeVersion`, privacy disclosure, and configured quota limits |
+| `PUT` | `/api/v1/organizations/:id/ai-settings` | `OWNER` or `ADMIN` of `:id` | Toggles `aiEnabled` (`enabledBy`, `enabledAt`, `dataNoticeVersion`) and writes `ActivityLog` |
+
+

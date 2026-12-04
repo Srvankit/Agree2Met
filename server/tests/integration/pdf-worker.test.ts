@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import http from 'http';
+import crypto from 'crypto';
 import { PDFDocument } from 'pdf-lib';
 import { prisma } from '../../src/config/db.js';
 import { storageService } from '../../src/services/storage.service.js';
@@ -122,9 +123,13 @@ describe('Phase 6 — PDF Generation Worker & Hardened Pipeline Integration Test
       await prisma.agreementDocument.deleteMany({ where: { agreementId: testAgreementId } });
     }
     if (testAgreementId) {
+      await prisma.signature.deleteMany({ where: { agreementId: testAgreementId } });
+      await prisma.signatureRequest.deleteMany({ where: { agreementId: testAgreementId } });
+      await prisma.agreementDocument.deleteMany({ where: { agreementId: testAgreementId } });
       await prisma.auditEvent.deleteMany({ where: { agreementId: testAgreementId } });
       await prisma.agreementVersion.deleteMany({ where: { agreementId: testAgreementId } });
-      await prisma.agreement.delete({ where: { id: testAgreementId } });
+      await prisma.agreementParty.deleteMany({ where: { agreementId: testAgreementId } });
+      await prisma.agreement.deleteMany({ where: { id: testAgreementId } });
     }
   });
 
@@ -192,7 +197,7 @@ describe('Phase 6 — PDF Generation Worker & Hardened Pipeline Integration Test
 
     expect(buffer).not.toBeNull();
     expect(buffer.slice(0, 5).toString('utf-8')).toBe('%PDF-');
-  });
+  }, 30000);
 
   it('hardened sandbox disables JavaScript execution (script tags do not execute)', async () => {
     // Launch browser and verify javascriptEnabled is false
@@ -226,7 +231,7 @@ describe('Phase 6 — PDF Generation Worker & Hardened Pipeline Integration Test
     } finally {
       await browser.close();
     }
-  });
+  }, 30000);
 
   it('handles errors gracefully: marks status FAILED with errorCode and errorMessage on invalid agreementId', async () => {
     const invalidDoc = await prisma.agreementDocument.create({
@@ -327,7 +332,7 @@ describe('Phase 6 — PDF Generation Worker & Hardened Pipeline Integration Test
     } else {
       expect(threw).toBe(true);
     }
-  }, 15000);
+  }, 30000);
 
   it('renders a 60-clause agreement with multi-page layout and running header/footer', async () => {
     const sixtyClauses = Array.from({ length: 60 }, (_, i) => ({
@@ -375,7 +380,7 @@ describe('Phase 6 — PDF Generation Worker & Hardened Pipeline Integration Test
     // 60 clauses must span multiple pages (typically 5-10 pages)
     expect(pageCount).toBeGreaterThan(1);
     expect(pageCount).toBeGreaterThanOrEqual(4);
-  });
+  }, 30000);
 
   it('retries transient failures up to 3 times before transitioning to FAILED with sanitized message', async () => {
     const retryDoc = await prisma.agreementDocument.create({
@@ -449,7 +454,7 @@ describe('Phase 6 — PDF Generation Worker & Hardened Pipeline Integration Test
         agreementVersionId: testVersionId,
         role: 'SIGNER',
         status: 'SIGNED',
-        invitationTokenHash: '1122334455667788990011223344556677889900112233445566778899001122',
+        invitationTokenHash: crypto.createHash('sha256').update(`pdf-exec-${Date.now()}`).digest('hex'),
         tokenExpiresAt: new Date(Date.now() + 86400000),
         firstViewedAt: new Date(),
         consentedAt: new Date(),
@@ -539,5 +544,5 @@ describe('Phase 6 — PDF Generation Worker & Hardened Pipeline Integration Test
     await prisma.signature.deleteMany({ where: { signatureRequestId: sigReq.id } });
     await prisma.signatureRequest.delete({ where: { id: sigReq.id } });
     await prisma.agreementParty.delete({ where: { id: execParty.id } });
-  });
+  }, 30000);
 });

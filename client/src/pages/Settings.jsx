@@ -1,11 +1,13 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link } from '@tanstack/react-router';
-import { Save, Download, Trash2, Monitor, LogOut, ShieldAlert, Bell, Clock } from 'lucide-react';
+import { Save, Download, Trash2, Monitor, LogOut, ShieldAlert, Bell, Clock, Sparkles } from 'lucide-react';
 import { useWorkspace } from '../context/Workspace';
 import { Button, Input, Select, Modal, Badge, Skeleton } from '../components/demo/ui';
 import { download } from '../services/mock';
 import { preferencesService } from '../services/preferencesService';
 import { remindersService } from '../services/remindersService';
+import { aiService } from '../services/aiService';
+import { isServiceReal } from '../services/serviceMode';
 import s from './pages.module.css';
 
 const COMMON_TIMEZONES = [
@@ -34,6 +36,7 @@ export function Settings() {
   const isRealSession = Boolean(user && user.id !== 'usr-demo-01');
   const isPrefReal = isRealSession && preferencesService.isReal();
   const isRemReal = isRealSession && remindersService.isReal();
+  const isAiReal = isRealSession && isServiceReal('ai');
   const isOrgAdmin = ['OWNER', 'ADMIN'].includes((user?.role || data.demoRole || '').toUpperCase());
 
   const [prefLoading, setPrefLoading] = useState(false);
@@ -60,6 +63,16 @@ export function Settings() {
     maxDailyPerSigner: 2,
     defaultSendHour: 9,
   });
+
+  const [orgAiLoading, setOrgAiLoading] = useState(false);
+  const [orgAiSaving, setOrgAiSaving] = useState(false);
+  const [orgAiSettings, setOrgAiSettings] = useState({
+    aiEnabled: false,
+    privacyNotice:
+      'When enabled, submitted agreement text is redacted to remove emails, phone numbers, and government IDs before sending to the AI provider.',
+    limits: { userPerHour: 20, orgPerDay: 200, maxInputChars: 60000 },
+  });
+  const [confirmAiNoticeAck, setConfirmAiNoticeAck] = useState(false);
 
   const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   const timezoneOptions = Array.from(new Set([browserTz, ...COMMON_TIMEZONES])).map((tz) => ({
@@ -103,7 +116,25 @@ export function Settings() {
     }
   }, [isRemReal, data.org]);
 
-  // Clear & refetch org-scoped preferences and reminder defaults when organization changes
+  const loadOrgAiSettings = useCallback(async () => {
+    if (!isAiReal || !data.org) return;
+    setOrgAiLoading(true);
+    try {
+      const res = await aiService.getOrgAiSettings(data.org, true);
+      setOrgAiSettings({
+        aiEnabled: Boolean(res.aiEnabled),
+        privacyNotice: res.privacyNotice || '',
+        limits: res.limits || { userPerHour: 20, orgPerDay: 200, maxInputChars: 60000 },
+      });
+      setConfirmAiNoticeAck(Boolean(res.aiEnabled));
+    } catch (e) {
+      console.warn('Failed to load organization AI settings:', e);
+    } finally {
+      setOrgAiLoading(false);
+    }
+  }, [isAiReal, data.org]);
+
+  // Clear & refetch org-scoped preferences, reminder defaults, and AI settings when organization changes
   useEffect(() => {
     setNotifEvents([]);
     if (isPrefReal && tab === 'Notifications') {
@@ -112,7 +143,10 @@ export function Settings() {
     if (isRemReal && tab === 'Organization') {
       loadOrgDefaults();
     }
-  }, [tab, data.org, isPrefReal, isRemReal, loadPreferences, loadOrgDefaults]);
+    if (isAiReal && tab === 'Organization') {
+      loadOrgAiSettings();
+    }
+  }, [tab, data.org, isPrefReal, isRemReal, isAiReal, loadPreferences, loadOrgDefaults, loadOrgAiSettings]);
 
   const handleSavePreferences = async (e) => {
     e.preventDefault();
@@ -184,6 +218,31 @@ export function Settings() {
       toast(err?.message || 'Failed to save organization reminder defaults');
     } finally {
       setOrgDefSaving(false);
+    }
+  };
+
+  const handleSaveOrgAiSettings = async (e) => {
+    e.preventDefault();
+    if (!isAiReal) return;
+    if (orgAiSettings.aiEnabled && !confirmAiNoticeAck) {
+      toast('Please confirm the AI data privacy notice before enabling AI for your organization.');
+      return;
+    }
+    setOrgAiSaving(true);
+    try {
+      const saved = await aiService.updateOrgAiSettings(data.org, {
+        aiEnabled: Boolean(orgAiSettings.aiEnabled),
+        dataNoticeVersion: 'v1',
+      });
+      setOrgAiSettings((prev) => ({
+        ...prev,
+        aiEnabled: Boolean(saved.aiEnabled),
+      }));
+      toast(saved.aiEnabled ? 'AI assistant enabled for organization' : 'AI assistant disabled for organization');
+    } catch (err) {
+      toast(err?.message || 'Failed to save organization AI settings');
+    } finally {
+      setOrgAiSaving(false);
     }
   };
 
@@ -572,6 +631,65 @@ export function Settings() {
                         </Button>
                       ) : (
                         <p className={s.muted}>Only organization owners or admins can modify reminder defaults.</p>
+                      )}
+                    </form>
+                  )}
+                </section>
+              )}
+
+              {isAiReal && (
+                <section className={s.stack} style={{ marginTop: 16 }}>
+                  <div className={s.between}>
+                    <h3>
+                      <Sparkles size={16} /> Agree2Met AI Assistant Settings
+                    </h3>
+                    <Badge status={orgAiSettings.aiEnabled ? 'Completed' : 'Draft'} />
+                  </div>
+                  {orgAiLoading ? (
+                    <Skeleton />
+                  ) : (
+                    <form className={s.stack} onSubmit={handleSaveOrgAiSettings}>
+                      <div className={s.notice} role="note">
+                        <ShieldAlert size={16} />
+                        <div>
+                          <strong>Data Privacy & Provider Disclosure</strong>
+                          <p className={s.muted} style={{ marginTop: 4 }}>
+                            {orgAiSettings.privacyNotice}
+                          </p>
+                          <p className={s.muted} style={{ marginTop: 4 }}>
+                            Limits: {orgAiSettings.limits.userPerHour} requests/hour per user ·{' '}
+                            {orgAiSettings.limits.orgPerDay} requests/day per organization ·{' '}
+                            {orgAiSettings.limits.maxInputChars.toLocaleString()} max characters.
+                          </p>
+                        </div>
+                      </div>
+                      <label className={s.checkRow}>
+                        <input
+                          type="checkbox"
+                          disabled={!isOrgAdmin}
+                          checked={orgAiSettings.aiEnabled}
+                          onChange={(e) =>
+                            setOrgAiSettings((prev) => ({ ...prev, aiEnabled: e.target.checked }))
+                          }
+                        />
+                        Enable Agree2Met AI Assistant for this organization
+                      </label>
+                      {orgAiSettings.aiEnabled && isOrgAdmin && (
+                        <label className={s.checkRow}>
+                          <input
+                            type="checkbox"
+                            checked={confirmAiNoticeAck}
+                            onChange={(e) => setConfirmAiNoticeAck(e.target.checked)}
+                          />
+                          I acknowledge that submitted agreement text (with emails, phones, and IDs redacted) will be sent to the configured AI provider and outputs do not constitute legal advice.
+                        </label>
+                      )}
+                      {isOrgAdmin ? (
+                        <Button type="submit" variant="primary" icon={Sparkles} disabled={orgAiSaving}>
+                          {orgAiSaving ? 'Saving…' : 'Save AI settings'}
+                        </Button>
+                      ) : (
+                        <p className={s.muted}>Only organization owners or admins can modify organization AI settings.</p>
                       )}
                     </form>
                   )}

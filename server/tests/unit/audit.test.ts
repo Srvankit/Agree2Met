@@ -37,14 +37,12 @@ describe('Audit Service & Cryptographic Hash Chaining', () => {
     });
     testUserId = user.id;
 
-    const category = await prisma.agreementCategory.upsert({
-      where: { id: '00000000-0000-0000-0000-000000000001' },
-      update: {},
-      create: {
-        id: '00000000-0000-0000-0000-000000000001',
-        name: 'Standard NDA',
-        slug: 'standard-nda',
-        isSystemDefault: true,
+    const category = await prisma.agreementCategory.create({
+      data: {
+        organizationId: testOrgId,
+        name: 'Audit Test Category',
+        slug: `audit-cat-${Date.now()}`,
+        isSystemDefault: false,
       },
     });
     testCategoryId = category.id;
@@ -66,6 +64,7 @@ describe('Audit Service & Cryptographic Hash Chaining', () => {
     // Clean up test records
     await prisma.auditEvent.deleteMany({ where: { agreementId: testAgreementId } });
     await prisma.agreement.deleteMany({ where: { id: testAgreementId } });
+    await prisma.agreementCategory.deleteMany({ where: { id: testCategoryId } });
     await prisma.organization.deleteMany({ where: { id: testOrgId } });
     await prisma.user.deleteMany({ where: { id: testUserId } });
   });

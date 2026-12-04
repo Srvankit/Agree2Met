@@ -48,6 +48,9 @@ model Organization {
   reminders              Reminder[]
   notificationDeliveries NotificationDelivery[]
   reminderDefaults       OrganizationReminderDefault?
+  aiSettings             OrganizationAiSetting?
+  aiConversations        AiConversation[]
+  aiUsageDaily           AiUsageDaily[]
 
   @@index([slug], map: "idx_org_slug")
   @@map("organizations")
@@ -85,6 +88,9 @@ model User {
   createdReminders        Reminder[]                    @relation("ReminderCreator")
   notificationDeliveries  NotificationDelivery[]
   updatedReminderDefaults OrganizationReminderDefault[] @relation("OrgReminderDefaultsUpdater")
+  enabledAiSettings       OrganizationAiSetting[]       @relation("OrgAiEnabledBy")
+  aiConversations         AiConversation[]
+  aiUsageDaily            AiUsageDaily[]
 
   @@index([email], map: "idx_users_email")
   @@map("users")
@@ -183,6 +189,7 @@ model AgreementCategory {
   organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   agreements   Agreement[]
   templateClauses AgreementCategoryClause[]
+  checklist    CategoryChecklist?
 
   @@index([slug], map: "idx_categories_slug")
   @@index([organizationId], map: "idx_categories_org")
@@ -230,6 +237,7 @@ model Agreement {
   reviewResponses   ReviewResponse[]
   notifications     Notification[]
   reminders         Reminder[]
+  aiConversations   AiConversation[]
 
   @@unique([organizationId, referenceNumber], name: "uq_org_reference")
   @@index([organizationId, status], map: "idx_agreements_org_status")
@@ -687,4 +695,96 @@ model OrganizationReminderDefault {
   updater      User?        @relation("OrgReminderDefaultsUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
 
   @@map("organization_reminder_defaults")
+}
+
+// Phase 9 AI Agreement Assistant Models
+
+model OrganizationAiSetting {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId    String    @unique @map("organization_id") @db.Uuid
+  aiEnabled         Boolean   @default(false) @map("ai_enabled")
+  enabledBy         String?   @map("enabled_by") @db.Uuid
+  enabledAt         DateTime? @map("enabled_at") @db.Timestamptz
+  dataNoticeVersion String    @default("v1") @map("data_notice_version") @db.VarChar(20)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  organization  Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  enabledByUser User?        @relation("OrgAiEnabledBy", fields: [enabledBy], references: [id], onDelete: SetNull)
+
+  @@map("organization_ai_settings")
+}
+
+model AiConversation {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  title          String   @default("New Conversation") @db.VarChar(255)
+  mode           String   @default("chat") @db.VarChar(40)
+  agreementId    String?  @map("agreement_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  agreement    Agreement?   @relation(fields: [agreementId], references: [id], onDelete: SetNull)
+  messages     AiMessage[]
+
+  @@index([organizationId, userId, updatedAt], map: "idx_ai_conv_org_user_updated")
+  @@index([agreementId], map: "idx_ai_conv_agreement")
+  @@map("ai_conversations")
+}
+
+model AiMessage {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  conversationId   String   @map("conversation_id") @db.Uuid
+  role             String   @db.VarChar(20)
+  mode             String   @default("chat") @db.VarChar(40)
+  content          String   @db.Text
+  structuredResult Json?    @map("structured_result")
+  provider         String?  @db.VarChar(40)
+  model            String?  @db.VarChar(100)
+  inputTokens      Int      @default(0) @map("input_tokens")
+  outputTokens     Int      @default(0) @map("output_tokens")
+  latencyMs        Int      @default(0) @map("latency_ms")
+  status           String   @default("OK") @db.VarChar(20)
+  errorCode        String?  @map("error_code") @db.VarChar(80)
+  feedback         String?  @db.VarChar(20)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  conversation AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt], map: "idx_ai_messages_conv_created")
+  @@map("ai_messages")
+}
+
+model AiUsageDaily {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  day            String   @db.VarChar(10)
+  requestCount   Int      @default(0) @map("request_count")
+  inputTokens    Int      @default(0) @map("input_tokens")
+  outputTokens   Int      @default(0) @map("output_tokens")
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId, day], name: "uq_ai_usage_daily_org_user_day")
+  @@index([organizationId, day], map: "idx_ai_usage_daily_org_day")
+  @@map("ai_usage_daily")
+}
+
+model CategoryChecklist {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  categoryId      String   @unique @map("category_id") @db.Uuid
+  expectedClauses Json     @map("expected_clauses")
+  isSystemOwned   Boolean  @default(true) @map("is_system_owned")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  category AgreementCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@map("category_checklists")
 }

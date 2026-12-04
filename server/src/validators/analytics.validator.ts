@@ -5,7 +5,7 @@ export const analyticsOverviewQuerySchema = z
     from: z.string().datetime({ offset: true }).optional(),
     to: z.string().datetime({ offset: true }).optional(),
     granularity: z.enum(['day', 'week', 'month']).default('month'),
-    timezone: z.string().default('UTC'),
+    timezone: z.string().max(64).default('UTC'),
   })
   .refine(
     (data) => {

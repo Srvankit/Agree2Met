@@ -169,7 +169,13 @@ describe('Sub-Phase 8B/8C/8D — Notifications, Reminders, Workers & REST APIs I
     });
     await prisma.organizationReminderDefault.updateMany({
       where: { organizationId: acmeOrgId },
-      data: { enabled: true, maxDailyPerSigner: 2, defaultSendHour: 9 },
+      data: {
+        enabled: true,
+        signingReminderDays: [2, 5],
+        expirationReminderDays: [7, 3, 1],
+        maxDailyPerSigner: 2,
+        defaultSendHour: 9,
+      },
     });
   });
 
@@ -900,5 +906,402 @@ describe('Sub-Phase 8B/8C/8D — Notifications, Reminders, Workers & REST APIs I
       }
     }
     expect(got429).toBe(true);
+  });
+
+  it('CO.1: event -> notification -> delivery written in one transaction (forced rollback leaves nothing)', async () => {
+    const rollbackKey = `tx-rollback-${Date.now()}`;
+    await expect(
+      prisma.$transaction(async (tx) => {
+        await notificationService.recordInTx(
+          {
+            kind: 'INTERNAL',
+            organizationId: acmeOrgId,
+            userId: acmeOwnerId,
+            eventType: 'AGREEMENT_COMPLETED',
+            title: 'Should Rollback',
+            body: 'Transaction rollback must leave zero notification and zero delivery rows.',
+            linkPath: '/app/notifications',
+            dedupeKey: rollbackKey,
+          },
+          tx
+        );
+        throw new Error('FORCED_TX_ROLLBACK');
+      })
+    ).rejects.toThrow('FORCED_TX_ROLLBACK');
+
+    const notifAfter = await prisma.notification.findFirst({ where: { dedupeKey: rollbackKey } });
+    const deliveryAfter = await prisma.notificationDelivery.findFirst({
+      where: { deliveryKey: `email:${acmeOwnerId}:${rollbackKey}` },
+    });
+    expect(notifAfter).toBeNull();
+    expect(deliveryAfter).toBeNull();
+  });
+
+  it('CO.2: quiet hours defer email while still creating in-app immediately, and security emails bypass quiet hours, daily digest, and user opt-outs', async () => {
+    const ag = await createAgreement(acmeCookies, {
+      title: 'CO2 Security Bypass & InApp QuietHours',
+      parties: [{ name: 'Sign CO2', email: 'co2@example.com', role: 'SIGNER' }],
+    });
+
+    // Enable both quiet hours AND daily digest AND opt-out EMAIL/IN-APP on AGREEMENT_COMPLETED
+    await request(app)
+      .put('/api/v1/notifications/preferences')
+      .set('Cookie', acmeCookies.header)
+      .set('X-CSRF-Token', acmeCookies.csrfToken)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        settings: {
+          timezone: 'America/New_York',
+          digestMode: 'DAILY_DIGEST',
+          digestHour: 8,
+          quietHoursEnabled: true,
+          quietHoursStart: '22:00',
+          quietHoursEnd: '07:00',
+        },
+        events: [{ eventType: 'AGREEMENT_COMPLETED', inAppEnabled: false, emailEnabled: false }],
+      });
+
+    // Normal AGREEMENT_SIGNING_REQUESTED (default opt-in, during quiet hours 23:30 EST) -> in-app created immediately, email deferred
+    notificationService.setClock({ now: () => new Date('2026-12-03T04:30:00.000Z') });
+    const qhKey = `co2-qh:${ag.id}`;
+    const qhOutbox = await notificationService.emit({
+      kind: 'INTERNAL',
+      organizationId: acmeOrgId,
+      userId: acmeOwnerId,
+      agreementId: ag.id,
+      eventType: 'AGREEMENT_SIGNED',
+      title: 'Immediate In-App During Quiet Hours',
+      body: 'In-app row exists now.',
+      linkPath: `/app/agreements/${ag.id}`,
+      dedupeKey: qhKey,
+    });
+    const immediateInApp = await prisma.notification.findFirst({ where: { userId: acmeOwnerId, dedupeKey: qhKey } });
+    expect(immediateInApp).not.toBeNull();
+    const deferredEmail = await prisma.notificationDelivery.findUnique({ where: { id: qhOutbox[0].deliveryId } });
+    expect(deferredEmail?.status).toBe('DEFERRED');
+
+    // Security-critical notification with forceSecurityBypass: true -> bypasses opt-out, quiet hours, AND daily digest!
+    const secBypassKey = `co2-sec-bypass:${ag.id}`;
+    const secOutbox = await notificationService.emit({
+      kind: 'INTERNAL',
+      organizationId: acmeOrgId,
+      userId: acmeOwnerId,
+      agreementId: ag.id,
+      eventType: 'AGREEMENT_COMPLETED',
+      title: 'Forced Security Notification',
+      body: 'Bypasses opt-out, digest, and quiet hours.',
+      linkPath: `/app/agreements/${ag.id}`,
+      dedupeKey: secBypassKey,
+      forceSecurityBypass: true,
+    });
+    const secNotif = await prisma.notification.findFirst({ where: { userId: acmeOwnerId, dedupeKey: secBypassKey } });
+    expect(secNotif).not.toBeNull();
+    const secDelivery = await prisma.notificationDelivery.findUnique({ where: { id: secOutbox[0].deliveryId } });
+    expect(secDelivery?.status).toBe('PENDING');
+    expect(secDelivery?.channel).toBe('EMAIL');
+  });
+
+  it('CO.3: auto-reminders schedule 7/3/1-day expiration + [2, 5] cadence, recover missed overdue runs, cancel on decline/cancel, and forbid token/access-code/clause leaks', async () => {
+    const expDate = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const ag = await createAgreement(acmeCookies, {
+      title: 'CO3 7-3-1 Cadence & Decline Cancel',
+      expirationDate: expDate,
+      parties: [
+        { name: 'Decline Signer', email: 'co3-decline@example.com', role: 'SIGNER' },
+      ],
+    });
+
+    await collaborationService.sendAgreementForSignature(
+      acmeOrgId,
+      acmeOwnerId,
+      'OWNER',
+      'Alex Morgan',
+      'alex@agree2met.com',
+      ag.id,
+      { expiresInDays: 10, accessCode: 'TOP_SECRET_ACCESS_999' }
+    );
+
+    const autoRems = await prisma.reminder.findMany({ where: { agreementId: ag.id, isAuto: true } });
+    const autoKeys = autoRems.map((r) => r.autoKey);
+    expect(autoKeys).toEqual(
+      expect.arrayContaining([
+        'EXPIRING_SOON:creator:d7',
+        'EXPIRING_SOON:creator:d3',
+        'EXPIRING_SOON:creator:d1',
+      ])
+    );
+    expect(autoKeys.some((k) => k?.includes(':d2'))).toBe(true);
+    expect(autoKeys.some((k) => k?.includes(':d5'))).toBe(true);
+
+    // Missed-run recovery: simulate a reminder whose scheduledFor fell 2 hours in the past while scheduler was offline
+    const missedRem = await prisma.reminder.create({
+      data: {
+        organizationId: acmeOrgId,
+        agreementId: ag.id,
+        agreementPartyId: null,
+        createdByUserId: acmeOwnerId,
+        recipientType: 'CREATOR',
+        recipientEmail: 'alex@agree2met.com',
+        recipientName: 'Alex Morgan',
+        reminderType: 'EXPIRING_SOON',
+        isAuto: false,
+        scheduledFor: new Date(Date.now() - 2 * 60 * 60 * 1000),
+        status: 'PENDING',
+      },
+    });
+    const recoverStats = await reminderService.processDueReminders();
+    expect(recoverStats.sent).toBeGreaterThanOrEqual(1);
+    const sentMissed = await prisma.reminder.findUnique({ where: { id: missedRem.id } });
+    expect(sentMissed?.status).toBe('SENT');
+
+    // No raw clause body, access code, or raw invitation token in any notification row or email subject/payload
+    const recentNotifs = await prisma.notification.findMany({ where: { agreementId: ag.id } });
+    for (const n of recentNotifs) {
+      expect(n.title).not.toContain('TOP_SECRET_CLAUSE_BODY');
+      expect(n.body).not.toContain('TOP_SECRET_CLAUSE_BODY');
+      expect(n.body).not.toContain('TOP_SECRET_ACCESS_999');
+      expect(n.body).not.toContain('/sign#');
+    }
+
+    // Declining agreement cancels all remaining PENDING reminders for that agreement
+    const party = await prisma.agreementParty.findFirst({ where: { agreementId: ag.id, role: 'SIGNER' } });
+    const declineTok = await assignToken(party!.id);
+    await signingService.declineSigning({ token: declineTok, reason: 'Terms rejected in close-out test' });
+
+    const remainingPending = await prisma.reminder.findMany({
+      where: { agreementId: ag.id, status: { in: ['PENDING', 'PROCESSING'] } },
+    });
+    expect(remainingPending).toHaveLength(0);
+  });
+
+  it('CO.4: notification delivery status transitions (PENDING->SENT, DEFERRED->SENT after wake-up, and FAILED)', async () => {
+    const ag = await createAgreement(acmeCookies, {
+      title: 'CO4 Delivery Transitions',
+      parties: [{ name: 'T4 Signer', email: 'co4@example.com', role: 'SIGNER' }],
+    });
+
+    await request(app)
+      .put('/api/v1/notifications/preferences')
+      .set('Cookie', acmeCookies.header)
+      .set('X-CSRF-Token', acmeCookies.csrfToken)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        settings: {
+          timezone: 'America/New_York',
+          digestMode: 'IMMEDIATE',
+          quietHoursEnabled: true,
+          quietHoursStart: '22:00',
+          quietHoursEnd: '07:00',
+        },
+        events: [{ eventType: 'AGREEMENT_SIGNED', inAppEnabled: true, emailEnabled: true }],
+      });
+
+    // 1. Emit during quiet hours -> DEFERRED
+    notificationService.setClock({ now: () => new Date('2026-12-03T04:00:00.000Z') }); // 23:00 EST
+    const deferredOut = await notificationService.emit({
+      kind: 'INTERNAL',
+      organizationId: acmeOrgId,
+      userId: acmeOwnerId,
+      agreementId: ag.id,
+      eventType: 'AGREEMENT_SIGNED',
+      title: 'Deferred Delivery Transition',
+      body: 'Will transition DEFERRED -> SENT after 07:00 EST.',
+      linkPath: `/app/agreements/${ag.id}`,
+      dedupeKey: `co4-def:${ag.id}`,
+    });
+    const d1Before = await prisma.notificationDelivery.findUnique({ where: { id: deferredOut[0].deliveryId } });
+    expect(d1Before?.status).toBe('DEFERRED');
+
+    // Advance clock past 07:00 EST and run deferred sweep + worker execution -> DEFERRED -> SENT
+    notificationService.setClock({ now: () => new Date('2026-12-03T12:05:00.000Z') });
+    const sweepRes = await notificationService.sweepDueDeferredEmails();
+    expect(sweepRes.enqueuedCount).toBeGreaterThanOrEqual(1);
+    await notificationService.executeDeliveryById(deferredOut[0].deliveryId);
+    const d1After = await prisma.notificationDelivery.findUnique({ where: { id: deferredOut[0].deliveryId } });
+    expect(d1After?.status).toBe('SENT');
+
+    // 2. Delivery failure marks status FAILED with error recorded
+    const origSendEmail = emailService.sendEmail.bind(emailService);
+    (emailService as any).sendEmail = async () => {
+      throw new Error('Transient mail relay error');
+    };
+    try {
+      const failOut = await notificationService.emit({
+        kind: 'INTERNAL',
+        organizationId: acmeOrgId,
+        userId: acmeOwnerId,
+        agreementId: ag.id,
+        eventType: 'AGREEMENT_SIGNED',
+        title: 'Fail Delivery Transition',
+        body: 'Should record FAILED.',
+        linkPath: `/app/agreements/${ag.id}`,
+        dedupeKey: `co4-fail:${ag.id}`,
+      });
+      for (let attempt = 0; attempt < 3; attempt++) {
+        await expect(notificationService.executeDeliveryById(failOut[0].deliveryId)).rejects.toThrow(
+          'Transient mail relay error'
+        );
+      }
+      const dFail = await prisma.notificationDelivery.findUnique({ where: { id: failOut[0].deliveryId } });
+      expect(dFail?.status).toBe('FAILED');
+      expect(dFail?.attemptCount).toBe(3);
+      expect(dFail?.lastError).toContain('Transient mail relay error');
+    } finally {
+      (emailService as any).sendEmail = origSendEmail;
+    }
+  });
+
+  it('CO.5: role matrix, read-all org+user scoping, concurrent cursor pagination stability, and cross-org / guessed-ID 404 across all endpoints', async () => {
+    // Prepare notifications for Acme Owner + Second Acme Member + Globex Owner
+    const baseTime = Date.now();
+    const acmeIds: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const n = await prisma.notification.create({
+        data: {
+          organizationId: acmeOrgId,
+          userId: acmeOwnerId,
+          eventType: 'AGREEMENT_SENT',
+          title: `Cursor Notif #${i}`,
+          body: 'Cursor test',
+          linkPath: '/app/notifications',
+          dedupeKey: `co5-cur-${baseTime}-${i}`,
+          createdAt: new Date(baseTime - (i + 1) * 2000),
+        },
+      });
+      acmeIds.push(n.id);
+    }
+
+    const memberNotif = await prisma.notification.create({
+      data: {
+        organizationId: acmeOrgId,
+        userId: secondMemberId,
+        eventType: 'AGREEMENT_SENT',
+        title: 'Second Member Unread',
+        body: 'Must stay unread when owner calls read-all',
+        linkPath: '/app/notifications',
+        dedupeKey: `co5-m-${baseTime}`,
+      },
+    });
+
+    // Cursor pagination with concurrent newer insert -> page 2 must NOT contain duplicate IDs from page 1
+    const p1 = await request(app).get('/api/v1/notifications?limit=2').set('Cookie', acmeCookies.header);
+    expect(p1.status).toBe(200);
+    const p1Ids = p1.body.data.items.map((x: any) => x.id);
+
+    // Concurrent insert strictly newer than page 1
+    await prisma.notification.create({
+      data: {
+        organizationId: acmeOrgId,
+        userId: acmeOwnerId,
+        eventType: 'AGREEMENT_SENT',
+        title: 'Concurrent Newer Insert',
+        body: 'Inserted while paginating',
+        linkPath: '/app/notifications',
+        dedupeKey: `co5-conc-${baseTime}`,
+        createdAt: new Date(baseTime + 5000),
+      },
+    });
+
+    const p2 = await request(app)
+      .get(`/api/v1/notifications?limit=5&cursor=${p1.body.data.nextCursor}`)
+      .set('Cookie', acmeCookies.header);
+    expect(p2.status).toBe(200);
+    const p2Ids = p2.body.data.items.map((x: any) => x.id);
+    const overlap = p2Ids.filter((id: string) => p1Ids.includes(id));
+    expect(overlap).toHaveLength(0);
+
+    // read-all scopes strictly to current org + user (secondMemberId stays unread!)
+    const raRes = await request(app)
+      .post('/api/v1/notifications/read-all')
+      .set('Cookie', acmeCookies.header)
+      .set('X-CSRF-Token', acmeCookies.csrfToken)
+      .set('X-Requested-With', 'XMLHttpRequest');
+    expect(raRes.status).toBe(200);
+    const memberNotifAfter = await prisma.notification.findUnique({ where: { id: memberNotif.id } });
+    expect(memberNotifAfter?.isRead).toBe(false);
+
+    // Guessed IDs & Cross-Org isolation across ALL Phase 8 endpoints -> 404/403
+    const fakeUuid = '00000000-0000-4000-8000-000000009999';
+    expect(
+      (
+        await request(app)
+          .post(`/api/v1/notifications/${fakeUuid}/read`)
+          .set('Cookie', acmeCookies.header)
+          .set('X-CSRF-Token', acmeCookies.csrfToken)
+          .set('X-Requested-With', 'XMLHttpRequest')
+      ).status
+    ).toBe(404);
+    expect(
+      (
+        await request(app)
+          .post(`/api/v1/notifications/${fakeUuid}/unread`)
+          .set('Cookie', acmeCookies.header)
+          .set('X-CSRF-Token', acmeCookies.csrfToken)
+          .set('X-Requested-With', 'XMLHttpRequest')
+      ).status
+    ).toBe(404);
+    expect(
+      (
+        await request(app)
+          .delete(`/api/v1/notifications/${fakeUuid}`)
+          .set('Cookie', acmeCookies.header)
+          .set('X-CSRF-Token', acmeCookies.csrfToken)
+          .set('X-Requested-With', 'XMLHttpRequest')
+      ).status
+    ).toBe(404);
+    expect(
+      (await request(app).get(`/api/v1/agreements/${fakeUuid}/reminders`).set('Cookie', acmeCookies.header)).status
+    ).toBe(404);
+    expect(
+      (
+        await request(app)
+          .delete(`/api/v1/reminders/${fakeUuid}`)
+          .set('Cookie', acmeCookies.header)
+          .set('X-CSRF-Token', acmeCookies.csrfToken)
+          .set('X-Requested-With', 'XMLHttpRequest')
+      ).status
+    ).toBe(404);
+
+    // Cross-org access to Acme member's notification & Acme agreement reminders by Globex -> 404
+    expect(
+      (
+        await request(app)
+          .post(`/api/v1/notifications/${memberNotif.id}/read`)
+          .set('Cookie', globexCookies.header)
+          .set('X-CSRF-Token', globexCookies.csrfToken)
+          .set('X-Requested-With', 'XMLHttpRequest')
+      ).status
+    ).toBe(404);
+
+    // Role matrix: VIEWER blocked from reminder scheduling & org defaults update
+    expect(
+      (
+        await request(app)
+          .put(`/api/v1/organizations/${acmeOrgId}/reminder-defaults`)
+          .set('Cookie', viewerCookies.header)
+          .set('X-CSRF-Token', viewerCookies.csrfToken)
+          .set('X-Requested-With', 'XMLHttpRequest')
+          .send({ maxDailyPerSigner: 1 })
+      ).status
+    ).toBe(403);
+
+    const agForRbac = await createAgreement(acmeCookies, {
+      title: 'CO5 Viewer Delete Reminder Check',
+      parties: [{ name: 'P', email: 'co5-p@example.com', role: 'SIGNER' }],
+    });
+    const ownRem = await request(app)
+      .post(`/api/v1/agreements/${agForRbac.id}/reminders`)
+      .set('Cookie', acmeCookies.header)
+      .set('X-CSRF-Token', acmeCookies.csrfToken)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ recipientType: 'CREATOR', scheduledFor: new Date(Date.now() + 86400_000).toISOString() });
+    expect(ownRem.status).toBe(201);
+
+    const viewerCancel = await request(app)
+      .delete(`/api/v1/reminders/${ownRem.body.data.id}`)
+      .set('Cookie', viewerCookies.header)
+      .set('X-CSRF-Token', viewerCookies.csrfToken)
+      .set('X-Requested-With', 'XMLHttpRequest');
+    expect(viewerCancel.status).toBe(403);
   });
 });

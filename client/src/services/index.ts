@@ -10,5 +10,6 @@ export * from './signingService';
 export * from './notificationsService';
 export * from './preferencesService';
 export * from './remindersService';
+export * from './aiService';
 export * from './serviceMode';
 export * from './mock/index';

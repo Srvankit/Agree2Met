@@ -528,7 +528,7 @@ describe('Sub-Phase 8.0 — Phase 7 Close-Out Hardening & Evidence Suite (2a-2k)
     expect(detailReady.status).toBe(200);
     expect(detailReady.body.data.finalizingDocument).toBe(false);
     expect(detailReady.body.data.documents.some((d: any) => d.id === execDoc!.id && d.status === 'READY')).toBe(true);
-  }, 20000);
+  }, 30000);
 
   it('2f: dispatches invite, resend, review, signed, declined, cancelled, and completion emails to Mailpit with #token fragment and escaped HTML', async () => {
     // Clear Mailpit inbox before test

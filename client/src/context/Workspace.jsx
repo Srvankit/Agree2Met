@@ -4,6 +4,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { seed, load, persist, appendAudit, MOCK_STORAGE_KEY } from '../services/mock';
 import { authService } from '../services/authService';
 import { transition } from '../domain/lifecycle';
+import { aiService } from '../services/aiService';
+import { notificationsService } from '../services/notificationsService';
 import { uiStyles, IconButton } from '../components/demo/ui';
 import { X, CheckCircle2 } from 'lucide-react';
 
@@ -17,6 +19,9 @@ export function WorkspaceProvider({ children }) {
   const [theme, setThemeState] = useState('system');
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
+  const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
+  const [aiLaunchRequest, setAiLaunchRequest] = useState(null);
+  const [pendingAiClause, setPendingAiClause] = useState(null);
 
   const router = useRouter();
   const query = useQueryClient();
@@ -144,10 +149,25 @@ export function WorkspaceProvider({ children }) {
   async function logout() {
     await query.cancelQueries();
     query.clear();
+    aiService.clearCache();
+    notificationsService.clearCache();
     await authService.logout();
     setUser(null);
     setProfile(null);
     navigate({ to: '/auth', replace: true });
+  }
+
+  function openAiDrawer(launchOpts = null) {
+    setAiLaunchRequest(launchOpts ? { ...launchOpts, ts: Date.now() } : { ts: Date.now() });
+    setAiDrawerOpen(true);
+  }
+
+  function clearAiLaunchRequest() {
+    setAiLaunchRequest(null);
+  }
+
+  function clearPendingAiClause() {
+    setPendingAiClause(null);
   }
 
   function switchRole(newRole) {
@@ -196,6 +216,14 @@ export function WorkspaceProvider({ children }) {
         switchRole,
         editAgreement,
         reset,
+        aiDrawerOpen,
+        setAiDrawerOpen,
+        aiLaunchRequest,
+        openAiDrawer,
+        clearAiLaunchRequest,
+        pendingAiClause,
+        setPendingAiClause,
+        clearPendingAiClause,
       }}
     >
       {children}
