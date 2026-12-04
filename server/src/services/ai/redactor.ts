@@ -23,6 +23,7 @@ const LABELED_GOV_ID_REGEX =
 export function stripHtmlToText(input: string): string {
   if (!input) return '';
   return input
+    .replace(/<\s*(script|style|iframe|object|embed)[^>]*>[\s\S]*?<\/\s*\1\s*>/gi, ' ')
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/(p|div|li|tr|h[1-6])>/gi, '\n')
     .replace(/<[^>]+>/g, '')
