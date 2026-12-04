@@ -270,6 +270,18 @@ export async function main() {
   await prisma.notification.deleteMany({
     where: { organizationId: { in: orgIds } },
   });
+  await prisma.reviewResponse.deleteMany({
+    where: { agreement: { organizationId: { in: orgIds } } },
+  });
+  await prisma.signature.deleteMany({
+    where: { agreement: { organizationId: { in: orgIds } } },
+  });
+  await prisma.signatureRequest.deleteMany({
+    where: { organizationId: { in: orgIds } },
+  });
+  await prisma.agreementDocument.deleteMany({
+    where: { organizationId: { in: orgIds } },
+  });
   await prisma.auditEvent.deleteMany({
     where: { agreement: { organizationId: { in: orgIds } } },
   });

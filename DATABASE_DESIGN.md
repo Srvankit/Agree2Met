@@ -857,3 +857,11 @@ The seed script (`server/prisma/seed.ts`) includes a strict production guard ref
 - **`organization_reminder_defaults`**: per-org auto-reminder configuration (`enabled`, `signing_reminder_days`, `expiration_reminder_days`, `max_daily_per_signer`, `default_send_hour`).
 - Applied & verified cleanly from empty database across all 9 migrations via `prisma migrate deploy`.
 
+### 5.4 Phase 9 AI Assistant Tables (`20261204060049_phase9_ai_assistant`)
+- **`organization_ai_settings`**: `id`, `organization_id` (`UNIQUE`), `ai_enabled` (default `false`), `enabled_by`, `enabled_at`, `data_notice_version`.
+- **`ai_conversations`**: `id`, `organization_id` (`ON DELETE CASCADE`), `user_id` (`ON DELETE CASCADE`), `title`, `mode`, `agreement_id` (`ON DELETE SET NULL`), `created_at`, `updated_at`. Indexed on `(organization_id, user_id, updated_at)`. Hard-deleted on conversation deletion or user account deletion.
+- **`ai_messages`**: `id`, `conversation_id` (`ON DELETE CASCADE`), `role` (`USER` | `ASSISTANT`), `mode`, `content`, `structured_result` (`Json?`), `provider`, `model`, `input_tokens`, `output_tokens`, `latency_ms`, `status` (`OK` | `ERROR` | `BLOCKED`), `error_code`, `feedback` (`UP` | `DOWN`), `created_at`. Permanently deleted when parent conversation or user account is deleted.
+- **`ai_usage_daily`**: `id`, `organization_id`, `user_id`, `day` (`YYYY-MM-DD`), `request_count`, `input_tokens`, `output_tokens`, `UNIQUE(organization_id, user_id, day)` used for org daily quota aggregation.
+- **`category_checklists`**: `id`, `category_id` (`UNIQUE`), `expected_clauses` (`Json`), `is_system_owned` (default `true`), seeded deterministically for all 9 default categories (`nda`, `msa`, `sow`, `freelance-contract`, `employment-offer`, `commercial-lease`, `partnership-agreement`, `sales-agreement`, `consulting-agreement`).
+- Applied & verified cleanly from empty database across all **10 migrations** via `prisma migrate deploy`.
+

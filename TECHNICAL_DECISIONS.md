@@ -36,6 +36,10 @@
 - [ADR-026: Signer Token Rotation & 10-Minute Cooldown on Automated Reminders](#adr-026-signer-token-rotation--10-minute-cooldown-on-automated-reminders)
 - [ADR-027: Visibility/Focus-Aware ETag Unread Polling vs. WebSockets/SSE](#adr-027-visibilityfocus-aware-etag-unread-polling-vs-websocketssse)
 - [ADR-028: Zod v3 Defense-in-Depth Against GHSA-mrhx-c7xc-m3w5 (Collection/String .max() + Body Limit)](#adr-028-zod-v3-defense-in-depth-against-ghsa-mrhx-c7xc-m3w5-collectionstring-max--body-limit)
+- [ADR-029: AI Provider Adapter Interface (`GeminiProvider` + `FakeProvider`), Configuration Guard & Resilience](#adr-029-ai-provider-adapter-interface-geminiprovider--fakeprovider-configuration-guard--resilience)
+- [ADR-030: Pre-Provider PII Redaction, Secret Exclusion & Delimited Prompt Framing](#adr-030-pre-provider-pii-redaction-secret-exclusion--delimited-prompt-framing)
+- [ADR-031: Deterministic Code-Computed Category Completeness Checklists](#adr-031-deterministic-code-computed-category-completeness-checklists)
+- [ADR-032: AI Hard-Delete Privacy Cascade & Metadata-Only Logging Policy](#adr-032-ai-hard-delete-privacy-cascade--metadata-only-logging-policy)
 - [Shared Contracts Plan & API Synchronization](#shared-contracts-plan--api-synchronization)
 - [Frontend Service to Backend API Mapping](#frontend-service-to-backend-api-mapping)
 
@@ -195,8 +199,8 @@ Integrate the **Google Gemini API** strictly via the **Node.js backend service**
 ### Rationale
 - **Credential Protection:** Frontend never has access to AI API keys.
 - **Output Structuring:** Leveraging structured JSON mode ensures predictable, parseable responses for clause insertion.
-- **Legal Safeguards:** System prompts and UI components mandate that all responses include an explicit disclaimer:  
-  *“Disclaimer: Agree2Met AI provides informational assistance only and does not constitute formal legal advice. Consult licensed legal counsel.”*
+- **Legal Safeguards:** System prompts and server-owned response fields mandate an immutable, un-overridable legal disclaimer:  
+  *“Agree2Met AI provides informational assistance only and does not constitute legal advice. Consult a qualified legal professional.”* plus an explicit source-text grounding note on explain/summarize/review outputs.
 
 ---
 
@@ -594,6 +598,30 @@ Electronic signing requires counterparties (frequently guest users without Agree
 
 ---
 
+## ADR-029: AI Provider Adapter Interface (`GeminiProvider` + `FakeProvider`), Configuration Guard & Resilience
+- **Status:** Accepted (Phase 9)
+- **Decision:** Abstract model invocation behind `AIProvider` (`generate({ system, messages, jsonSchema, maxOutputTokens, temperature, timeoutMs, signal })`) with two concrete implementations: `GeminiProvider` (official `@google/genai` SDK, zero tools/functions, no hard-coded model names in code) and `FakeProvider` (deterministic testing & `AI_PROVIDER=fake` local dev). Calls enforce a 45s `AbortController` timeout, client-disconnect propagation, 1 retry with backoff on 429/5xx/timeout only, 1 JSON repair prompt retry on malformed model output before returning `502 AI_BAD_OUTPUT`, a 5-failure circuit breaker (`503 AI_CIRCUIT_OPEN`), and `503 AI_NOT_CONFIGURED` when key/model are missing.
+
+---
+
+## ADR-030: Pre-Provider PII Redaction, Secret Exclusion & Delimited Prompt Framing
+- **Status:** Accepted (Phase 9)
+- **Decision:** Before building AI prompts, `buildSafeAgreementContext()` selects only non-secret agreement metadata/clauses (never querying `SignatureRequest` invitation tokens, access codes, `AuditEvent` hashes, or S3 storage keys) and strips party names/emails. `redactText()` strips emails, phone numbers, SSNs, and labeled government IDs into `[REDACTED_EMAIL]`, `[REDACTED_PHONE]`, and `[REDACTED_GOV_ID]`. All user inputs and agreement bodies are enclosed inside `<UNTRUSTED_USER_INPUT>` / `<UNTRUSTED_AGREEMENT_DATA>` XML delimiters with system instructions to treat them as inert data only, and structured outputs are stripped/escaped against HTML/XSS and `javascript:` Markdown links.
+
+---
+
+## ADR-031: Deterministic Code-Computed Category Completeness Checklists
+- **Status:** Accepted (Phase 9)
+- **Decision:** Expected sections for each default agreement category are stored in `category_checklists` and evaluated deterministically in application code (`checklist.ts`) via keyword matching against normalized agreement clauses before calling the AI provider. The model receives only the pre-computed missing list to explain rationale and suggest sample clauses; it cannot alter checklist completeness status.
+
+---
+
+## ADR-032: AI Hard-Delete Privacy Cascade & Metadata-Only Logging Policy
+- **Status:** Accepted (Phase 9)
+- **Decision:** Unlike soft-deleted business agreements, `DELETE /ai/conversations/:id` and user account deletion (`DELETE /users/account`) permanently hard-delete `ai_conversations` and child `ai_messages` (`ON DELETE CASCADE`). Backend Pino logs record ONLY operational metadata (`organizationId`, `userId`, `agreementId`, `conversationId`, `mode`, `provider`, `model`, `latencyMs`, `inputTokens`, `outputTokens`, `status`, `errorCode`) and never log prompt text, agreement clauses, or AI replies.
+
+---
+
 ## Shared Contracts Plan & API Synchronization
 
 With both the backend (`server/`) and frontend (`client/`) utilizing TypeScript, Agree2Met establishes a robust shared contract strategy to guarantee schema parity without code duplication:
@@ -676,7 +704,4 @@ The following table maps the frontend service layer (`client/src/services/`) to 
 | **notificationsService.ts** | `list()` / `pollUnreadCount()` / `markRead()` / `markUnread()` / `markAllRead()` / `remove()` | `GET`, `POST`, `DELETE` | `/api/v1/notifications*` | Cursor pagination, `If-None-Match` (`ETag`), read/delete mutations | Paginated items, `{ unreadCount }` / `304 Not Modified` | **Implemented (Phase 8)** |
 | **preferencesService.ts** | `getPreferences()` / `updatePreferences()` | `GET`, `PUT` | `/api/v1/notifications/preferences` | `{ settings, events }` | 14-event matrix, settings & security email policy | **Implemented (Phase 8)** |
 | **remindersService.ts** | `listAgreementReminders()` / `createAgreementReminder()` / `cancelReminder()` / `listOrgReminders()` / `getOrgDefaults()` / `updateOrgDefaults()` | `GET`, `POST`, `PUT`, `DELETE` | `/api/v1/agreements/:id/reminders`, `/api/v1/reminders*`, `/api/v1/organizations/:id/reminder-defaults` | Manual schedule / calendar range / org reminder policy | Reminder items & org reminder defaults | **Implemented (Phase 8)** |
-| **signingService.ts**   | `downloadDocument()` | `POST` | `/api/v1/signing/download` | `{ token }` | `{ downloadUrl, expiresIn }` | **Implemented (Phase 7)** |
-| **aiService** | `draftClause()` | `POST` | `/api/v1/ai/draft-clause` | `{ prompt, category, context }` | `{ clause: { title, body, explanation } }` | Mocked (Target Phase 9) |
-| **aiService** | `analyzeRisk()` | `POST` | `/api/v1/ai/analyze-risks` | `{ agreement_id }` | `{ risks: RiskItem[], disclaimer: string }` | Mocked (Target Phase 9) |
-| **notificationsService**| `listNotifications()`| `GET` | `/api/v1/notifications` | Query: `?read=false` | `{ notifications: Notification[], unread_count }`| Mocked (Target Phase 8) |
+| **aiService.ts** | `draftClause()`, `explainClause()`, `summarize()`, `reviewRisks()`, `chat()`, `listConversations()`, `getOrgAiSettings()`, `updateOrgAiSettings()` | `GET`, `POST`, `PUT`, `PATCH`, `DELETE` | `/api/v1/ai/*`, `/api/v1/organizations/:id/ai-settings` | Prompt / clause / redacted agreement context (`AbortSignal`) | Structured JSON per mode, immutable disclaimer, deterministic checklist gaps | **Implemented (Phase 9)** |

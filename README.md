@@ -1,7 +1,7 @@
 # AGREE2MET — Digital Agreement Management SaaS Platform
 
-[![Phase](https://img.shields.io/badge/Phase-8%20Notifications%20%26%20Reminders-blue.svg)](./IMPLEMENTATION_ROADMAP.md)
-[![Status](https://img.shields.io/badge/Status-Implemented%20(Real--Browser%20Verification%20Pending)-yellow.svg)](./DEVELOPMENT_PROGRESS.md)
+[![Phase](https://img.shields.io/badge/Phase-9%20AI%20Agreement%20Assistant-blue.svg)](./IMPLEMENTATION_ROADMAP.md)
+[![Status](https://img.shields.io/badge/Status-Implemented%20(Real--Browser%20%26%20Live%20AI%20Eval%20Pending)-yellow.svg)](./DEVELOPMENT_PROGRESS.md)
 [![Architecture](https://img.shields.io/badge/Architecture-Decoupled%20Multi--Tier-orange.svg)](./SYSTEM_ARCHITECTURE.md)
 [![Frontend](https://img.shields.io/badge/Frontend-React%2019%20%2B%20TypeScript%20%2B%20Tailwind%20v4-61dafb.svg)](./TECHNICAL_DECISIONS.md#adr-010)
 [![Backend](https://img.shields.io/badge/Backend-Node.js%20(LTS)%20%2B%20Express%20%2B%20TypeScript-339933.svg)](./TECHNICAL_DECISIONS.md#adr-001)
@@ -202,12 +202,15 @@ The frontend Single Page Application is fully built with accessible CSS Modules 
 | `/dev/components` | Living accessible UI component library showcase |
 | `/status` | Diagnostic system health probe calling backend `/api/v1/health` |
 
-### Lint and Production Build
+### Lint, AI Eval and Production Build
 ```powershell
 npm run lint --prefix server
 npm run build --prefix server
 npm run lint --prefix client
 npm run build --prefix client
+
+# Optional live Gemini prompt evaluation (requires AI_PROVIDER=gemini, AI_API_KEY, AI_MODEL)
+npm run ai:eval --prefix server
 ```
 
 ---
