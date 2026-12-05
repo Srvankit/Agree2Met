@@ -333,7 +333,9 @@ export class AttachmentService {
           try {
             req.unpipe(bb);
             bb.destroy();
-          } catch {}
+          } catch {
+            // Ignore stream cleanup failures
+          }
           reject(err);
         };
 

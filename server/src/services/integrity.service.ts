@@ -4,7 +4,7 @@ import { integrityCheckQueue } from '../queues/index.js';
 import { auditService, canonicalStringify } from './audit.service.js';
 import { notificationService, OutboxDispatchItem } from './notification.service.js';
 import { storageService } from './storage.service.js';
-import { AppError, ForbiddenError, NotFoundError } from '../errors/app-error.js';
+import { ForbiddenError, NotFoundError } from '../errors/app-error.js';
 import { logger } from '../utils/logger.js';
 
 export type IntegrityItemStatus = 'OK' | 'MISMATCH' | 'MISSING' | 'ERROR';

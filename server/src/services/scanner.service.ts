@@ -140,9 +140,11 @@ export class ClamAvScanner implements MalwareScanner {
  */
 export class SkippedScanner implements MalwareScanner {
   public async scan(stream: Readable): Promise<ScanResult> {
-    for await (const _chunk of stream) {
-      // Drain stream cleanly
-    }
+    stream.resume();
+    await new Promise<void>((resolve, reject) => {
+      stream.once('end', resolve);
+      stream.once('error', reject);
+    });
     return {
       status: 'SKIPPED',
       engine: 'skipped-local-dev',

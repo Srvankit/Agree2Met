@@ -60,6 +60,7 @@ export function validateAndSanitizeFilename(
   }
 
   // Reject NUL, control characters, path separators, traversal sequences, or bidi/RTL overrides
+  // eslint-disable-next-line no-control-regex
   if (/[\x00-\x1f\x7f]/.test(rawFilename)) {
     throw new AppError('Filename contains invalid control characters.', 400, 'INVALID_FILENAME');
   }
@@ -252,7 +253,9 @@ export function validateZipOfficeFile(
       settled = true;
       try {
         zipfile?.close();
-      } catch {}
+      } catch {
+        // Ignore close errors
+      }
       reject(err);
     };
 

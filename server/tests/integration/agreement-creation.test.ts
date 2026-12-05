@@ -109,6 +109,14 @@ describe('Phase 5 — Agreement Creation Engine Integration Tests', () => {
 
   async function cleanupAgreement(id: string) {
     if (!id) return;
+    await prisma.notification.deleteMany({ where: { agreementId: id } });
+    await prisma.reminder.deleteMany({ where: { agreementId: id } });
+    await prisma.integrityCheck.deleteMany({ where: { agreementId: id } });
+    await prisma.agreementAttachment.deleteMany({ where: { agreementId: id } });
+    await prisma.agreementDocument.deleteMany({ where: { agreementId: id } });
+    await prisma.reviewResponse.deleteMany({ where: { agreementId: id } });
+    await prisma.signature.deleteMany({ where: { agreementId: id } });
+    await prisma.signatureRequest.deleteMany({ where: { agreementId: id } });
     await prisma.auditEvent.deleteMany({ where: { agreementId: id } });
     await prisma.agreementVersion.deleteMany({ where: { agreementId: id } });
     await prisma.agreementClause.deleteMany({ where: { agreementId: id } });

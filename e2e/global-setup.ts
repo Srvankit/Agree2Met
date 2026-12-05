@@ -41,5 +41,56 @@ export default async function globalSetup() {
         child.kill('SIGTERM');
       }
     }
+
+    // Remove temporary E2E-created agreements and test accounts so dev seed counts (e.g. 62 Acme rows) stay deterministic
+    const cleanupScript = `
+      import { PrismaClient } from '@prisma/client';
+      const prisma = new PrismaClient();
+      async function run() {
+        const ags = await prisma.agreement.findMany({
+          where: { title: { startsWith: 'E2E ' } },
+          select: { id: true },
+        });
+        const ids = ags.map((a) => a.id);
+        if (ids.length > 0) {
+          await prisma.notification.deleteMany({ where: { agreementId: { in: ids } } });
+          await prisma.reminder.deleteMany({ where: { agreementId: { in: ids } } });
+          await prisma.integrityCheck.deleteMany({ where: { agreementId: { in: ids } } });
+          await prisma.agreementAttachment.deleteMany({ where: { agreementId: { in: ids } } });
+          await prisma.agreementDocument.deleteMany({ where: { agreementId: { in: ids } } });
+          await prisma.reviewResponse.deleteMany({ where: { agreementId: { in: ids } } });
+          await prisma.signature.deleteMany({ where: { agreementId: { in: ids } } });
+          await prisma.signatureRequest.deleteMany({ where: { agreementId: { in: ids } } });
+          await prisma.auditEvent.deleteMany({ where: { agreementId: { in: ids } } });
+          await prisma.agreementVersion.deleteMany({ where: { agreementId: { in: ids } } });
+          await prisma.agreementClause.deleteMany({ where: { agreementId: { in: ids } } });
+          await prisma.agreementParty.deleteMany({ where: { agreementId: { in: ids } } });
+          await prisma.agreementPaymentTerm.deleteMany({ where: { agreementId: { in: ids } } });
+          await prisma.agreement.deleteMany({ where: { id: { in: ids } } });
+        }
+        const users = await prisma.user.findMany({
+          where: { email: { startsWith: 'e2e-reg-' } },
+          select: { id: true },
+        });
+        const uids = users.map((u) => u.id);
+        if (uids.length > 0) {
+          await prisma.activityLog.deleteMany({ where: { userId: { in: uids } } });
+          await prisma.organizationMember.deleteMany({ where: { userId: { in: uids } } });
+          await prisma.userSession.deleteMany({ where: { userId: { in: uids } } });
+          await prisma.userProfile.deleteMany({ where: { userId: { in: uids } } });
+          await prisma.user.deleteMany({ where: { id: { in: uids } } });
+        }
+        await prisma.organization.deleteMany({ where: { billingEmail: { startsWith: 'e2e-reg-' } } });
+      }
+      run().finally(() => prisma.$disconnect());
+    `;
+    try {
+      execSync(`${process.platform === 'win32' ? 'npx.cmd' : 'npx'} tsx -e "${cleanupScript.replace(/\n/g, ' ').replace(/"/g, '\\"')}"`, {
+        cwd: serverDir,
+        stdio: 'inherit',
+      });
+    } catch (err) {
+      console.warn('Best-effort E2E DB cleanup failed:', err);
+    }
   };
 }

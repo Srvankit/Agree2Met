@@ -8,9 +8,6 @@ import { storageService } from '../../src/services/storage.service.js';
 import { setCustomScannerForTests } from '../../src/services/scanner.service.js';
 import { attachmentService } from '../../src/services/attachment.service.js';
 import { integrityService } from '../../src/services/integrity.service.js';
-import { collaborationService } from '../../src/services/collaboration.service.js';
-import { signingService } from '../../src/services/signing.service.js';
-import { auditService } from '../../src/services/audit.service.js';
 import { logger } from '../../src/utils/logger.js';
 import { env } from '../../src/config/env.js';
 
@@ -250,7 +247,8 @@ describe('Phase 10 Integration — Uploads, Scanner, Portal, Restore/Diff, Integ
     // Infected scan result -> 422 & nothing persisted
     setCustomScannerForTests({
       async scan(stream) {
-        for await (const _ of stream) {}
+        stream.resume();
+        await new Promise<void>((resolve) => stream.once('end', resolve));
         return { status: 'INFECTED', engine: 'test-clam', threatName: 'EICAR', scannedAt: new Date() };
       },
     });
@@ -266,7 +264,8 @@ describe('Phase 10 Integration — Uploads, Scanner, Portal, Restore/Diff, Integ
     // Clean scanner with real PNG containing EXIF marker
     setCustomScannerForTests({
       async scan(stream) {
-        for await (const _ of stream) {}
+        stream.resume();
+        await new Promise<void>((resolve) => stream.once('end', resolve));
         return { status: 'CLEAN', engine: 'test-clam', scannedAt: new Date() };
       },
     });
