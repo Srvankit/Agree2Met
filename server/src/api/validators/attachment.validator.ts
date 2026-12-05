@@ -45,6 +45,11 @@ export const listDocumentsLibraryQuerySchema = z.object({
   search: z.string().trim().max(200).optional(),
 });
 
+export const getVersionParamsSchema = z.object({
+  id: z.string().uuid('Invalid agreement ID'),
+  versionNumber: z.coerce.number().int().positive('Version number must be positive'),
+});
+
 export const versionRestoreBodySchema = z.object({
   titleSuffix: z.string().trim().max(80).optional(),
 });

@@ -30,6 +30,8 @@ export class StorageService {
         secretAccessKey: env.STORAGE_SECRET_KEY,
       },
       forcePathStyle: true, // Crucial for S3-compatible local services (MinIO, Zenko)
+      requestChecksumCalculation: 'WHEN_REQUIRED',
+      responseChecksumValidation: 'WHEN_REQUIRED',
     });
   }
 

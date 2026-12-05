@@ -5,6 +5,7 @@ import { collaborationService } from '../services/collaboration.service.js';
 import { reminderService } from '../services/reminder.service.js';
 import { notificationService } from '../services/notification.service.js';
 import { attachmentService } from '../services/attachment.service.js';
+import { integrityService } from '../services/integrity.service.js';
 import { pdfGenerationService } from './pdf.worker.js';
 import { logger } from '../utils/logger.js';
 
@@ -14,6 +15,7 @@ export const JOB_DUE_REMINDERS = 'process-due-reminders';
 export const JOB_SWEEP_NOTIFICATIONS = 'sweep-deferred-notifications';
 export const JOB_RETENTION_PURGE = 'purge-old-notifications';
 export const JOB_PURGE_ATTACHMENTS = 'purge-expired-attachments';
+export const JOB_ROLLING_INTEGRITY_CHECK = 'rolling-completed-integrity-check';
 
 /**
  * Registers repeatable BullMQ schedules on cron-scheduler-queue.
@@ -73,6 +75,15 @@ export async function registerCronSchedules(): Promise<void> {
     }
   );
 
+  await cronSchedulerQueue.add(
+    JOB_ROLLING_INTEGRITY_CHECK,
+    {},
+    {
+      repeat: { pattern: '0 */6 * * *' }, // Every 6h rolling verification of COMPLETED agreements
+      jobId: 'rolling-integrity-check',
+    }
+  );
+
   logger.info('Registered repeatable BullMQ cron schedules');
 }
 
@@ -99,6 +110,9 @@ export function createCronWorker(): Worker {
       }
       if (job.name === JOB_PURGE_ATTACHMENTS) {
         return attachmentService.purgeExpiredDeletedAttachments(100);
+      }
+      if (job.name === JOB_ROLLING_INTEGRITY_CHECK) {
+        return integrityService.runRollingCompletedIntegrityChecks(15);
       }
       logger.warn({ jobName: job.name, jobId: job.id }, 'Unhandled cron job name');
       return { skipped: true };

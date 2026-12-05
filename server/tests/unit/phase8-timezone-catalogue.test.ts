@@ -63,8 +63,8 @@ describe('Sub-Phase 8B/8C — Timezone/DST Helpers & Notification Event Catalogu
     expect(noDefer).toBeNull();
   });
 
-  it('exposes the typed 14-event notification catalogue and enforces relative-path deep link validation', () => {
-    expect(NOTIFICATION_EVENT_TYPES).toHaveLength(14);
+  it('exposes the typed 15-event notification catalogue and enforces relative-path deep link validation', () => {
+    expect(NOTIFICATION_EVENT_TYPES).toHaveLength(15);
     for (const evt of NOTIFICATION_EVENT_TYPES) {
       expect(NOTIFICATION_EVENT_CATALOGUE[evt]).toBeDefined();
       expect(NOTIFICATION_EVENT_CATALOGUE[evt].label.length).toBeGreaterThan(2);

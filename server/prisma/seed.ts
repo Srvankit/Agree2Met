@@ -9,7 +9,7 @@
 import { PrismaClient } from '@prisma/client';
 import argon2 from 'argon2';
 import crypto from 'crypto';
-import { auditService } from '../src/services/audit.service.js';
+import { auditService, canonicalStringify } from '../src/services/audit.service.js';
 import { storageService } from '../src/services/storage.service.js';
 import { DEFAULT_CATEGORY_CHECKLISTS } from '../src/constants/ai-checklists.js';
 
@@ -528,7 +528,7 @@ export async function main() {
         ],
         paymentTerms: amount ? { totalAmount: amount, currency: 'USD', paymentSchedule: 'MILESTONE', billingNotes: 'Standard invoicing terms.' } : null,
       };
-      const contentHash = crypto.createHash('sha256').update(JSON.stringify(snapshotPayload)).digest('hex');
+      const contentHash = crypto.createHash('sha256').update(canonicalStringify(snapshotPayload)).digest('hex');
 
       await prisma.agreementVersion.create({
         data: {
@@ -708,7 +708,7 @@ export async function main() {
       parties: [{ name: 'Hank Scorpio', email: 'hank@globex.com', role: 'SIGNER', partyType: 'INTERNAL', signingSequence: 1 }],
       clauses: [{ sectionNumber: '1.0', title: 'Scope of Project Vulcan', content: 'Secret project terms.', isMandatory: true, displayOrder: 1 }],
     };
-    const glxContentHash = crypto.createHash('sha256').update(JSON.stringify(glxPayload)).digest('hex');
+    const glxContentHash = crypto.createHash('sha256').update(canonicalStringify(glxPayload)).digest('hex');
     await prisma.agreementVersion.create({
       data: {
         agreementId: glxAgreement.id,
