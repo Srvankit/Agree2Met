@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { prisma } from '../config/db.js';
 import { env } from '../config/env.js';
 import { storageService } from './storage.service.js';
+import { attachmentService } from './attachment.service.js';
 import { auditService } from './audit.service.js';
 import { notificationService, OutboxDispatchItem } from './notification.service.js';
 import { reminderService } from './reminder.service.js';
@@ -319,9 +320,9 @@ export class SigningService {
     }
 
     const content = (sigReq.agreementVersion.content as any) || {};
-    const readyExecutedDoc =
+    const [readyExecutedDoc, activeAttachments] = await Promise.all([
       sigReq.agreement.status === 'COMPLETED'
-        ? await prisma.agreementDocument.findFirst({
+        ? prisma.agreementDocument.findFirst({
             where: {
               agreementId: sigReq.agreementId,
               documentType: 'EXECUTED_PDF',
@@ -329,7 +330,16 @@ export class SigningService {
             },
             select: { id: true },
           })
-        : null;
+        : Promise.resolve(null),
+      prisma.agreementAttachment.findMany({
+        where: {
+          agreementId: sigReq.agreementId,
+          deletedAt: null,
+          scanStatus: { in: ['CLEAN', 'SKIPPED'] },
+        },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      }),
+    ]);
 
     return {
       requiresAccessCode: false,
@@ -345,6 +355,7 @@ export class SigningService {
       parties: content.parties || [],
       clauses: content.clauses || [],
       paymentTerms: content.paymentTerms || null,
+      attachments: activeAttachments.map((att) => attachmentService.formatAttachment(att)),
       participant: {
         id: sigReq.agreementPartyId,
         name: sigReq.party.name,
@@ -1277,6 +1288,59 @@ export class SigningService {
       fileSizeBytes: doc.fileSizeBytes ? Number(doc.fileSizeBytes) : null,
       sha256: doc.sha256,
     };
+  }
+
+  /**
+   * Generates a 5-minute presigned download/preview URL for an agreement attachment accessible
+   * to a valid invitation holder (logs ACTOR_TYPE: PARTY audit event).
+   */
+  public async getAttachmentDownloadUrl(
+    token: string,
+    attachmentId: string,
+    disposition: 'inline' | 'attachment' = 'attachment',
+    ipAddress?: string,
+    userAgent?: string,
+  ) {
+    if (!token) {
+      throw new AppError(GENERIC_INVALID_LINK_MESSAGE, 404, 'INVALID_LINK');
+    }
+
+    const tokenHash = this.hashToken(token);
+    const sigReq = await prisma.signatureRequest.findUnique({
+      where: { invitationTokenHash: tokenHash },
+      include: { agreement: true, party: true },
+    });
+
+    if (!sigReq || sigReq.status === 'REVOKED' || sigReq.agreement.deletedAt !== null) {
+      throw new AppError(GENERIC_INVALID_LINK_MESSAGE, 404, 'INVALID_LINK');
+    }
+
+    if (
+      sigReq.status === 'EXPIRED' ||
+      (sigReq.tokenExpiresAt && sigReq.tokenExpiresAt < new Date() && sigReq.status !== 'SIGNED')
+    ) {
+      throw new AppError(GENERIC_INVALID_LINK_MESSAGE, 404, 'INVALID_LINK');
+    }
+
+    if (sigReq.accessCodeHash && !sigReq.consentedAt && sigReq.status !== 'SIGNED') {
+      throw new UnauthorizedError('Session verification is required before downloading attachments.');
+    }
+
+    return attachmentService.downloadAttachmentForSigningParty(
+      {
+        agreementId: sigReq.agreementId,
+        organizationId: sigReq.organizationId,
+        agreementPartyId: sigReq.agreementPartyId,
+        party: {
+          name: sigReq.party.name,
+          email: sigReq.party.email,
+        },
+      },
+      attachmentId,
+      disposition,
+      ipAddress,
+      userAgent,
+    );
   }
 }
 

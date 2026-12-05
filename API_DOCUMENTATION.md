@@ -1012,4 +1012,39 @@ All `/api/v1/ai/*` endpoints require `authenticate`, `requireOrgMember`, CSRF he
 | `GET` | `/api/v1/organizations/:id/ai-settings` | Any active member of `:id` | Returns `aiEnabled`, `dataNoticeVersion`, privacy disclosure, and configured quota limits |
 | `PUT` | `/api/v1/organizations/:id/ai-settings` | `OWNER` or `ADMIN` of `:id` | Toggles `aiEnabled` (`enabledBy`, `enabledAt`, `dataNoticeVersion`) and writes `ActivityLog` |
 
+---
+
+## 12. Advanced Document Management, Version Diff/Restore & Integrity APIs (Phase 10)
+
+All authenticated endpoints require `authenticate`, `requireOrgMember` (except `/organizations/:id/storage-settings`, which checks direct membership in `:id`), `X-Requested-With: XMLHttpRequest`, and double-submit `X-CSRF-Token` headers on mutating routes. Responses enforce `X-Content-Type-Options: nosniff` and `Cache-Control: private, no-store` on presigned downloads.
+
+### Attachment & Storage Error Codes
+| HTTP | Code | Meaning |
+|---|---|---|
+| `400` | `INVALID_FILE_TYPE` / `VALIDATION_ERROR` | Disallowed extension, `.svg`, spoofed magic bytes, password-protected PDF, OOXML macro/XXE/OLE/External rel, zip bomb (`>50MB` uncompressed or `>50:1` ratio), or unsafe filename |
+| `409` | `NOT_EDITABLE` | Upload or delete attempted after agreement left `DRAFT` / `PENDING_REVIEW` |
+| `409` | `QUOTA_EXCEEDED` / `MAX_ATTACHMENTS_REACHED` | Organization byte quota or 20-attachment-per-agreement limit reached |
+| `409` | `DUPLICATE_ATTACHMENT` | Active non-deleted attachment with identical SHA-256 already exists on agreement |
+| `413` | `FILE_TOO_LARGE` | Streamed multipart upload exceeded org `maxUploadBytes` (default 10 MB) aborted mid-stream |
+| `422` | `MALWARE_DETECTED` | Uploaded file flagged by ClamAV (`INFECTED`) and purged from S3 |
+| `503` | `SCANNER_UNAVAILABLE` | `SCANNER_MODE=clamav` configured but ClamAV daemon could not complete `INSTREAM` scan |
+
+### Endpoints
+| Method | Path | Role / Access | Description |
+|---|---|---|---|
+| `POST` | `/api/v1/agreements/:id/attachments` | `OWNER`, `ADMIN`, `MEMBER` (`DRAFT`/`PENDING_REVIEW` only) | Streamed `busboy` multipart upload (`file`, ≤org limit) with early magic-byte check, `yauzl`/PDF/image sanitization, optional ClamAV `INSTREAM` scan, and SHA-256 manifest |
+| `GET` | `/api/v1/agreements/:id/attachments` | Any org member (`VIEWER`+) | Lists active attachments with sanitized filenames, scan status, byte sizes, and SHA-256 checksums |
+| `GET` | `/api/v1/agreements/:id/attachments/:attachmentId/download` | Any org member (`VIEWER`+) | Generates short-lived presigned S3 URL (`ExpiresIn <= 300s`); accepts `?disposition=inline` or `attachment` (`ResponseContentType` + RFC 5987 `ResponseContentDisposition`) |
+| `DELETE` | `/api/v1/agreements/:id/attachments/:attachmentId` | `OWNER`, `ADMIN`, `MEMBER` (`DRAFT`/`PENDING_REVIEW` only) | Soft-deletes attachment (`deletedAt` + org `purgeRetentionDays` retention before BullMQ S3 purge) and appends audit event |
+| `GET` | `/api/v1/documents/library` | Any org member (`VIEWER`+) | Unified paginated repository combining generated `PDF`s and `ATTACHMENT`s (`?kind=ALL|PDF|ATTACHMENT&search=&status=&page=&limit=`) |
+| `GET` | `/api/v1/documents/storage-usage` | Any org member (`VIEWER`+) | Returns org used bytes, breakdown (`attachmentsBytes`, `documentsBytes`), counts, `quotaBytes`, `maxUploadBytes`, and `percentUsed` |
+| `GET` | `/api/v1/organizations/:id/storage-settings` | Active member of `:id` | Returns org quota (`storageQuotaBytes`), `maxUploadBytes`, and `purgeRetentionDays` |
+| `PUT` | `/api/v1/organizations/:id/storage-settings` | `OWNER` or `ADMIN` of `:id` | Updates storage quota/upload ceiling/retention days and writes `ActivityLog` entry |
+| `POST` | `/api/v1/signing/attachments/:attachmentId/download` | Public signer with valid portal token (`POST` body `{ token }`) | Issues ≤300s presigned attachment download URL for an agreement's attached exhibits (`actorType: 'PARTY'`) |
+| `GET` | `/api/v1/agreements/:id/versions/compare` | Any org member (`VIEWER`+) | Structured clause diff (`ADDED`, `REMOVED`, `MODIFIED`, `UNCHANGED`, word-level segments) and metadata delta (`?v1=&v2=`) |
+| `POST` | `/api/v1/agreements/:id/versions/:versionNumber/restore` | `OWNER`, `ADMIN`, `MEMBER` | Restores version `vN` as an independent **new `DRAFT`** agreement (idempotent via `Idempotency-Key`; omits signatures/audit/attachments) |
+| `POST` | `/api/v1/agreements/:id/integrity-check` | `OWNER`, `ADMIN`, `MEMBER` | Enqueues async `integrity-check-queue` verification (streamed S3 SHA-256, `contentHash`, audit `seq` chain continuity; `INTEGRITY_ALERT` on mismatch) |
+| `GET` | `/api/v1/agreements/:id/integrity-checks` | Any org member (`VIEWER`+) | Lists recorded `IntegrityCheck` runs (`overallResult`: `OK`, `MISMATCH`, `MISSING`, `ERROR`) |
+
+
 

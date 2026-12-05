@@ -6,8 +6,10 @@ import {
   HeadBucketCommand,
   CreateBucketCommand,
   PutBucketAclCommand,
+  PutBucketCorsCommand,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { createHash } from 'crypto';
 import { env } from '../config/env.js';
 import { logger } from '../utils/logger.js';
 import { Readable } from 'stream';
@@ -30,6 +32,8 @@ export class StorageService {
         secretAccessKey: env.STORAGE_SECRET_KEY,
       },
       forcePathStyle: true, // Crucial for S3-compatible local services (MinIO, Zenko)
+      requestChecksumCalculation: 'WHEN_REQUIRED',
+      responseChecksumValidation: 'WHEN_REQUIRED',
     });
   }
 
@@ -37,6 +41,7 @@ export class StorageService {
     if (this.bucketChecked) return;
     try {
       await this.client.send(new HeadBucketCommand({ Bucket: this.bucket }));
+      await this.ensureCorsBestEffort();
       this.bucketChecked = true;
     } catch (err: any) {
       if (err.name === 'NotFound' || err.$metadata?.httpStatusCode === 404) {
@@ -51,6 +56,7 @@ export class StorageService {
           } catch {
             // Ignore if ACL command is unsupported on mock server
           }
+          await this.ensureCorsBestEffort();
           this.bucketChecked = true;
           logger.info(`Private bucket '${this.bucket}' created successfully.`);
         } catch (createErr) {
@@ -60,6 +66,49 @@ export class StorageService {
       } else {
         logger.error({ err }, `Error checking bucket '${this.bucket}'`);
       }
+    }
+  }
+
+  private async ensureCorsBestEffort(): Promise<void> {
+    try {
+      const origins = Array.from(
+        new Set(
+          [env.CLIENT_URL, 'http://localhost:5173', 'http://127.0.0.1:5173']
+            .filter(Boolean)
+            .map((o) => String(o).trim()),
+        ),
+      );
+      const corsCmd = new PutBucketCorsCommand({
+        Bucket: this.bucket,
+        CORSConfiguration: {
+          CORSRules: [
+            {
+              AllowedOrigins: origins,
+              AllowedMethods: ['GET', 'HEAD'],
+              AllowedHeaders: ['*'],
+              ExposeHeaders: ['Content-Length', 'Content-Range', 'Accept-Ranges'],
+              MaxAgeSeconds: 300,
+            },
+          ],
+        },
+      });
+      // Zenko CloudServer requires Content-MD5 and rejects flexible CRC32 trailers on PutBucketCors
+      corsCmd.middlewareStack.add(
+        (next) => async (args: any) => {
+          if (args?.request?.body) {
+            delete args.request.headers['x-amz-checksum-crc32'];
+            delete args.request.headers['x-amz-sdk-checksum-algorithm'];
+            args.request.headers['content-md5'] = createHash('md5')
+              .update(args.request.body)
+              .digest('base64');
+          }
+          return next(args);
+        },
+        { step: 'build', priority: 'low' },
+      );
+      await this.client.send(corsCmd);
+    } catch (corsErr) {
+      logger.debug({ corsErr }, 'Best-effort S3 bucket CORS configuration skipped');
     }
   }
 
@@ -80,19 +129,40 @@ export class StorageService {
     await this.client.send(command);
   }
 
-  public async getObject(key: string): Promise<Buffer> {
+  public async putStream(
+    key: string,
+    stream: Readable,
+    contentLength: number,
+    contentType: string = 'application/octet-stream',
+    abortSignal?: AbortSignal,
+  ): Promise<void> {
+    await this.ensureBucket();
+    const command = new PutObjectCommand({
+      Bucket: this.bucket,
+      Key: key,
+      Body: stream,
+      ContentLength: contentLength,
+      ContentType: contentType,
+      ACL: 'private',
+    });
+    await this.client.send(command, abortSignal ? { abortSignal } : undefined);
+  }
+
+  public async getObjectStream(key: string): Promise<Readable> {
     await this.ensureBucket();
     const command = new GetObjectCommand({
       Bucket: this.bucket,
       Key: key,
     });
     const response = await this.client.send(command);
-
     if (!response.Body) {
       throw new Error(`Empty body returned for object key: ${key}`);
     }
+    return response.Body as Readable;
+  }
 
-    const stream = response.Body as Readable;
+  public async getObject(key: string): Promise<Buffer> {
+    const stream = await this.getObjectStream(key);
     const chunks: Buffer[] = [];
     for await (const chunk of stream) {
       chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
@@ -109,13 +179,25 @@ export class StorageService {
     await this.client.send(command);
   }
 
-  public async getPresignedUrl(key: string, expiresInSeconds: number = 300): Promise<string> {
+  public async getPresignedUrl(
+    key: string,
+    expiresInSeconds: number = 300,
+    options?: {
+      responseContentType?: string;
+      responseContentDisposition?: string;
+    },
+  ): Promise<string> {
     await this.ensureBucket();
+    const ttl = Math.min(Math.max(Math.floor(expiresInSeconds), 1), 300);
     const command = new GetObjectCommand({
       Bucket: this.bucket,
       Key: key,
+      ...(options?.responseContentType ? { ResponseContentType: options.responseContentType } : {}),
+      ...(options?.responseContentDisposition
+        ? { ResponseContentDisposition: options.responseContentDisposition }
+        : {}),
     });
-    return getSignedUrl(this.client, command, { expiresIn: expiresInSeconds });
+    return getSignedUrl(this.client, command, { expiresIn: ttl });
   }
 
   public async getPresignedUploadUrl(

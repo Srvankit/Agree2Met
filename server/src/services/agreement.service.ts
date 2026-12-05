@@ -25,53 +25,94 @@ import {
   BulkAgreementActionInput,
 } from '../validators/agreement.validator.js';
 
+export interface SnapshotAttachmentManifestEntry {
+  id: string;
+  sanitizedFilename: string;
+  sha256: string;
+  fileSizeBytes: number;
+}
+
+/**
+ * Constructs canonical snapshot payload for agreement versioning.
+ * - canonicalVersion 1 (legacy Phase 5): agreement metadata, parties, clauses, payment terms.
+ * - canonicalVersion 2 (Phase 10+): adds deterministic manifest of active attachments.
+ */
+export function buildVersionSnapshotPayload(
+  agreement: any,
+  canonicalVersion: number = 1,
+  attachments: SnapshotAttachmentManifestEntry[] = [],
+) {
+  const basePayload: Record<string, any> = {
+    title: agreement.title,
+    description: agreement.description || null,
+    categoryId: agreement.categoryId,
+    signingOrder: agreement.signingOrder,
+    effectiveDate: agreement.effectiveDate
+      ? typeof agreement.effectiveDate === 'string'
+        ? agreement.effectiveDate
+        : agreement.effectiveDate.toISOString().split('T')[0]
+      : null,
+    expirationDate: agreement.expirationDate
+      ? typeof agreement.expirationDate === 'string'
+        ? agreement.expirationDate
+        : agreement.expirationDate.toISOString().split('T')[0]
+      : null,
+    parties: (agreement.parties || []).map((p: any) => ({
+      name: p.name,
+      companyName: p.companyName || null,
+      email: p.email,
+      phone: p.phone || null,
+      role: p.role || 'SIGNER',
+      partyType: p.partyType || 'COUNTERPARTY',
+      signingSequence: p.signingSequence || 1,
+    })),
+    clauses: (agreement.clauses || []).map((c: any) => ({
+      sectionNumber: c.sectionNumber || '1.0',
+      title: c.title,
+      content: c.content,
+      isStandardClause: c.isStandardClause ?? true,
+      isMandatory: c.isMandatory ?? true,
+      displayOrder: c.displayOrder,
+    })),
+    paymentTerms: agreement.paymentTerms
+      ? {
+          totalAmount: agreement.paymentTerms.totalAmount != null ? Number(agreement.paymentTerms.totalAmount) : null,
+          currency: agreement.paymentTerms.currency || 'USD',
+          paymentSchedule: agreement.paymentTerms.paymentSchedule || 'MILESTONE',
+          billingNotes: agreement.paymentTerms.billingNotes || null,
+          milestones: agreement.paymentTerms.milestones || [],
+        }
+      : null,
+  };
+
+  if (canonicalVersion >= 2) {
+    basePayload.attachments = [...attachments]
+      .map((a) => ({
+        id: a.id,
+        sanitizedFilename: a.sanitizedFilename,
+        sha256: a.sha256,
+        fileSizeBytes: Number(a.fileSizeBytes),
+      }))
+      .sort((a, b) => a.id.localeCompare(b.id));
+  }
+
+  return basePayload;
+}
+
+export function computeVersionSnapshotHash(payload: any): string {
+  return crypto.createHash('sha256').update(canonicalStringify(payload)).digest('hex');
+}
+
 export class AgreementService {
   /**
    * Constructs canonical snapshot payload for agreement versioning.
    */
-  private createSnapshotPayload(agreement: any) {
-    return {
-      title: agreement.title,
-      description: agreement.description || null,
-      categoryId: agreement.categoryId,
-      signingOrder: agreement.signingOrder,
-      effectiveDate: agreement.effectiveDate
-        ? (typeof agreement.effectiveDate === 'string'
-            ? agreement.effectiveDate
-            : agreement.effectiveDate.toISOString().split('T')[0])
-        : null,
-      expirationDate: agreement.expirationDate
-        ? (typeof agreement.expirationDate === 'string'
-            ? agreement.expirationDate
-            : agreement.expirationDate.toISOString().split('T')[0])
-        : null,
-      parties: (agreement.parties || []).map((p: any) => ({
-        name: p.name,
-        companyName: p.companyName || null,
-        email: p.email,
-        phone: p.phone || null,
-        role: p.role || 'SIGNER',
-        partyType: p.partyType || 'COUNTERPARTY',
-        signingSequence: p.signingSequence || 1,
-      })),
-      clauses: (agreement.clauses || []).map((c: any) => ({
-        sectionNumber: c.sectionNumber || '1.0',
-        title: c.title,
-        content: c.content,
-        isStandardClause: c.isStandardClause ?? true,
-        isMandatory: c.isMandatory ?? true,
-        displayOrder: c.displayOrder,
-      })),
-      paymentTerms: agreement.paymentTerms
-        ? {
-            totalAmount: agreement.paymentTerms.totalAmount != null ? Number(agreement.paymentTerms.totalAmount) : null,
-            currency: agreement.paymentTerms.currency || 'USD',
-            paymentSchedule: agreement.paymentTerms.paymentSchedule || 'MILESTONE',
-            billingNotes: agreement.paymentTerms.billingNotes || null,
-            milestones: agreement.paymentTerms.milestones || [],
-          }
-        : null,
-    };
+  private createSnapshotPayload(
+    agreement: any,
+    canonicalVersion: number = 1,
+    attachments: SnapshotAttachmentManifestEntry[] = [],
+  ) {
+    return buildVersionSnapshotPayload(agreement, canonicalVersion, attachments);
   }
 
   /**
@@ -84,8 +125,23 @@ export class AgreementService {
     snapshotData: any,
     changeSummary: string = 'Version snapshot'
   ) {
-    const payload = this.createSnapshotPayload(snapshotData);
-    const contentHash = crypto.createHash('sha256').update(canonicalStringify(payload)).digest('hex');
+    const activeAttachments = await tx.agreementAttachment.findMany({
+      where: { agreementId, deletedAt: null },
+      select: { id: true, sanitizedFilename: true, sha256: true, fileSizeBytes: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    const canonicalVersion = activeAttachments.length > 0 ? 2 : 1;
+    const payload = this.createSnapshotPayload(
+      snapshotData,
+      canonicalVersion,
+      activeAttachments.map((a) => ({
+        id: a.id,
+        sanitizedFilename: a.sanitizedFilename,
+        sha256: a.sha256,
+        fileSizeBytes: Number(a.fileSizeBytes),
+      })),
+    );
+    const contentHash = computeVersionSnapshotHash(payload);
 
     // Get next version number
     const lastVersion = await tx.agreementVersion.findFirst({
@@ -99,6 +155,7 @@ export class AgreementService {
       data: {
         agreementId,
         versionNumber,
+        canonicalVersion,
         content: payload,
         contentHash,
         createdBy: userId,

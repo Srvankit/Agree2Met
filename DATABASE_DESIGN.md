@@ -865,3 +865,13 @@ The seed script (`server/prisma/seed.ts`) includes a strict production guard ref
 - **`category_checklists`**: `id`, `category_id` (`UNIQUE`), `expected_clauses` (`Json`), `is_system_owned` (default `true`), seeded deterministically for all 9 default categories (`nda`, `msa`, `sow`, `freelance-contract`, `employment-offer`, `commercial-lease`, `partnership-agreement`, `sales-agreement`, `consulting-agreement`).
 - Applied & verified cleanly from empty database across all **10 migrations** via `prisma migrate deploy`.
 
+### 5.5 Phase 10 Document Management, Integrity & Search Indexes (`20261205050500_phase10_document_management`)
+- **Extensions:** `pg_trgm` and `btree_gin` declared via Prisma `postgresqlExtensions` and created idempotently in migration SQL.
+- **Composite GIN Trigram Indexes:** `idx_agreements_org_title_trgm`, `idx_agreements_org_ref_trgm`, `idx_agreement_parties_name_trgm`, and `idx_agreement_parties_company_trgm` (`(organization_id uuid_ops, col gin_trgm_ops)` / `(agreement_id uuid_ops, col gin_trgm_ops)`), restoring sub-10ms 25k-row search performance.
+- **`agreement_versions.canonical_version`:** Defaults to `1`; snapshots created or sealed after Phase 10 use `canonical_version = 2` embedding non-empty `attachments` manifests in hashed snapshot payloads while preserving backwards-compatible verification of legacy `v1` snapshots.
+- **`agreement_attachments`**: `id`, `organization_id`, `agreement_id`, `agreement_version_id`, `uploaded_by`, `original_filename`, `sanitized_filename`, `mime_type`, `file_size_bytes` (`BigInt`), `storage_key`, `sha256`, `scan_status` (`PENDING` | `CLEAN` | `INFECTED` | `ERROR` | `SKIPPED`), `scanned_at`, `deleted_at`, `created_at`. Partial unique index `uq_agreement_attachment_active_sha256` on `(agreement_id, sha256) WHERE deleted_at IS NULL` prevents duplicate active uploads while allowing re-upload after soft deletion.
+- **`integrity_checks`**: `id`, `organization_id`, `agreement_id`, `requested_by`, `status` (`PENDING` | `RUNNING` | `COMPLETED` | `FAILED`), `overall_result` (`OK` | `MISMATCH` | `MISSING` | `ERROR`), `results` (`Json`), `started_at`, `completed_at`, `created_at`.
+- **`organization_storage_settings`**: `id`, `organization_id` (`UNIQUE`), `storage_quota_bytes` (`BigInt`, default `1073741824`), `purge_retention_days` (default `30`), `max_upload_bytes` (`BigInt`, default `10485760`), `updated_by`, `updated_at`.
+- Applied & verified cleanly from empty database across all **11 migrations** via `prisma migrate deploy`.
+
+

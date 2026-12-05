@@ -121,10 +121,7 @@ export const aiService = {
       'review-risks': '/ai/review-risks',
       chat: '/ai/chat',
     };
-    const res = await apiClient.post(endpointMap[mode], payload, {
-      headers: orgHeaders(organizationId),
-      signal,
-    });
+    const res = await apiClient.post(endpointMap[mode], payload, orgHeaders(organizationId), signal);
     if (organizationId) {
       conversationsCacheByOrg.delete(organizationId);
     }

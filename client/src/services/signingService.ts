@@ -54,6 +54,14 @@ export interface SigningSession {
   hasSigned?: boolean;
   finalizingDocument?: boolean;
   contentHash?: string;
+  attachments?: Array<{
+    id: string;
+    sanitizedFilename: string;
+    mimeType: string;
+    fileSizeBytes: number;
+    sha256: string;
+    scanStatus: string;
+  }>;
   document: SigningDocumentSnapshot;
   consentText: string;
   identityNotice?: string;
@@ -193,6 +201,7 @@ export const signingService = {
       hasSigned: d.participant?.status === 'SIGNED' || !!d.participant?.signedAt,
       finalizingDocument: !!d.finalizingDocument,
       contentHash: d.contentHash,
+      attachments: d.attachments || [],
       document: {
         id: d.agreementId,
         referenceNumber: d.referenceNumber,
@@ -327,6 +336,34 @@ export const signingService = {
         'X-Signing-Token': token,
       },
       body: { token },
+    });
+
+    return res.data;
+  },
+
+  async downloadAttachment(
+    token: string,
+    attachmentId: string,
+    disposition: 'inline' | 'attachment' = 'attachment'
+  ): Promise<{ downloadUrl: string; filename: string; mimeType: string; fileSizeBytes: number; sha256: string }> {
+    if (!this.isReal()) {
+      return {
+        downloadUrl: '#',
+        filename: 'attachment.pdf',
+        mimeType: 'application/pdf',
+        fileSizeBytes: 0,
+        sha256: '',
+      };
+    }
+
+    const res = await request<{
+      data: { downloadUrl: string; filename: string; mimeType: string; fileSizeBytes: number; sha256: string };
+    }>(`/signing/attachments/${attachmentId}/download`, {
+      method: 'POST',
+      headers: {
+        'X-Signing-Token': token,
+      },
+      body: { token, disposition },
     });
 
     return res.data;

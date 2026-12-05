@@ -1,12 +1,13 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link } from '@tanstack/react-router';
-import { Save, Download, Trash2, Monitor, LogOut, ShieldAlert, Bell, Clock, Sparkles } from 'lucide-react';
+import { Save, Download, Trash2, Monitor, LogOut, ShieldAlert, Bell, Clock, Sparkles, HardDrive } from 'lucide-react';
 import { useWorkspace } from '../context/Workspace';
 import { Button, Input, Select, Modal, Badge, Skeleton } from '../components/demo/ui';
 import { download } from '../services/mock';
 import { preferencesService } from '../services/preferencesService';
 import { remindersService } from '../services/remindersService';
 import { aiService } from '../services/aiService';
+import { attachmentsService } from '../services/attachmentsService';
 import { isServiceReal } from '../services/serviceMode';
 import s from './pages.module.css';
 
@@ -37,6 +38,7 @@ export function Settings() {
   const isPrefReal = isRealSession && preferencesService.isReal();
   const isRemReal = isRealSession && remindersService.isReal();
   const isAiReal = isRealSession && isServiceReal('ai');
+  const isStorageReal = isRealSession && attachmentsService.isReal();
   const isOrgAdmin = ['OWNER', 'ADMIN'].includes((user?.role || data.demoRole || '').toUpperCase());
 
   const [prefLoading, setPrefLoading] = useState(false);
@@ -73,6 +75,14 @@ export function Settings() {
     limits: { userPerHour: 20, orgPerDay: 200, maxInputChars: 60000 },
   });
   const [confirmAiNoticeAck, setConfirmAiNoticeAck] = useState(false);
+
+  const [storageLoading, setStorageLoading] = useState(false);
+  const [storageSaving, setStorageSaving] = useState(false);
+  const [storageSettings, setStorageSettings] = useState({
+    storageQuotaMb: 1024,
+    maxUploadMb: 10,
+    purgeRetentionDays: 30,
+  });
 
   const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   const timezoneOptions = Array.from(new Set([browserTz, ...COMMON_TIMEZONES])).map((tz) => ({
@@ -134,7 +144,24 @@ export function Settings() {
     }
   }, [isAiReal, data.org]);
 
-  // Clear & refetch org-scoped preferences, reminder defaults, and AI settings when organization changes
+  const loadOrgStorageSettings = useCallback(async () => {
+    if (!isStorageReal || !data.org) return;
+    setStorageLoading(true);
+    try {
+      const res = await attachmentsService.getOrgStorageSettings(data.org);
+      setStorageSettings({
+        storageQuotaMb: Math.max(10, Math.round((res.storageQuotaBytes || 1073741824) / (1024 * 1024))),
+        maxUploadMb: Math.max(1, Math.round((res.maxUploadBytes || 10485760) / (1024 * 1024))),
+        purgeRetentionDays: res.purgeRetentionDays ?? 30,
+      });
+    } catch (e) {
+      console.warn('Failed to load organization storage settings:', e);
+    } finally {
+      setStorageLoading(false);
+    }
+  }, [isStorageReal, data.org]);
+
+  // Clear & refetch org-scoped preferences, reminder defaults, AI, and storage settings when organization changes
   useEffect(() => {
     setNotifEvents([]);
     if (isPrefReal && tab === 'Notifications') {
@@ -146,7 +173,21 @@ export function Settings() {
     if (isAiReal && tab === 'Organization') {
       loadOrgAiSettings();
     }
-  }, [tab, data.org, isPrefReal, isRemReal, isAiReal, loadPreferences, loadOrgDefaults, loadOrgAiSettings]);
+    if (isStorageReal && tab === 'Organization') {
+      loadOrgStorageSettings();
+    }
+  }, [
+    tab,
+    data.org,
+    isPrefReal,
+    isRemReal,
+    isAiReal,
+    isStorageReal,
+    loadPreferences,
+    loadOrgDefaults,
+    loadOrgAiSettings,
+    loadOrgStorageSettings,
+  ]);
 
   const handleSavePreferences = async (e) => {
     e.preventDefault();
@@ -690,6 +731,91 @@ export function Settings() {
                         </Button>
                       ) : (
                         <p className={s.muted}>Only organization owners or admins can modify organization AI settings.</p>
+                      )}
+                    </form>
+                  )}
+                </section>
+              )}
+
+              {isStorageReal && (
+                <section className={s.stack} style={{ marginTop: 16 }}>
+                  <div className={s.between}>
+                    <h3>
+                      <HardDrive size={16} /> Document Storage &amp; Retention
+                    </h3>
+                    <Badge status="Completed" />
+                  </div>
+                  {storageLoading ? (
+                    <Skeleton />
+                  ) : (
+                    <form
+                      className={s.stack}
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        if (!isStorageReal || !isOrgAdmin) return;
+                        setStorageSaving(true);
+                        try {
+                          const updated = await attachmentsService.updateOrgStorageSettings(data.org, {
+                            storageQuotaBytes: Number(storageSettings.storageQuotaMb) * 1024 * 1024,
+                            maxUploadBytes: Number(storageSettings.maxUploadMb) * 1024 * 1024,
+                            purgeRetentionDays: Number(storageSettings.purgeRetentionDays),
+                          });
+                          setStorageSettings({
+                            storageQuotaMb: Math.round(updated.storageQuotaBytes / (1024 * 1024)),
+                            maxUploadMb: Math.round(updated.maxUploadBytes / (1024 * 1024)),
+                            purgeRetentionDays: updated.purgeRetentionDays,
+                          });
+                          toast('Storage settings saved');
+                        } catch (err) {
+                          toast(err?.message || 'Failed to save storage settings');
+                        } finally {
+                          setStorageSaving(false);
+                        }
+                      }}
+                    >
+                      <div className={s.split}>
+                        <Input
+                          label="Organization storage quota (MB)"
+                          type="number"
+                          min={10}
+                          max={102400}
+                          disabled={!isOrgAdmin}
+                          value={storageSettings.storageQuotaMb}
+                          onChange={(e) =>
+                            setStorageSettings((prev) => ({ ...prev, storageQuotaMb: Number(e.target.value) }))
+                          }
+                        />
+                        <Input
+                          label="Max single upload (MB)"
+                          type="number"
+                          min={1}
+                          max={50}
+                          disabled={!isOrgAdmin}
+                          value={storageSettings.maxUploadMb}
+                          onChange={(e) =>
+                            setStorageSettings((prev) => ({ ...prev, maxUploadMb: Number(e.target.value) }))
+                          }
+                        />
+                      </div>
+                      <Input
+                        label="Soft-deleted attachment retention (days)"
+                        type="number"
+                        min={1}
+                        max={365}
+                        disabled={!isOrgAdmin}
+                        value={storageSettings.purgeRetentionDays}
+                        onChange={(e) =>
+                          setStorageSettings((prev) => ({ ...prev, purgeRetentionDays: Number(e.target.value) }))
+                        }
+                      />
+                      {isOrgAdmin ? (
+                        <Button type="submit" variant="primary" icon={Save} disabled={storageSaving}>
+                          {storageSaving ? 'Saving…' : 'Save storage settings'}
+                        </Button>
+                      ) : (
+                        <p className={s.muted}>
+                          Only organization owners or admins can modify storage and retention settings.
+                        </p>
                       )}
                     </form>
                   )}

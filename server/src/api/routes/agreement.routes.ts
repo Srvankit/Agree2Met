@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { agreementController } from '../controllers/agreement.controller.js';
 import { documentController } from '../controllers/document.controller.js';
+import { attachmentController } from '../controllers/attachment.controller.js';
+import { versionIntegrityController } from '../controllers/version-integrity.controller.js';
 import { collaborationController } from '../controllers/collaboration.controller.js';
 import { notificationController } from '../controllers/notification.controller.js';
 import { authenticate, requireOrgMember } from '../middlewares/auth.middleware.js';
@@ -50,9 +52,26 @@ agreementRouter.post('/:id/unarchive', (req, res, next) => agreementController.u
 // Soft delete agreement (strictly drafts)
 agreementRouter.delete('/:id', (req, res, next) => agreementController.deleteAgreement(req, res, next));
 
-// Historical version snapshots
+// Historical version snapshots, comparison & restoration (compare BEFORE :versionNumber)
 agreementRouter.get('/:id/versions', (req, res, next) => agreementController.listVersions(req, res, next));
+agreementRouter.get('/:id/versions/compare', (req, res, next) =>
+  versionIntegrityController.compareVersions(req, res, next),
+);
 agreementRouter.get('/:id/versions/:versionNumber', (req, res, next) => agreementController.getVersion(req, res, next));
+agreementRouter.post('/:id/versions/:versionNumber/restore', (req, res, next) =>
+  versionIntegrityController.restoreVersion(req, res, next),
+);
+
+// Cryptographic integrity verification
+agreementRouter.post('/:id/integrity-check', (req, res, next) =>
+  versionIntegrityController.triggerIntegrityCheck(req, res, next),
+);
+agreementRouter.get('/:id/integrity-checks', (req, res, next) =>
+  versionIntegrityController.listIntegrityChecks(req, res, next),
+);
+agreementRouter.get('/:id/integrity-checks/:checkId', (req, res, next) =>
+  versionIntegrityController.getIntegrityCheck(req, res, next),
+);
 
 // Phase 7 Collaboration & Electronic Signing (Creator APIs)
 agreementRouter.post('/:id/send', (req, res, next) => collaborationController.sendForSignature(req, res, next));
@@ -67,4 +86,14 @@ agreementRouter.get('/:id/reminders', (req, res, next) =>
 );
 agreementRouter.post('/:id/reminders', reminderCreateRateLimiter, (req, res, next) =>
   notificationController.createAgreementReminder(req, res, next)
+);
+
+// Phase 10 File Attachments (streamed upload, presigned preview/download, soft-delete)
+agreementRouter.post('/:id/attachments', (req, res, next) => attachmentController.uploadAttachment(req, res, next));
+agreementRouter.get('/:id/attachments', (req, res, next) => attachmentController.listAttachments(req, res, next));
+agreementRouter.get('/:id/attachments/:attachmentId/download', (req, res, next) =>
+  attachmentController.downloadAttachment(req, res, next),
+);
+agreementRouter.delete('/:id/attachments/:attachmentId', (req, res, next) =>
+  attachmentController.deleteAttachment(req, res, next),
 );

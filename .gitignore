@@ -39,3 +39,8 @@ postgres_data/
 redis_data/
 minio_data/
 mailpit_data/
+
+# Playwright E2E screenshots, traces, and reports
+test-results/
+playwright-report/
+e2e/artifacts/

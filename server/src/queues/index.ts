@@ -6,6 +6,7 @@ import { EmailOptions } from '../services/email.service.js';
 export const PDF_GENERATION_QUEUE = 'pdf-generation-queue';
 export const TRANSACTIONAL_EMAIL_QUEUE = 'transactional-email-queue';
 export const CRON_SCHEDULER_QUEUE = 'cron-scheduler-queue';
+export const INTEGRITY_CHECK_QUEUE = 'integrity-check-queue';
 
 export const pdfGenerationQueue = new Queue(PDF_GENERATION_QUEUE, {
   connection: redis,
@@ -36,6 +37,19 @@ export const cronSchedulerQueue = new Queue(CRON_SCHEDULER_QUEUE, {
   },
 });
 
+export const integrityCheckQueue = new Queue<{ checkId: string; organizationId: string; agreementId: string }>(
+  INTEGRITY_CHECK_QUEUE,
+  {
+    connection: redis,
+    defaultJobOptions: {
+      attempts: 3,
+      backoff: { type: 'exponential', delay: 2000 },
+      removeOnComplete: 100,
+      removeOnFail: 200,
+    },
+  },
+);
+
 export async function enqueueTransactionalEmail(
   options: EmailOptions,
   jobName: string = 'send-transactional-email',
@@ -49,6 +63,7 @@ export async function closeQueues(): Promise<void> {
     pdfGenerationQueue.close(),
     transactionalEmailQueue.close(),
     cronSchedulerQueue.close(),
+    integrityCheckQueue.close(),
   ]);
   logger.info('All BullMQ queues closed successfully');
 }

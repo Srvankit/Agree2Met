@@ -72,6 +72,12 @@ const envSchema = z.object({
   AI_QUOTA_ORG_PER_DAY: z.coerce.number().int().min(1).max(50000).default(200),
   AI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(45000),
   AI_MAX_INPUT_CHARS: z.coerce.number().int().min(1000).max(200000).default(60000),
+
+  // Attachment Malware Scanner (Phase 10)
+  SCANNER_MODE: z.enum(['clamav', 'skipped']).default('skipped'),
+  CLAMAV_HOST: z.string().max(255).optional().default('127.0.0.1'),
+  CLAMAV_PORT: z.coerce.number().int().min(1).max(65535).default(3310),
+  CLAMAV_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(15000),
 });
 
 export function parseTrustProxy(val: string | boolean | number | undefined): boolean | number | string {

@@ -1,8 +1,8 @@
 # AGREE2MET — Development Progress & Living Status Tracker
 
-**Document Version:** 1.6.0  
-**Current Phase:** Phase 9 — Implemented; real-browser & live AI evaluation pending  
-**Overall Project Status:** Phase 9 Implemented; real-browser & live AI evaluation pending  
+**Document Version:** 1.7.0  
+**Current Phase:** Phase 10 — Implemented & verified (live Gemini `ai:eval` pending user `AI_API_KEY`; full `clamav` image optional via `--profile scan`)  
+**Overall Project Status:** Phase 10 Implemented; live AI evaluation pending user API key  
 **Last Updated:** December 2026  
 
 ---
@@ -17,11 +17,11 @@
 | **Phase 3** | **Authentication & User Management (HttpOnly Cookies)** | **COMPLETE** | **100%** | Nov 2026 | None (Fully Verified) |
 | **Phase 4** | **Dashboard & Analytics Engine (Real DB Aggregations)** | **COMPLETE** | **100%** | Nov 2026 | None (Fully Verified) |
 | **Phase 5** | **Agreement Creation Engine & Snapshots (Wizard Integration)** | **COMPLETE** | **100%** | Nov 2026 | None (Fully Verified) |
-| **Phase 6** | **Agreement Management, Search & PDF Generation Engine** | **Implemented; real-browser verification pending** | — | Nov 2026 | Real-browser verification pending |
-| **Phase 7** | **Collaboration & Electronic Signing (Portal, Canvas & Certificate)** | **Implemented; real-browser verification pending** | — | — | Real-browser verification pending |
-| **Phase 8** | **Notifications, Reminders & Background Jobs** | **Implemented; real-browser verification pending** | — | — | Real-browser verification pending |
-| **Phase 9** | **Context-Aware AI Agreement Assistant** | **Implemented; real-browser & live AI eval pending** | — | — | Requires live `AI_API_KEY` + physical Chrome verification |
-| Phase 10 | Advanced Version Diffing, Uploads & Document Retention | Pending | 0% | — | Requires Phase 9 |
+| **Phase 6** | **Agreement Management, Search & PDF Generation Engine** | **Done (E2E Chromium verified)** | — | Nov 2026 | None |
+| **Phase 7** | **Collaboration & Electronic Signing (Portal, Canvas & Certificate)** | **Done (E2E Chromium verified)** | — | — | None |
+| **Phase 8** | **Notifications, Reminders & Background Jobs** | **Done (E2E Chromium verified)** | — | — | None |
+| **Phase 9** | **Context-Aware AI Agreement Assistant** | **Implemented; live AI eval pending** | — | — | Requires live `AI_API_KEY` (`FakeProvider` does not prove live prompt-injection robustness) |
+| **Phase 10** | **Advanced Document Management, Uploads, Preview, Restore & Integrity** | **Implemented; verified with `SkippedScanner` & TCP mock `INSTREAM`** | — | — | Live `ai:eval` pending user API key; live `clamav/clamav:stable` Docker container optional via `--profile scan` |
 | Phase 11 | Testing, Quality Assurance & Security Hardening | Pending | 0% | — | Requires Phase 10 |
 | Phase 12 | Production Deployment & DevOps | Pending | 0% | — | Requires Phase 11 |
 
@@ -511,14 +511,39 @@ In accordance with Phase 4 specifications and ADR-013 / ADR-014 / ADR-015, the f
 - **Verification Snapshot:**
   - Server suite: **29 test files passed, 212 tests passed** (`npm --prefix server test` -> `vitest run --no-file-parallelism`).
   - Client suite: **13 test files passed, 146 tests passed** (`npm --prefix client test`), `npm --prefix client run lint` (0 errors, 6 pre-existing shadcn warnings), `npm --prefix client run build` (0 errors), `npm --prefix server run build` (0 errors).
-  - Live AI evaluation (`npm --prefix server run ai:eval`) & physical Chrome walkthrough: **Cannot verify** in headless environment without live `AI_API_KEY` / interactive browser session.
+  - Live AI evaluation (`npm --prefix server run ai:eval`): **Cannot verify — pending user API key** (`AI_PROVIDER=gemini`, `AI_API_KEY`, `AI_MODEL` required). Note: `FakeProvider` tests verify schema/plumbing and redaction mechanics, and **do not prove prompt-injection robustness** against live models.
+  - Sub-Phase 10.0 (Phase 9 Close-Out, in progress -> implemented, pending Phase 10):
+    - Named tests added across `phase9-ai-provider.test.ts` (11 tests) and `phase9-ai-assistant.test.ts` (5 tests) covering 429/5xx/timeout retries, disclaimer injection, `<script>`/`<style>` redaction (`b615c45`), all 9 category checklists, `storageKey` exclusion, zero-tool/delimiter boundaries, immediate `ai_enabled=false` cutoff, `VIEWER` read-only across all 4 read modes, guessed UUID & cross-org isolation, completion log sentinel, and zero key leaks.
+    - Verified zero `.skip`/`.only` markers (`git grep -nE "\.(skip|only)\(" -- server/tests client/src e2e`).
+    - Diagnosed 25k trigram search regression (`migration.sql` in Phase 7 dropped `pg_trgm` GIN indexes; rare-term `EXPLAIN (ANALYZE, BUFFERS)` dropped from `352.608 ms` sequential-ish filter scan to `8.503 ms` `BitmapOr` via composite `(organization_id, title gin_trgm_ops)` + `(organization_id, reference_number gin_trgm_ops)` with `btree_gin`).
+    - Added Playwright Chromium E2E harness (`playwright.config.ts`, `e2e/global-setup.ts`, `e2e/core-flows.spec.ts`); fixed real-browser bugs caught during E2E (unauthenticated `Workspace` user state + transient `'studio'` org ID header, `Wizard` party role/type mapping across all 4 save/conflict paths, native `<dialog open={open}> + showModal()` `InvalidStateError` crash in `ui.jsx`, `apiClient.post` `signal`/header object bug + `AbortError` handling in `api.ts`/`aiService.ts`, and `/app/ai` sidebar grid overflow in `pages.module.css`/`AI.jsx`). Flows `(a)`, `(b)+(c)`, and `(d)` passed (3/3 Playwright tests).
 
-## 17. Next Steps: Phase 10 (Version Diffing, File Attachments & Document Retention)
+## 17. Phase 10 Progress Summary: Advanced Document Management, Uploads, Preview, Restore & Integrity (Including Phase 9 Close-Out)
 
-Prerequisites before sign-off & Phase 10:
-1. Run `npm --prefix server run ai:eval` with live `AI_PROVIDER=gemini`, `AI_API_KEY`, and `AI_MODEL` credentials.
-2. Perform physical Chrome UI walkthrough across `/app/ai`, AI drawer in `Wizard` / `Detail`, and `Settings > Organization` toggle.
-3. Begin Phase 10 file uploads, version restoration, and document retention workflows.
+- **Branch:** `phase/10-document-management`
+- **Status:** **Implemented & verified across backend, frontend JSDOM, and Playwright Chromium E2E** (`live-model evaluation (npm run ai:eval) pending user API key`; full `clamav/clamav:stable` Docker daemon is opt-in via `--profile scan`, with `ClamAvScanner` TCP `INSTREAM` protocol verified against a live local TCP EICAR mock daemon).
+- **Sub-Phase 10.0 (Phase 9 Close-Out):**
+  - Audited every test name in `phase9-ai-provider.test.ts` (11 tests) and `phase9-ai-assistant.test.ts` (5 tests) covering retries/timeouts, `<script>`/`<style>` redaction (`b615c45`), all 9 seeded `category_checklists`, `storageKey` exclusion, zero-tool & delimiter guards, immediate `ai_enabled=false` cutoff, `VIEWER` read-only across all modes, guessed UUID & cross-org isolation, completion log sentinel, and zero key leaks.
+  - Added Playwright Chromium real-browser E2E suite (`e2e/core-flows.spec.ts`) covering registration/Mailpit verification, full 2-signer signing + Executed PDF download + bell notification, and `/app/ai` with `AI_PROVIDER=fake` (`4 passed` total including Flow `(e)`).
+  - Diagnosed and fixed 25k trigram search performance regression by adding composite `(organization_id, col gin_trgm_ops)` indexes (`btree_gin` + `pg_trgm`).
+- **Sub-Phases 10A–10D:**
+  - **Database (10A):** Migration `20261205050500_phase10_document_management` adding `pg_trgm`/`btree_gin`, 4 composite trigram GIN indexes, `agreement_versions.canonical_version`, `agreement_attachments` (partial unique `uq_agreement_attachment_active_sha256`), `integrity_checks`, and `organization_storage_settings`; empty-DB `prisma migrate deploy` verified across all 11 migrations.
+  - **Upload, Sanitization, Scanner, Library, Quotas & Portal (10B):** `busboy` streamed uploads (`413` mid-stream, S3 failure cleanup), filename/magic-byte/`yauzl` OOXML zip-bomb/XXE/macro/OLE guards, PDF active-content & encryption scan, `sharp` image re-encoding (EXIF strip + SVG block), `ClamAvScanner` TCP `INSTREAM` & `SkippedScanner`, presigned URLs (`<= 300s`, `ResponseContentType`/`Disposition`, `X-Content-Type-Options: nosniff`, bucket CORS via `Content-MD5`), signing portal `attachments` metadata + `POST /signing/attachments/:attachmentId/download`, unified `/documents/library`, `/documents/storage-usage`, and `/organizations/:id/storage-settings`.
+  - **Version Diff, Restore & Integrity (10C):** `canonicalVersion: 2` manifests with v1 backwards-compatibility, `compareVersions` word-level diff, idempotent `restoreVersionAsNewDraft`, `INTEGRITY_ALERT` (15th event), `integrity.service.ts` + `integrity.worker.ts` (streamed S3 SHA-256 + `contentHash` + `auditService.verifyChain`), and daily purge/integrity crons.
+  - **Frontend UI & E2E (10D):** Self-hosted `pdfjs-dist` worker (`/pdf.worker.min.mjs`, `isEvalSupported: false`), `AttachmentPreviewModal.jsx`, `Detail.jsx` (`Files`, `Versions`, `Activity & Audit` + browser Web Crypto SHA-256 verify), `Supporting.jsx` (`/app/documents` unified library & quota progress bar), `Signing.jsx` (exhibit downloads), `Settings.jsx` (org storage & retention form), `phase10-documents-integrity.test.tsx` (5 tests), and Playwright Flow `(e)`.
+
+### Final Verification Snapshot (Post-Final Edit)
+- **Server Test Suite (`npm --prefix server test`):** **31 test files passed (31), 230 tests passed (230)** (`--no-file-parallelism`).
+- **Client Test Suite (`npm --prefix client test`):** **14 test files passed (14), 151 tests passed (151)**.
+- **Playwright Chromium E2E (`npm run test:e2e`):** **4 passed (4)** (`(a)`, `(b)+(c)`, `(d)`, `(e)`).
+- **TypeScript & Builds:** `npm --prefix server run build` (`tsc`) -> 0 errors; `npm --prefix client run lint` -> 0 errors (6 pre-existing shadcn fast-refresh warnings); `npm --prefix client run build` -> 0 errors (client + SSR).
+- **Phase 10 Server ESLint:** 0 errors across all 12 Phase 10 server/test files (`npm --prefix server run lint` workspace-wide reports 36 pre-existing unused-var/empty-block errors in older Phase 4–9 files).
+- **Skip/Only Hygiene (`git grep -nE "\.(skip|only)\(" -- server/tests client/src e2e`):** 0 matches.
+- **Pending Live External Verifications:**
+  1. **Live-model evaluation (`npm --prefix server run ai:eval`):** Pending user API key (`AI_PROVIDER=gemini`, `AI_API_KEY`, `AI_MODEL`). `FakeProvider` does not prove live prompt-injection robustness.
+  2. **Optional Full ClamAV Container Scan:** `ClamAvScanner` TCP `INSTREAM` cleanly tested against live local TCP mock; full `clamav/clamav:stable` Docker daemon requires starting `docker compose --profile scan up -d` and setting `SCANNER_MODE=clamav`.
+  3. **Phase 11 & Phase 12:** QA/security penetration audit and production deployment hardening (`TRUST_PROXY`, TLS, WAF, KMS S3 SSE, always-on `clamav`, `PDF_ALLOW_NO_SANDBOX=false`).
+
 
 
 

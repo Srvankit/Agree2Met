@@ -17,6 +17,7 @@ export const NOTIFICATION_EVENT_TYPES = [
   'AGREEMENT_EXPIRING_SOON',
   'AGREEMENT_EXPIRED',
   'REMINDER_SENT',
+  'INTEGRITY_ALERT',
 ] as const;
 
 export type NotificationEventType = (typeof NOTIFICATION_EVENT_TYPES)[number];
@@ -160,6 +161,15 @@ export const NOTIFICATION_EVENT_CATALOGUE: Record<NotificationEventType, Notific
     defaultInApp: true,
     defaultEmail: false,
     isSecurityCritical: false,
+  },
+  INTEGRITY_ALERT: {
+    eventType: 'INTEGRITY_ALERT',
+    label: 'Document Integrity Alert',
+    description: 'Security alert when hash verification, audit chain continuity, or S3 storage objects fail integrity verification.',
+    category: 'SECURITY',
+    defaultInApp: true,
+    defaultEmail: true,
+    isSecurityCritical: true,
   },
 };
 

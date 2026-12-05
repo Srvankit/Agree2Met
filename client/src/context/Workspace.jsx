@@ -3,6 +3,7 @@ import { useRouter, useNavigate } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { seed, load, persist, appendAudit, MOCK_STORAGE_KEY } from '../services/mock';
 import { authService } from '../services/authService';
+import { isServiceReal } from '../services/serviceMode';
 import { transition } from '../domain/lifecycle';
 import { aiService } from '../services/aiService';
 import { notificationsService } from '../services/notificationsService';
@@ -12,7 +13,10 @@ import { X, CheckCircle2 } from 'lucide-react';
 const Context = createContext(null);
 
 export function WorkspaceProvider({ children }) {
-  const [data, setData] = useState(seed);
+  const [data, setData] = useState(() => {
+    const initial = seed();
+    return isServiceReal('auth') ? { ...initial, org: '', orgName: '' } : initial;
+  });
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
@@ -31,9 +35,12 @@ export function WorkspaceProvider({ children }) {
   useEffect(() => {
     try {
       const loaded = load();
+      if (isServiceReal('auth') && (!loaded.org || loaded.org === 'studio' || loaded.org === 'northstar')) {
+        loaded.org = '';
+      }
       setData(loaded);
       setThemeState(localStorage.getItem('agree2met-theme') ?? 'system');
-      if (loaded.profile) {
+      if (loaded.profile && !isServiceReal('auth')) {
         setUser({
           id: 'usr-demo-01',
           name: loaded.profile.name || 'Alex Morgan',
@@ -65,8 +72,14 @@ export function WorkspaceProvider({ children }) {
           org: session.organizations?.[0]?.id || d.org,
           orgName: session.organizations?.[0]?.name || d.orgName,
         }));
+      } else if (isServiceReal('auth')) {
+        setUser(null);
       }
-    }).catch(() => {});
+    }).catch(() => {
+      if (isServiceReal('auth')) {
+        setUser(null);
+      }
+    });
   }, []);
 
   useEffect(() => {
