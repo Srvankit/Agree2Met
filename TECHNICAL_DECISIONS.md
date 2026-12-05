@@ -622,6 +622,47 @@ Electronic signing requires counterparties (frequently guest users without Agree
 
 ---
 
+## ADR-033: Streamed `busboy` Upload Pipeline & Partial Cleanup vs. Memory Buffering
+- **Status:** Accepted (Phase 10)
+- **Context:** Buffering arbitrary user uploads in `req.body` or `multer.memoryStorage()` permits RAM spikes and OOM DoS under concurrent multipart uploads.
+- **Decision:** Use streaming `busboy` parsing in `attachment.service.ts` enforcing single-file field limits (`maxUploadBytes + 1` truncation detection -> `413 FILE_TOO_LARGE`) with active request abort cleanup (`req.on('aborted')`), early magic-byte inspection before downstream validation/S3 upload, and explicit `storageService.deleteObject()` cleanup whenever validation, DB insertion, quota check, or scanning fails.
+
+---
+
+## ADR-034: Multi-Layer File Validation & Content Sanitization (OOXML, PDF, Raster Images)
+- **Status:** Accepted (Phase 10)
+- **Context:** MIME headers and extensions are attacker-controlled. Active content (`.svg` XSS, OOXML macros/XXE/external `.rels`/embedded OLE, PDF `/JavaScript`/`/OpenAction`/`/Launch`/encryption, zip bombs) poses server and viewer risks.
+- **Decision:** Reject `.svg`, double extensions, path traversal, and RTL overrides; verify genuine magic bytes; inspect `.docx`/`.xlsx` archives via `yauzl` enforcing compressed entry caps (max 50MB uncompressed, max 50:1 ratio, `<=500` entries), blocking `vbaProject.bin`, `TargetMode="External"`, `<!DOCTYPE`/`<!ENTITY`, and `oleObject*` entries; reject encrypted or active-action PDFs; and re-encode `.png`/`.jpg`/`.jpeg` uploads through `sharp` to strip EXIF/metadata and neutralize polyglot trailing payloads.
+
+---
+
+## ADR-035: Pluggable `MalwareScanner` Interface (`ClamAvScanner` TCP `INSTREAM` vs. Local Dev `SkippedScanner`)
+- **Status:** Accepted (Phase 10)
+- **Context:** Antivirus scanning is mandatory in production deployments while keeping local laptops lightweight without always requiring a 1GB+ virus database container.
+- **Decision:** Abstract scanning behind `MalwareScanner` with `ClamAvScanner` (`SCANNER_MODE=clamav`, streaming chunks over TCP `INSTREAM` to `CLAMAV_HOST:CLAMAV_PORT`) and `SkippedScanner` (`SCANNER_MODE=skipped` default in local dev/CI, persisted visibly as `scan_status='SKIPPED'`). `docker-compose.yml` isolates ClamAV under `profiles: ["scan"]`. Any `INFECTED` result immediately deletes the object from S3 and returns `422 MALWARE_DETECTED`; failed ClamAV reachability in `clamav` mode fails closed with `503 SCANNER_UNAVAILABLE`.
+
+---
+
+## ADR-036: Presigned CORS S3 Delivery & Local `pdfjs-dist` (`isEvalSupported: false`) Preview
+- **Status:** Accepted (Phase 10)
+- **Context:** Streaming S3 binaries inline through Express creates Node event-loop bottlenecks and widens XSS/MIME-sniffing surface; meanwhile CDN-hosted PDF.js workers conflict with offline/CSP hardening.
+- **Decision:** Serve both previews and downloads via short-lived (`<= 300s`) AWS SigV4 presigned S3 URLs carrying forced `ResponseContentType` and `ResponseContentDisposition` (`inline` for safe PDF/image/text previews, `attachment` otherwise) paired with S3 bucket CORS (`StorageService.ensureCorsBestEffort` configuring `PutBucketCors` for allowed app origins). `AttachmentPreviewModal.jsx` bundles `pdfjs-dist` with a self-hosted `/pdf.worker.min.mjs` (`0` external requests) and `isEvalSupported: false`, alongside `<img>` (`referrerPolicy="no-referrer"`) and plain `<pre>` text views.
+
+---
+
+## ADR-037: Snapshot Canonical Hashing v2 (`canonicalVersion: 2`) Backwards-Compatibility
+- **Status:** Accepted (Phase 10)
+- **Context:** Sealing supporting attachment manifests (`id`, `sanitizedFilename`, `sha256`, `fileSizeBytes`) into `AgreementVersion.contentHash` must not invalidate legacy Phase 5–9 versions computed without attachments.
+- **Decision:** Introduce `canonical_version` on `agreement_versions` (`1` default, `2` when an attachment manifest is present at version creation or when frozen on send). Snapshot verification switches canonical payload construction on `canonicalVersion === 2`, guaranteeing lossless cryptographic continuity for every historical Phase 5–9 row.
+
+---
+
+## ADR-038: Non-Mutating Version Restore, Composite `btree_gin` Trigram Indexes & Phase 12 Controls
+- **Status:** Accepted (Phase 10)
+- **Decision:** Restoring version `vN` (`POST /agreements/:id/versions/:versionNumber/restore`) always spawns a new independent `DRAFT` agreement (new ID, new reference number, optional `Idempotency-Key`, omitting attachments/signatures/audit chain) rather than mutating historical versions or signed state. To restore sub-10ms 25k-row search after Phase 7 dropped standalone GIN indexes, declare `btree_gin` + `pg_trgm` in Prisma and add composite `(organization_id, title/reference_number gin_trgm_ops)` indexes. **Phase 12 Production Controls:** require `NODE_ENV=production` to terminate TLS at Nginx/CDN (`TRUST_PROXY`), enforce WAF/upload body ceilings, store KMS-managed S3 SSE keys, enable strict `SCANNER_MODE=clamav`, and enable Chromium sandbox (`PDF_ALLOW_NO_SANDBOX=false`).
+
+---
+
 ## Shared Contracts Plan & API Synchronization
 
 With both the backend (`server/`) and frontend (`client/`) utilizing TypeScript, Agree2Met establishes a robust shared contract strategy to guarantee schema parity without code duplication:
@@ -705,3 +746,7 @@ The following table maps the frontend service layer (`client/src/services/`) to 
 | **preferencesService.ts** | `getPreferences()` / `updatePreferences()` | `GET`, `PUT` | `/api/v1/notifications/preferences` | `{ settings, events }` | 14-event matrix, settings & security email policy | **Implemented (Phase 8)** |
 | **remindersService.ts** | `listAgreementReminders()` / `createAgreementReminder()` / `cancelReminder()` / `listOrgReminders()` / `getOrgDefaults()` / `updateOrgDefaults()` | `GET`, `POST`, `PUT`, `DELETE` | `/api/v1/agreements/:id/reminders`, `/api/v1/reminders*`, `/api/v1/organizations/:id/reminder-defaults` | Manual schedule / calendar range / org reminder policy | Reminder items & org reminder defaults | **Implemented (Phase 8)** |
 | **aiService.ts** | `draftClause()`, `explainClause()`, `summarize()`, `reviewRisks()`, `chat()`, `listConversations()`, `getOrgAiSettings()`, `updateOrgAiSettings()` | `GET`, `POST`, `PUT`, `PATCH`, `DELETE` | `/api/v1/ai/*`, `/api/v1/organizations/:id/ai-settings` | Prompt / clause / redacted agreement context (`AbortSignal`) | Structured JSON per mode, immutable disclaimer, deterministic checklist gaps | **Implemented (Phase 9)** |
+| **attachmentsService.ts** | `listAttachments()`, `uploadAttachment()`, `getDownloadUrl()`, `deleteAttachment()`, `listUnifiedLibrary()`, `getStorageUsage()`, `getOrgStorageSettings()`, `updateOrgStorageSettings()` | `GET`, `POST`, `PUT`, `DELETE` | `/api/v1/agreements/:id/attachments*`, `/api/v1/documents/library`, `/api/v1/documents/storage-usage`, `/api/v1/organizations/:id/storage-settings` | Streamed multipart file (`XHR` progress + abort), query filters, quota DTO | Attachment manifests, `<=300s` presigned URLs, unified library & storage usage | **Implemented (Phase 10)** |
+| **integrityService.ts** | `triggerCheck()`, `listChecks()`, `pollUntilComplete()`, `computeFileSha256Browser()` | `POST`, `GET` | `/api/v1/agreements/:id/integrity-check`, `/api/v1/agreements/:id/integrity-checks` | Agreement ID / client `File` (`crypto.subtle`) | Queued & completed `IntegrityCheck` records + browser SHA-256 checksum | **Implemented (Phase 10)** |
+| **agreementsService.ts** | `compareVersions()`, `restoreVersion()` | `GET`, `POST` | `/api/v1/agreements/:id/versions/compare`, `/api/v1/agreements/:id/versions/:versionNumber/restore` | `?v1=&v2=` / `Idempotency-Key` | Structured clause word diff & new independent `DRAFT` agreement | **Implemented (Phase 10)** |
+| **signingService.ts** | `downloadAttachment()` | `POST` | `/api/v1/signing/attachments/:attachmentId/download` | `{ token }` | Presigned `<=300s` URL for signer attachment download | **Implemented (Phase 10)** |

@@ -258,8 +258,10 @@ Foundational storage and asynchronous workers are initialized in **Phase 1** to 
 | **S3 Storage (MinIO/S3)** | Object storage for avatars, compiled PDFs, and signature images. | **Phase 1** | Phase 3 (avatars), Phase 6 (PDFs), Phase 7 (signatures), Phase 10 (uploads) |
 | `transactional-email-queue` | Dispatches invitation emails, OTPs, signature notices, and reset links. | **Phase 1** | Phase 3 (verifications), Phase 7 (invites), Phase 8 (reminders) |
 | `pdf-generation-queue` | Compiles HTML agreement templates into high-res PDF documents. | **Phase 1** | Phase 5 (draft preview), Phase 6 (repository PDFs), Phase 7 (final sealed PDF) |
-| `cron-scheduler-queue` | Repeatable jobs: hourly expiry sweep (`0 * * * *`), 5m PDF recovery (`*/5 * * * *`), 1m reminder scheduler & deferred/digest sweeps (`* * * * *`), daily 90d retention purge (`0 3 * * *`). | **Phase 1** | Phase 7 (expiry/PDF), Phase 8 (reminders, digests, retention) |
+| `cron-scheduler-queue` | Repeatable jobs: hourly expiry sweep (`0 * * * *`), 5m PDF recovery (`*/5 * * * *`), 1m reminder scheduler & deferred/digest sweeps (`* * * * *`), daily 90d retention purge (`0 3 * * *`), daily soft-deleted attachment S3 purge (`0 4 * * *`), daily completed-agreement integrity verification (`30 4 * * *`). | **Phase 1** | Phase 7 (expiry/PDF), Phase 8 (reminders, digests, retention), Phase 10 (attachment purge, integrity cron) |
+| `integrity-check-queue` | Asynchronous streamed S3 SHA-256 verification (`PDF` + `Attachment`), version `contentHash` validation, `AuditEvent` `seq` chain verification, and `INTEGRITY_ALERT` notification dispatch on mismatch. | **Phase 10** | Phase 10 (`integrity.worker.ts`) |
 | `ai-processing-queue` | Optional async queue scaffold (Phase 9 executes interactive synchronous REST calls via `aiService` with 45s `AbortController` timeout, client disconnect cancellation, circuit breaker, PII redaction, and deterministic checklist computation; `@google/genai` SDK backend-only). | **Phase 1** | Phase 9 (`AiService` backend-mediated pipeline + `npm run ai:eval`) |
+| **ClamAV Scanner (`scan` profile)** | Optional TCP `INSTREAM` malware daemon (`clamav/clamav:stable`, port `3310`) activated via `SCANNER_MODE=clamav`; local dev defaults to `SkippedScanner`. | **Phase 10** | Phase 10 (`scanner.service.ts`) |
 
 ---
 

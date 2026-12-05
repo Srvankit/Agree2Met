@@ -1,7 +1,7 @@
 # AGREE2MET — Digital Agreement Management SaaS Platform
 
-[![Phase](https://img.shields.io/badge/Phase-9%20AI%20Agreement%20Assistant-blue.svg)](./IMPLEMENTATION_ROADMAP.md)
-[![Status](https://img.shields.io/badge/Status-Implemented%20(Real--Browser%20%26%20Live%20AI%20Eval%20Pending)-yellow.svg)](./DEVELOPMENT_PROGRESS.md)
+[![Phase](https://img.shields.io/badge/Phase-10%20Document%20Management%20%26%20Integrity-blue.svg)](./IMPLEMENTATION_ROADMAP.md)
+[![Status](https://img.shields.io/badge/Status-Implemented%20(Live%20AI%20Eval%20Pending)-yellow.svg)](./DEVELOPMENT_PROGRESS.md)
 [![Architecture](https://img.shields.io/badge/Architecture-Decoupled%20Multi--Tier-orange.svg)](./SYSTEM_ARCHITECTURE.md)
 [![Frontend](https://img.shields.io/badge/Frontend-React%2019%20%2B%20TypeScript%20%2B%20Tailwind%20v4-61dafb.svg)](./TECHNICAL_DECISIONS.md#adr-010)
 [![Backend](https://img.shields.io/badge/Backend-Node.js%20(LTS)%20%2B%20Express%20%2B%20TypeScript-339933.svg)](./TECHNICAL_DECISIONS.md#adr-001)
@@ -35,6 +35,7 @@ The local development environment runs containerized backing services defined in
 | **S3 Storage** | `agree2met-storage` | **9000** | 8000 | S3 API endpoint (Bucket: `agree2met-dev`, powered by Zenko CloudServer) |
 | **Mailpit SMTP** | `agree2met-mailpit` | **1025** | 1025 | Local SMTP catcher port |
 | **Mailpit UI** | `agree2met-mailpit` | **8025** | 8025 | Web inspection UI for dispatched emails |
+| **ClamAV** *(optional `scan` profile)* | `agree2met-clamav` | **3310** | 3310 | Optional TCP `INSTREAM` malware scanner (`SCANNER_MODE=clamav`) |
 | **Express API** | Host Node Process | **5000** | 5000 | Backend REST API (`/api/v1`) |
 | **React Client** | Host Vite Process | **5173** | 5173 | Frontend Single Page Application |
 
@@ -67,6 +68,8 @@ cp .env.example server/.env
 ### Step 2: Start Containerized Infrastructure
 ```powershell
 docker-compose up -d
+# Optional: include ClamAV daemon (set SCANNER_MODE=clamav in server/.env)
+docker-compose --profile scan up -d
 ```
 Verify container health:
 ```powershell
@@ -173,9 +176,13 @@ Run all backend integration and unit tests:
 ```powershell
 npm test --prefix server
 ```
-Run all frontend component, lifecycle, and route smoke tests (92 tests passed across 4 suites):
+Run all frontend component, lifecycle, and route smoke tests:
 ```powershell
 npm test --prefix client
+```
+Run real-browser Playwright Chromium E2E flows (`e2e/core-flows.spec.ts` against live Postgres, Redis, Zenko S3, Mailpit, server, worker, and client):
+```powershell
+npm run test:e2e
 ```
 
 ### Frontend Application Routes & Living Showcase
