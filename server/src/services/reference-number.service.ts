@@ -8,7 +8,7 @@
  * guaranteeing race-free sequential counter allocation even under high concurrent load.
  */
 
-import { Prisma, PrismaClient } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { prisma } from '../config/db.js';
 
 export class ReferenceNumberService {

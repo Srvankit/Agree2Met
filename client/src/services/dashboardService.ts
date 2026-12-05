@@ -1,6 +1,6 @@
 import { request } from './api';
 import { isServiceReal } from './serviceMode';
-import { stats as mockStats } from './mock/index';
+import { load as loadMock, stats as mockStats } from './mock/index';
 
 export interface DashboardStatsData {
   total: number;
@@ -54,7 +54,7 @@ export const dashboardService = {
 
   async getStats(orgId?: string): Promise<DashboardStatsData> {
     if (!this.isReal()) {
-      const s = mockStats();
+      const s = mockStats(loadMock().agreements);
       return {
         total: s.total,
         completed: s.completed,

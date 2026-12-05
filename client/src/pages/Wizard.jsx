@@ -64,7 +64,8 @@ const blank = () => ({
   archived: false,
 });
 
-function mapPartyForApi(p, idx) {
+/** @param {any} p @param {number} idx */
+export function mapPartyForApi(p, idx) {
   const rawRole = String(p.role || (idx === 0 ? 'PRIMARY' : 'COUNTERPARTY')).toUpperCase();
   let role = 'SIGNER';
   let partyType = 'COUNTERPARTY';
@@ -90,7 +91,8 @@ function mapPartyForApi(p, idx) {
   };
 }
 
-function mapPaymentSchedule(val) {
+/** @param {unknown} val */
+export function mapPaymentSchedule(val) {
   const s = String(val || 'MILESTONE').toUpperCase();
   if (['LUMP_SUM', 'MONTHLY', 'MILESTONE', 'NET_30', 'NET_60'].includes(s)) return s;
   if (s.includes('FIXED') || s.includes('LUMP')) return 'LUMP_SUM';
@@ -98,7 +100,8 @@ function mapPaymentSchedule(val) {
   return 'MILESTONE';
 }
 
-export function Wizard({ edit }) {
+/** @param {{ edit?: string | null | undefined }} props */
+export function Wizard({ edit = null }) {
   const {
     data,
     update,

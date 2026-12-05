@@ -329,7 +329,8 @@ describe('Phase 3 Manual Walkthrough Automation', () => {
       .set('Cookie', activeCookies.header);
     console.log(`  -> Logout status: ${logoutRes.status} (expected 200)`);
     expect(logoutRes.status).toBe(200);
-    const clearedCookies = logoutRes.headers['set-cookie'] || [];
+    const rawCleared = logoutRes.headers['set-cookie'];
+    const clearedCookies = Array.isArray(rawCleared) ? rawCleared : rawCleared ? [rawCleared] : [];
     const hasClearedAccess = clearedCookies.some((c: string) => c.includes('access_token=;') || c.includes('Max-Age=0'));
     console.log(`  -> Auth cookies cleared: ${hasClearedAccess}`);
     expect(hasClearedAccess).toBe(true);

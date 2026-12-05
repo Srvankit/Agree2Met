@@ -136,10 +136,40 @@ export class ClamAvScanner implements MalwareScanner {
 }
 
 /**
+ * Validates malware scanner configuration at startup (fail-closed in production).
+ */
+export function assertScannerConfigurationSafe(): void {
+  if (env.NODE_ENV === 'production' && env.SCANNER_MODE !== 'clamav') {
+    if (!env.SCANNER_ALLOW_SKIPPED_IN_PROD) {
+      logger.fatal(
+        'SECURITY ERROR: Refusing to start in NODE_ENV=production with SCANNER_MODE=skipped. Configure SCANNER_MODE=clamav or explicitly set SCANNER_ALLOW_SKIPPED_IN_PROD=true.',
+      );
+      throw new Error(
+        'Production startup aborted: SkippedScanner is forbidden in NODE_ENV=production unless SCANNER_ALLOW_SKIPPED_IN_PROD=true is explicitly set.',
+      );
+    }
+    logger.warn(
+      'SECURITY WARNING: Starting in NODE_ENV=production with SCANNER_MODE=skipped (SCANNER_ALLOW_SKIPPED_IN_PROD=true). Uploaded attachments are NOT scanned for malware.',
+    );
+  }
+}
+
+/**
  * Local-development / skipped-scanner adapter when clamd daemon is not provisioned.
  */
 export class SkippedScanner implements MalwareScanner {
   public async scan(stream: Readable): Promise<ScanResult> {
+    if (env.NODE_ENV === 'production') {
+      if (!env.SCANNER_ALLOW_SKIPPED_IN_PROD) {
+        stream.resume();
+        throw new Error(
+          'Malware scanning cannot be skipped in NODE_ENV=production unless SCANNER_ALLOW_SKIPPED_IN_PROD=true.',
+        );
+      }
+      logger.warn(
+        'SECURITY WARNING: Attachment upload processed in NODE_ENV=production with SkippedScanner (SCANNER_ALLOW_SKIPPED_IN_PROD=true).',
+      );
+    }
     stream.resume();
     await new Promise<void>((resolve, reject) => {
       stream.once('end', resolve);
@@ -167,6 +197,11 @@ export function getMalwareScanner(): MalwareScanner {
   if (env.SCANNER_MODE === 'clamav') {
     logger.debug({ host: env.CLAMAV_HOST, port: env.CLAMAV_PORT }, 'Using ClamAV scanner adapter');
     return new ClamAvScanner(env.CLAMAV_HOST, env.CLAMAV_PORT, env.CLAMAV_TIMEOUT_MS);
+  }
+  if (env.NODE_ENV === 'production' && !env.SCANNER_ALLOW_SKIPPED_IN_PROD) {
+    throw new Error(
+      'SkippedScanner cannot be selected when NODE_ENV=production unless SCANNER_ALLOW_SKIPPED_IN_PROD=true.',
+    );
   }
   return new SkippedScanner();
 }

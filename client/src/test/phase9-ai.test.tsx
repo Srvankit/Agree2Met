@@ -267,7 +267,7 @@ describe('Phase 9D — AI Assistant Frontend Service & UI Integration Suite', ()
     fireEvent.click(screen.getByRole('button', { name: 'Help me draft' }));
     expect(openAiDrawerSpy).toHaveBeenCalledWith(expect.objectContaining({ mode: 'Draft clause' }));
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Explain' })[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Explain' })[0]!);
     expect(openAiDrawerSpy).toHaveBeenCalledWith(expect.objectContaining({ mode: 'Explain clause' }));
   });
 

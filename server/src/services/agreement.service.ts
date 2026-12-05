@@ -6,7 +6,6 @@ import { referenceNumberService } from './reference-number.service.js';
 import { sanitizeHtml } from '../utils/sanitize.js';
 import { AppError, ConflictError, NotFoundError, BadRequestError, ForbiddenError } from '../errors/app-error.js';
 import {
-  canTransition,
   validatePhase5Transition,
   isEditableStatus,
   canArchive,
@@ -201,21 +200,98 @@ export class AgreementService {
     if (rawSearch) {
       // Escape SQL LIKE/ILIKE wildcards: %, _, \
       const escapedTerm = rawSearch.replace(/[%_\\]/g, '\\$&');
-      where.OR = [
-        { title: { contains: escapedTerm, mode: 'insensitive' } },
-        { referenceNumber: { contains: escapedTerm, mode: 'insensitive' } },
-        {
-          parties: {
-            some: {
-              OR: [
-                { name: { contains: escapedTerm, mode: 'insensitive' } },
-                { companyName: { contains: escapedTerm, mode: 'insensitive' } },
-                { email: { contains: escapedTerm, mode: 'insensitive' } },
-              ],
+      const ilikePattern = `%${escapedTerm}%`;
+
+      if (rawSearch.length >= 3) {
+        // Decompose cross-table OR into GIN-indexed UNION branches so pg_trgm indexes on agreements & parties are used
+        const candidateRows = await prisma.$queryRaw<Array<{ id: string }>>`
+          SELECT id FROM (
+            SELECT a2.id
+            FROM agreements a2
+            WHERE a2.organization_id = ${organizationId}::uuid
+              AND a2.deleted_at IS NULL
+              AND a2.is_archived = false
+              AND (
+                a2.title ILIKE ${ilikePattern} ESCAPE '\'
+                OR a2.reference_number ILIKE ${ilikePattern} ESCAPE '\'
+              )
+            UNION
+            SELECT p.agreement_id AS id
+            FROM agreement_parties p
+            INNER JOIN agreements ax ON ax.id = p.agreement_id
+            WHERE ax.organization_id = ${organizationId}::uuid
+              AND ax.deleted_at IS NULL
+              AND ax.is_archived = false
+              AND p.name ILIKE ${ilikePattern} ESCAPE '\'
+            UNION
+            SELECT p.agreement_id AS id
+            FROM agreement_parties p
+            INNER JOIN agreements ax ON ax.id = p.agreement_id
+            WHERE ax.organization_id = ${organizationId}::uuid
+              AND ax.deleted_at IS NULL
+              AND ax.is_archived = false
+              AND p.company_name ILIKE ${ilikePattern} ESCAPE '\'
+            UNION
+            SELECT p.agreement_id AS id
+            FROM agreement_parties p
+            INNER JOIN agreements ax ON ax.id = p.agreement_id
+            WHERE ax.organization_id = ${organizationId}::uuid
+              AND ax.deleted_at IS NULL
+              AND ax.is_archived = false
+              AND p.email ILIKE ${ilikePattern} ESCAPE '\'
+          ) AS matched_ids
+          LIMIT 5001
+        `;
+
+        if (candidateRows.length === 0) {
+          return {
+            data: [],
+            pagination: {
+              page,
+              limit,
+              total: 0,
+              totalPages: 1,
+            },
+          };
+        }
+
+        if (candidateRows.length <= 5000) {
+          where.id = { in: candidateRows.map((r) => r.id) };
+        } else {
+          where.OR = [
+            { title: { contains: escapedTerm, mode: 'insensitive' } },
+            { referenceNumber: { contains: escapedTerm, mode: 'insensitive' } },
+            {
+              parties: {
+                some: {
+                  OR: [
+                    { name: { contains: escapedTerm, mode: 'insensitive' } },
+                    { companyName: { contains: escapedTerm, mode: 'insensitive' } },
+                    { email: { contains: escapedTerm, mode: 'insensitive' } },
+                  ],
+                },
+              },
+            },
+          ];
+        }
+      } else {
+        // Terms < 3 chars have zero internal 3-char trigrams in pg_trgm; filter directly within org scope
+        where.OR = [
+          { title: { contains: escapedTerm, mode: 'insensitive' } },
+          { referenceNumber: { contains: escapedTerm, mode: 'insensitive' } },
+          {
+            parties: {
+              some: {
+                OR: [
+                  { name: { contains: escapedTerm, mode: 'insensitive' } },
+                  { companyName: { contains: escapedTerm, mode: 'insensitive' } },
+                  { email: { contains: escapedTerm, mode: 'insensitive' } },
+                ],
+              },
             },
           },
-        },
-      ];
+        ];
+      }
     }
 
     const orderBy: any = {};
@@ -1319,7 +1395,7 @@ export class AgreementService {
     agreementId: string,
     archive: boolean = true,
     ipAddress?: string,
-    userAgent?: string
+    _userAgent?: string
   ) {
     if (userRole === 'VIEWER') {
       throw new ForbiddenError(`Viewers do not have permission to ${archive ? 'archive' : 'unarchive'} agreements.`);

@@ -1,7 +1,8 @@
 import {useEffect,useRef} from 'react';
 import {Check, Clock3, CircleDashed, Send, PenLine, X, CircleX, AlertCircle, MoreHorizontal, Inbox} from 'lucide-react';
 import s from './ui.module.css';
-export function Button({children,variant='default',icon:Icon=undefined,className='',...props}){return <button type="button" className={`${s.button} ${s[variant]??''} ${className}`} {...props}>{Icon&&<Icon size={16}/>} {children}</button>}
+/** @param {{ children?: any, variant?: string, icon?: any, className?: string, [key: string]: any }} props */
+export function Button({children,variant='default',icon:Icon=undefined,className='',...props}){const Comp=/** @type {any} */(Icon);return <button type="button" className={`${s.button} ${s[variant]??''} ${className}`} {...props}>{Comp&&<Comp size={16}/>} {children}</button>}
 export function IconButton({icon:Icon,label,...props}){return <Button variant="ghost" className={s.icon} title={label} aria-label={label} {...props}><Icon size={18}/></Button>}
 export function Input({label,...props}){return <label className={s.field}>{label}<input className={s.input} {...props}/></label>}
 export function Textarea({label,...props}){return <label className={s.field}>{label}<textarea className={s.input} {...props}/></label>}

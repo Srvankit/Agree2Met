@@ -9,7 +9,8 @@ describe('Phase 4 — Dashboard & Analytics Engine Integration Tests', () => {
   let acmeAgreementId: string;
 
   function extractCookies(res: request.Response) {
-    const rawCookies: string[] = res.headers['set-cookie'] || [];
+    const rawHeader = res.headers['set-cookie'];
+    const rawCookies: string[] = Array.isArray(rawHeader) ? rawHeader : rawHeader ? [rawHeader] : [];
     const cookieMap: Record<string, string> = {};
     const cookieHeaderParts: string[] = [];
 

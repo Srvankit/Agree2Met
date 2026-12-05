@@ -108,4 +108,41 @@ describe('apiClient', () => {
 
     await expect(apiClient.get('/users/profile')).rejects.toThrow(ApiError);
   });
+
+  it('passes AbortSignal on request init without leaking signal/headers keys into HTTP headers, and preserves AbortError', async () => {
+    const ac = new AbortController();
+    global.fetch = vi.fn().mockImplementation((_url, init: RequestInit) => {
+      if (init?.signal?.aborted) {
+        return Promise.reject(new DOMException('The operation was aborted.', 'AbortError'));
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: async () => ({ success: true, data: { ok: true } }),
+      });
+    });
+
+    await apiClient.post(
+      '/ai/explain-clause',
+      { clauseText: 'Sample' },
+      { 'X-Organization-ID': '00000000-0000-0000-0000-000000000123' },
+      ac.signal,
+    );
+
+    const callInit = (global.fetch as any).mock.calls[0][1];
+    expect(callInit.signal).toBe(ac.signal);
+    expect(callInit.headers['X-Organization-ID']).toBe('00000000-0000-0000-0000-000000000123');
+    expect(callInit.headers['signal']).toBeUndefined();
+    expect(callInit.headers['headers']).toBeUndefined();
+
+    ac.abort();
+    await expect(
+      apiClient.post(
+        '/ai/explain-clause',
+        { clauseText: 'Sample' },
+        { 'X-Organization-ID': '00000000-0000-0000-0000-000000000123' },
+        ac.signal,
+      ),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+  });
 });

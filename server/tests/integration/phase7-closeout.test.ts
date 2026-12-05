@@ -40,7 +40,8 @@ describe('Sub-Phase 8.0 — Phase 7 Close-Out Hardening & Evidence Suite (2a-2k)
   const createdAgreementIds: string[] = [];
 
   function extractCookies(res: request.Response) {
-    const rawCookies: string[] = res.headers['set-cookie'] || [];
+    const rawHeader = res.headers['set-cookie'];
+    const rawCookies: string[] = Array.isArray(rawHeader) ? rawHeader : rawHeader ? [rawHeader] : [];
     const cookieMap: Record<string, string> = {};
     const cookieHeaderParts: string[] = [];
     rawCookies.forEach((cookieStr) => {
@@ -259,7 +260,7 @@ describe('Sub-Phase 8.0 — Phase 7 Close-Out Hardening & Evidence Suite (2a-2k)
       'Alex Morgan',
       'alex@agree2met.com',
       ag.id,
-      { signingOrder: 'PARALLEL', expiresInDays: 7 }
+      { expiresInDays: 7 }
     );
 
     const reqs = await prisma.signatureRequest.findMany({ where: { agreementId: ag.id } });
@@ -938,7 +939,7 @@ describe('Sub-Phase 8.0 — Phase 7 Close-Out Hardening & Evidence Suite (2a-2k)
       'Alex Morgan',
       'alex@agree2met.com',
       ag.id,
-      { signingOrder: 'SEQUENTIAL', expiresInDays: 7 }
+      { expiresInDays: 7 }
     );
 
     const reqs = await prisma.signatureRequest.findMany({

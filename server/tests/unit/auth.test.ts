@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { validatePassword, hashPassword, verifyPassword } from '../../src/utils/password.util.js';
 import { hashToken, generateRandomToken, signAccessToken, verifyAccessToken } from '../../src/utils/crypto.util.js';
-import { hasMinimumRole, canManageMemberRole, Role } from '../../src/constants/permissions.js';
+import { hasMinimumRole, canManageMemberRole } from '../../src/constants/permissions.js';
 
 describe('Auth Security & Cryptography Utilities', () => {
   it('validates password strength rules', () => {

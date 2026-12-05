@@ -103,8 +103,8 @@ export const analyticsService = {
     if (params?.to) query.set('to', params.to);
 
     const BASE_URL =
-      import.meta.env?.VITE_API_URL ||
-      import.meta.env?.VITE_API_BASE_URL ||
+      import.meta.env?.['VITE_API_URL'] ||
+      import.meta.env?.['VITE_API_BASE_URL'] ||
       'http://localhost:5000/api/v1';
 
     const headers: Record<string, string> = {

@@ -33,7 +33,7 @@ describe('Email Service & BullMQ Worker Integration', () => {
       for (let attempt = 0; attempt < 25; attempt++) {
         await new Promise((resolve) => setTimeout(resolve, 300));
         const res = await fetch('http://localhost:8025/api/v1/messages');
-        const data = await res.json();
+        const data: any = await res.json();
         received = data.messages?.find((msg: any) =>
           msg.To?.some((to: any) => to.Address === testRecipient),
         );

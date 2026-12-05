@@ -10,9 +10,8 @@ import { prisma } from '../config/db.js';
 import { storageService } from './storage.service.js';
 import { auditService, canonicalStringify } from './audit.service.js';
 import { pdfGenerationQueue } from '../queues/index.js';
-import { AppError, NotFoundError, BadRequestError, ForbiddenError } from '../errors/app-error.js';
+import { AppError, NotFoundError, BadRequestError } from '../errors/app-error.js';
 import { GeneratePdfInput, ListDocumentsQuery } from '../validators/agreement.validator.js';
-import { logger } from '../utils/logger.js';
 
 export class DocumentService {
   private formatDoc(doc: any) {

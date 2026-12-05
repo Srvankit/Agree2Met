@@ -75,6 +75,10 @@ const envSchema = z.object({
 
   // Attachment Malware Scanner (Phase 10)
   SCANNER_MODE: z.enum(['clamav', 'skipped']).default('skipped'),
+  SCANNER_ALLOW_SKIPPED_IN_PROD: z
+    .string()
+    .transform((val) => val === 'true')
+    .default('false'),
   CLAMAV_HOST: z.string().max(255).optional().default('127.0.0.1'),
   CLAMAV_PORT: z.coerce.number().int().min(1).max(65535).default(3310),
   CLAMAV_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(15000),

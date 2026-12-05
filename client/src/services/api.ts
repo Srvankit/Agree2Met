@@ -3,15 +3,15 @@
 // and single-flight token refresh retry on 401.
 
 export const BASE_URL =
-  import.meta.env?.VITE_API_URL ||
-  import.meta.env?.VITE_API_BASE_URL ||
+  import.meta.env?.['VITE_API_URL'] ||
+  import.meta.env?.['VITE_API_BASE_URL'] ||
   'http://localhost:5000/api/v1';
 
 export class ApiError extends Error {
   statusCode: number;
   code: string;
   details: unknown[];
-  retryAfterSeconds?: number;
+  retryAfterSeconds: number | undefined;
 
   constructor(
     message: string,
@@ -32,7 +32,7 @@ export class ApiError extends Error {
 function getCsrfToken(): string | null {
   if (typeof document === 'undefined') return null;
   const match = document.cookie.match(/(?:^|;\s*)(?:csrf_token|XSRF-TOKEN)=([^;]+)/);
-  return match ? decodeURIComponent(match[1]) : null;
+  return match?.[1] ? decodeURIComponent(match[1]) : null;
 }
 
 // Single-flight refresh state
@@ -74,9 +74,14 @@ async function executeSingleFlightRefresh(): Promise<boolean> {
   return refreshPromise;
 }
 
+export interface ApiRequestOptions extends Omit<RequestInit, 'body' | 'headers'> {
+  body?: unknown;
+  headers?: Record<string, string>;
+}
+
 export async function request<T = any>(
   endpoint: string,
-  options: RequestInit = {},
+  options: ApiRequestOptions = {},
   isRetry = false
 ): Promise<T> {
   const url = endpoint.startsWith('http')
@@ -96,15 +101,20 @@ export async function request<T = any>(
     headers['Content-Type'] = 'application/json';
   }
 
+  const normalizedBody =
+    options.body !== undefined &&
+    options.body !== null &&
+    typeof options.body === 'object' &&
+    !(options.body instanceof FormData)
+      ? JSON.stringify(options.body)
+      : (options.body as BodyInit | null | undefined);
+
   const config: RequestInit = {
-    ...options,
+    ...(options as RequestInit),
     headers,
     credentials: 'include',
+    ...(normalizedBody !== undefined ? { body: normalizedBody } : {}),
   };
-
-  if (config.body && typeof config.body === 'object' && !(config.body instanceof FormData)) {
-    config.body = JSON.stringify(config.body);
-  }
 
   try {
     const response = await fetch(url, config);
@@ -209,17 +219,17 @@ export async function getWithEtag<T = any>(
 
 export const apiClient = {
   get: <T = any>(endpoint: string, headers?: Record<string, string>) =>
-    request<T>(endpoint, { method: 'GET', headers }),
+    request<T>(endpoint, headers ? { method: 'GET', headers } : { method: 'GET' }),
   getWithEtag: <T = any>(endpoint: string, headers?: Record<string, string>, etag?: string | null) =>
     getWithEtag<T>(endpoint, headers, etag),
-  post: <T = any>(endpoint: string, body?: any, headers?: Record<string, string>, signal?: AbortSignal) =>
-    request<T>(endpoint, { method: 'POST', body, headers, signal }),
-  put: <T = any>(endpoint: string, body?: any, headers?: Record<string, string>) =>
-    request<T>(endpoint, { method: 'PUT', body, headers }),
-  patch: <T = any>(endpoint: string, body?: any, headers?: Record<string, string>) =>
-    request<T>(endpoint, { method: 'PATCH', body, headers }),
+  post: <T = any>(endpoint: string, body?: unknown, headers?: Record<string, string>, signal?: AbortSignal) =>
+    request<T>(endpoint, { method: 'POST', body, ...(headers ? { headers } : {}), ...(signal ? { signal } : {}) }),
+  put: <T = any>(endpoint: string, body?: unknown, headers?: Record<string, string>) =>
+    request<T>(endpoint, { method: 'PUT', body, ...(headers ? { headers } : {}) }),
+  patch: <T = any>(endpoint: string, body?: unknown, headers?: Record<string, string>) =>
+    request<T>(endpoint, { method: 'PATCH', body, ...(headers ? { headers } : {}) }),
   delete: <T = any>(endpoint: string, headers?: Record<string, string>) =>
-    request<T>(endpoint, { method: 'DELETE', headers }),
+    request<T>(endpoint, headers ? { method: 'DELETE', headers } : { method: 'DELETE' }),
   getHealth: () => request('/health'),
   sendTestEmail: (to: string, subject: string) =>
     request('/dev/test-email', { method: 'POST', body: { to, subject } }),

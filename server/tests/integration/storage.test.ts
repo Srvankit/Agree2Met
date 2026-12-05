@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { storageService } from '../../src/services/storage.service.js';
+import { S3Client, GetBucketCorsCommand } from '@aws-sdk/client-s3';
+import { StorageService, storageService } from '../../src/services/storage.service.js';
+import { env } from '../../src/config/env.js';
 
 describe('StorageService Integration (S3 / MinIO)', () => {
   const testKey = `test-phase1-${Date.now()}.txt`;
@@ -28,5 +30,25 @@ describe('StorageService Integration (S3 / MinIO)', () => {
 
     // 5. Verify deletion
     await expect(storageService.getObject(testKey)).rejects.toThrow();
+  });
+
+  it('configures bucket CORS on ensureBucket so browser pdfjs-dist fetches from CLIENT_URL succeed', async () => {
+    const freshStorage = new StorageService();
+    await freshStorage.ensureBucket();
+
+    const protocol = env.STORAGE_USE_SSL ? 'https' : 'http';
+    const endpoint = `${protocol}://${env.STORAGE_ENDPOINT}:${env.STORAGE_PORT}`;
+    const s3 = new S3Client({
+      endpoint,
+      region: env.STORAGE_REGION,
+      credentials: { accessKeyId: env.STORAGE_ACCESS_KEY, secretAccessKey: env.STORAGE_SECRET_KEY },
+      forcePathStyle: true,
+    });
+    const cors = await s3.send(new GetBucketCorsCommand({ Bucket: env.STORAGE_BUCKET }));
+    const origins = (cors.CORSRules || []).flatMap((r) => r.AllowedOrigins || []);
+    expect(origins).toContain(env.CLIENT_URL);
+    expect((cors.CORSRules || []).flatMap((r) => r.AllowedMethods || [])).toEqual(
+      expect.arrayContaining(['GET', 'HEAD']),
+    );
   });
 });

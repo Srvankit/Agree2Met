@@ -13,16 +13,16 @@
 |---|---|---|---|---|---|
 | **Phase 0** | **Product Discovery & Planning** | **APPROVED & SIGNED OFF** | **100%** | Nov 2026 | None |
 | **Phase 1** | **Foundation & Development Infrastructure** | **COMPLETE** | **100%** | Nov 2026 | None (Fully Verified) |
-| **Phase 2** | **UI Design System & Component Library (Lovable Import)** | **COMPLETE** | **100%** | Nov 2026 | None (Fully Verified) |
-| **Phase 3** | **Authentication & User Management (HttpOnly Cookies)** | **COMPLETE** | **100%** | Nov 2026 | None (Fully Verified) |
-| **Phase 4** | **Dashboard & Analytics Engine (Real DB Aggregations)** | **COMPLETE** | **100%** | Nov 2026 | None (Fully Verified) |
-| **Phase 5** | **Agreement Creation Engine & Snapshots (Wizard Integration)** | **COMPLETE** | **100%** | Nov 2026 | None (Fully Verified) |
-| **Phase 6** | **Agreement Management, Search & PDF Generation Engine** | **Done (E2E Chromium verified)** | — | Nov 2026 | None |
-| **Phase 7** | **Collaboration & Electronic Signing (Portal, Canvas & Certificate)** | **Done (E2E Chromium verified)** | — | — | None |
-| **Phase 8** | **Notifications, Reminders & Background Jobs** | **Done (E2E Chromium verified)** | — | — | None |
-| **Phase 9** | **Context-Aware AI Agreement Assistant** | **Implemented; live AI eval pending** | — | — | Requires live `AI_API_KEY` (`FakeProvider` does not prove live prompt-injection robustness) |
-| **Phase 10** | **Advanced Document Management, Uploads, Preview, Restore & Integrity** | **Implemented; verified with `SkippedScanner` & TCP mock `INSTREAM`** | — | — | Live `ai:eval` pending user API key; live `clamav/clamav:stable` Docker container optional via `--profile scan` |
-| Phase 11 | Testing, Quality Assurance & Security Hardening | Pending | 0% | — | Requires Phase 10 |
+| **Phase 2** | **UI Design System & Component Library (Lovable Import)** | **Implemented (Retroactively fixed in Phase 10/11)** | — | Nov 2026 | Earlier `<Modal>` `showModal()/close()` `InvalidStateError` crash in real Chromium fixed in `ui.jsx` (`b11a649`) |
+| **Phase 3** | **Authentication & User Management (HttpOnly Cookies)** | **Implemented (Retroactively fixed in Phase 10/11)** | — | Nov 2026 | Earlier `Workspace.jsx` `'studio'` demo org leak on real auth fixed in `b11a649` |
+| **Phase 4** | **Dashboard & Analytics Engine (Real DB Aggregations)** | **Implemented (Retroactively fixed in Phase 11)** | — | Nov 2026 | `dashboardService.ts` offline `mockStats()` zero-arg bug caught via `tsc --noEmit` fixed in Phase 11.0 |
+| **Phase 5** | **Agreement Creation Engine & Snapshots (Wizard Integration)** | **Implemented (Retroactively fixed in Phase 10/11)** | — | Nov 2026 | Wizard `mapPartyForApi`/`mapPaymentSchedule` enum mismatch fixed in `b11a649` & unit-tested in Phase 11.0 |
+| **Phase 6** | **Agreement Management, Search & PDF Generation Engine** | **Done (Trigram UNION & E2E verified)** | — | Nov 2026 | `agreement_parties.email` GIN index + `UNION` search rewrite applied in Phase 11.0 |
+| **Phase 7** | **Collaboration & Electronic Signing (Portal, Canvas & Certificate)** | **Done (E2E Chromium verified)** | — | — | Test `{ signingOrder }` typo fixed via `tsc` |
+| **Phase 8** | **Notifications, Reminders & Background Jobs** | **Done (E2E Chromium verified)** | — | — | Fixed `CO.3` `{ accessCode }` -> `{ accessCodes }` typo via `tsc` |
+| **Phase 9** | **Context-Aware AI Agreement Assistant** | **Implemented; live `ai:eval` Cannot verify** | — | — | Requires live `AI_API_KEY` (`FakeProvider` does not prove live prompt-injection robustness); fixed `apiClient.post` `AbortSignal`, `/app/ai` layout, and `9C.2` `{ accessCodes }` via Phase 10/11.0 |
+| **Phase 10** | **Advanced Document Management, Uploads, Preview, Restore & Integrity** | **Done (Live ClamAV + E2E + Regression tested)** | — | Dec 2026 | Live `ai:eval` remains pending user `AI_API_KEY`; live `agree2met-clamav` container EICAR + clean scans & `SkippedScanner` prod guard verified in Phase 11.0 |
+| Phase 11 | Testing, Quality Assurance & Security Hardening (Part 1) | In Progress | — | — | Part 1 (11.0, 11A, 11B, 11C, 11H) |
 | Phase 12 | Production Deployment & DevOps | Pending | 0% | — | Requires Phase 11 |
 
 ---
@@ -542,7 +542,16 @@ In accordance with Phase 4 specifications and ADR-013 / ADR-014 / ADR-015, the f
 - **Pending Live External Verifications:**
   1. **Live-model evaluation (`npm --prefix server run ai:eval`):** Pending user API key (`AI_PROVIDER=gemini`, `AI_API_KEY`, `AI_MODEL`). `FakeProvider` does not prove live prompt-injection robustness.
   2. **Optional Full ClamAV Container Scan:** `ClamAvScanner` TCP `INSTREAM` cleanly tested against live local TCP mock; full `clamav/clamav:stable` Docker daemon requires starting `docker compose --profile scan up -d` and setting `SCANNER_MODE=clamav`.
-  3. **Phase 11 & Phase 12:** QA/security penetration audit and production deployment hardening (`TRUST_PROXY`, TLS, WAF, KMS S3 SSE, always-on `clamav`, `PDF_ALLOW_NO_SANDBOX=false`).
+### 17.1 Retroactive Audit of Invalidated Earlier Claims (Phase 10 E2E & Phase 11.0 Discoveries)
+Real-browser Chromium E2E testing and adding `tsc --noEmit` coverage over `tests/**/*` uncovered 7 concrete defects that invalidated prior JSDOM-only `"COMPLETE"` / `"Verified"` claims across Phases 1–10:
+1. **Phases 2–9 `<Modal>` (`client/src/components/demo/ui.jsx`):** Earlier JSDOM suites mocked/omitted native `HTMLDialogElement.prototype.showModal()`, hiding an `InvalidStateError` crash in real Chromium across Send for signature, AI drawer, Notifications, and confirm dialogs. Fixed & regression-tested (`e2e/phase10-regressions.spec.ts`).
+2. **Phases 3–9 `Workspace.jsx` `'studio'` org ID propagation:** JSDOM tests mocked `useWorkspace`, masking `X-Organization-ID: studio` (`400 Invalid organization ID format`) during unauthenticated/bootstrap state in real Chromium. Fixed & regression-tested (`phase10-regressions.test.tsx`).
+3. **Phase 5 Wizard Party Role & Payment Schedule Mapping (`client/src/pages/Wizard.jsx`):** Presets sent `PRIMARY` / `COUNTERPARTY` and `FIXED`, failing backend enum validation (`SIGNER` + `partyType`, `LUMP_SUM`) on live PostgreSQL saves. Fixed & unit-tested (`phase10-regressions.test.tsx`).
+4. **Phase 9 `apiClient.post` `AbortSignal` & `/app/ai` Layout (`client/src/services/api.ts`, `pages.module.css`):** Mocked `apiClient.post` hid that argument 4 (`signal`) became a literal HTTP header instead of `RequestInit.signal`, and CSS grid overlap hid `.aiHistory`/`.aiBody` collisions. Fixed & regression-tested (`apiClient.test.ts`, `e2e/phase10-regressions.spec.ts` at 375/768/1280px).
+5. **Phases 1/6/10 S3 Bucket CORS (`server/src/services/storage.service.ts`):** `<img>` and download links worked without CORS, masking missing Zenko CORS headers until `pdfjs-dist` executed `fetch()` in Chromium. Fixed with `PutBucketCors` + `Content-MD5` & verified (`storage.test.ts`).
+6. **Phases 4/8/9 Latent Type Errors Masked by Missing Test `tsc --noEmit`:** Adding `tsconfig.typecheck.json` and `npm --prefix client run typecheck` caught `mockStats()` zero-arg bug (`dashboardService.ts`), `appendAudit` arity mismatches (`agreementsService.ts`/`signingService.ts`), and `{ accessCode }` typos that left `CO.3` & `9C.2` without bound access codes. Fixed and type-checked to 0 errors.
+7. **Phase 6/10 25k Trigram Plan:** Correlated `EXISTS (OR ...)` and missing `agreement_parties.email` GIN index caused `Seq Scan` (`62.98ms` / `25,111` rows scanned on `agreement_parties`). Fixed via migration `20261205133500_phase11_party_email_trgm_index` + `UNION` search rewrite (`Bitmap Index Scan` across all 5 GIN trigram indexes).
+
 
 
 

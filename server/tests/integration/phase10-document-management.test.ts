@@ -26,7 +26,8 @@ describe('Phase 10 Integration — Uploads, Scanner, Portal, Restore/Diff, Integ
   const createdS3Keys: string[] = [];
 
   function extractCookies(res: request.Response) {
-    const rawCookies: string[] = res.headers['set-cookie'] || [];
+    const rawHeader = res.headers['set-cookie'];
+    const rawCookies: string[] = Array.isArray(rawHeader) ? rawHeader : rawHeader ? [rawHeader] : [];
     const cookieMap: Record<string, string> = {};
     const cookieHeaderParts: string[] = [];
     rawCookies.forEach((cookieStr) => {

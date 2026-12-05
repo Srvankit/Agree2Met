@@ -170,7 +170,7 @@ describe('Phase 10D — Advanced Document Management & Integrity UI', () => {
     ];
     const listSpy = vi.spyOn(attachmentsService, 'listAttachments').mockResolvedValue(initialAttachments);
     const uploadSpy = vi.spyOn(attachmentsService, 'uploadAttachment').mockResolvedValueOnce({
-      ...initialAttachments[0],
+      ...(initialAttachments[0]!),
       id: 'att-2',
       originalFilename: 'exhibit-b.pdf',
       sanitizedFilename: 'exhibit-b.pdf',

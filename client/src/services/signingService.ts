@@ -249,7 +249,7 @@ export const signingService = {
         }
         ag.status = 'Completed';
         persistMock(mockData);
-        appendAudit(ag.id, 'AGREEMENT_SIGNED', 'PARTY', 'Document electronically signed');
+        await appendAudit(ag, 'Document electronically signed');
       }
       return { success: true, status: 'COMPLETED', signedAt: new Date().toISOString() };
     }
@@ -258,12 +258,12 @@ export const signingService = {
       token: payload.token,
       signatureType: payload.signatureType,
     };
-    if (payload.typedName !== undefined) bodyPayload.typedName = payload.typedName;
+    if (payload.typedName !== undefined) bodyPayload['typedName'] = payload.typedName;
     if (payload.signatureData || payload.signatureImageBase64) {
-      bodyPayload.signatureData = payload.signatureData || payload.signatureImageBase64;
+      bodyPayload['signatureData'] = payload.signatureData || payload.signatureImageBase64;
     }
-    if (payload.documentHash) bodyPayload.documentHash = payload.documentHash;
-    if (payload.fontId) bodyPayload.fontId = payload.fontId;
+    if (payload.documentHash) bodyPayload['documentHash'] = payload.documentHash;
+    if (payload.fontId) bodyPayload['fontId'] = payload.fontId;
 
     const res = await request<{ data: { success: boolean; status: string; signedAt: string } }>('/signing/sign', {
       method: 'POST',
@@ -289,7 +289,7 @@ export const signingService = {
         ag.status = 'Rejected';
         ag.declineReason = reason;
         persistMock(mockData);
-        appendAudit(ag.id, 'AGREEMENT_DECLINED', 'PARTY', `Signing declined: ${reason}`);
+        await appendAudit(ag, `Signing declined: ${reason}`);
       }
       return { success: true, status: 'REJECTED', declinedAt: new Date().toISOString() };
     }

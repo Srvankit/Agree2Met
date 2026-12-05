@@ -91,14 +91,14 @@ export function StatusPage() {
   };
 
   return (
-    <main className={s.page} style={{ maxWidth: '960px', margin: '0 auto', padding: '32px 16px' }}>
+    <main className={s['page']} style={{ maxWidth: '960px', margin: '0 auto', padding: '32px 16px' }}>
       <div style={{ marginBottom: '24px' }}>
-        <Link to="/" className={s.textLink} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+        <Link to="/" className={s['textLink']} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
           <ArrowLeft size={16} /> Return to Workspace
         </Link>
       </div>
 
-      <div className={s.heading} style={{ marginBottom: '24px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '16px' }}>
+      <div className={s['heading']} style={{ marginBottom: '24px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '16px' }}>
         <div>
           <h1 style={{ fontSize: '28px', fontWeight: 700, margin: '0 0 6px 0' }}>System Status Diagnostics</h1>
           <p style={{ color: 'var(--muted)', margin: 0 }}>Agree2Met Phase 1 Infrastructure Verification</p>
@@ -109,7 +109,7 @@ export function StatusPage() {
       </div>
 
       {error && !healthData && (
-        <div role="alert" className={s.error} style={{ padding: '16px', borderRadius: '8px', marginBottom: '24px' }}>
+        <div role="alert" className={s['error']} style={{ padding: '16px', borderRadius: '8px', marginBottom: '24px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600 }}>
             <AlertTriangle size={18} /> Connection Error: {error.message}
           </div>
@@ -120,7 +120,7 @@ export function StatusPage() {
       )}
 
       {loading && !healthData && (
-        <div className={s.panel} style={{ textAlign: 'center', padding: '48px 16px' }}>
+        <div className={s['panel']} style={{ textAlign: 'center', padding: '48px 16px' }}>
           <p style={{ color: 'var(--muted)' }}>Probing infrastructure dependencies (Database, Redis, S3, SMTP)…</p>
         </div>
       )}
@@ -128,7 +128,7 @@ export function StatusPage() {
       {healthData && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
           {/* Overall Health Card */}
-          <section className={s.panel} style={{ padding: '24px', borderRadius: '12px' }}>
+          <section className={s['panel']} style={{ padding: '24px', borderRadius: '12px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
               <div>
                 <span style={{ fontSize: '18px', fontWeight: 600 }}>Overall System State</span>
@@ -200,7 +200,7 @@ export function StatusPage() {
           </section>
 
           {/* Test Queue Section */}
-          <section className={s.panel} style={{ padding: '24px', borderRadius: '12px' }}>
+          <section className={s['panel']} style={{ padding: '24px', borderRadius: '12px' }}>
             <h2 style={{ fontSize: '18px', fontWeight: 600, margin: '0 0 8px 0' }}>Background Queue & Email Test</h2>
             <p style={{ color: 'var(--muted)', fontSize: '13px', margin: '0 0 16px 0' }}>
               Enqueue a verification email job through BullMQ and SMTP to confirm asynchronous processing.

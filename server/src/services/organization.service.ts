@@ -6,7 +6,6 @@ import { hashToken, generateRandomToken } from '../utils/crypto.util.js';
 import { canManageMemberRole, Role } from '../constants/permissions.js';
 import {
   CreateOrganizationInput,
-  UpdateOrganizationInput,
   InviteMemberInput,
 } from '../validators/organization.validator.js';
 import { enqueueTransactionalEmail } from '../queues/index.js';

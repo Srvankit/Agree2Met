@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import {
-  AiProviderError,
   FakeProvider,
   GeminiProvider,
 } from '../../src/services/ai/provider.js';

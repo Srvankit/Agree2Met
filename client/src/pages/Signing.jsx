@@ -28,7 +28,8 @@ const DEFAULT_RECORD_NOTICE =
 const GENERIC_INVALID_LINK_MSG =
   'This link is no longer valid. Check your latest email from Agree2Met or ask the sender to resend.';
 
-export function Signing({ token: propToken }) {
+/** @param {{ token?: string | null | undefined }} props */
+export function Signing({ token: propToken = null }) {
   // Token extraction: check prop or URL hash fragment
   const [token, setToken] = useState(() => {
     if (propToken) return propToken;

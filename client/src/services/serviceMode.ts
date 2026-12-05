@@ -2,9 +2,9 @@
 // Supports full demo mode (VITE_USE_MOCK=true), full backend mode (VITE_USE_MOCK=false),
 // and incremental phase-wise real services (VITE_REAL_SERVICES=auth,users,organizations)
 
-const USE_MOCK = import.meta.env?.VITE_USE_MOCK !== 'false';
+const USE_MOCK = import.meta.env?.['VITE_USE_MOCK'] !== 'false';
 const rawRealServices =
-  import.meta.env?.VITE_REAL_SERVICES ||
+  import.meta.env?.['VITE_REAL_SERVICES'] ||
   'auth,users,organizations,dashboard,analytics,agreements,agreements-read,agreements-write,categories,agreements-documents,documents,signing,collaboration,agreements-signing,notifications,preferences,reminders,ai,attachments,documents-library,versions-advanced,integrity';
 const REAL_SERVICES = rawRealServices
   .split(',')

@@ -14,8 +14,15 @@ import {
   validatePlainTextSafety,
   reencodeImageFile,
 } from '../../src/utils/file-validator.js';
-import { ClamAvScanner } from '../../src/services/scanner.service.js';
+import {
+  ClamAvScanner,
+  SkippedScanner,
+  assertScannerConfigurationSafe,
+  getMalwareScanner,
+} from '../../src/services/scanner.service.js';
 import { computeWordDiff } from '../../src/services/version-ops.service.js';
+import { env } from '../../src/config/env.js';
+import { logger } from '../../src/utils/logger.js';
 
 /**
  * Minimal deterministic ZIP archive builder (Store or Deflate) for testing yauzl OOXML/zip-bomb guards
@@ -332,5 +339,42 @@ describe('Phase 10B/10C Unit — File Validation, Zip-Bomb Defense, Image Re-enc
     expect(segs.some((s) => s.type === 'added' && s.value.includes('45'))).toBe(true);
     expect(segs.some((s) => s.type === 'added' && s.value.includes('receipt.'))).toBe(true);
     expect(segs.some((s) => s.type === 'equal' && s.value.includes('Payment'))).toBe(true);
+  });
+
+  it('enforces fail-closed SkippedScanner in NODE_ENV=production unless SCANNER_ALLOW_SKIPPED_IN_PROD=true logs warnings on startup and upload', async () => {
+    const origEnv = env.NODE_ENV;
+    const origMode = env.SCANNER_MODE;
+    const origAllow = env.SCANNER_ALLOW_SKIPPED_IN_PROD;
+    const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => undefined as any);
+    const fatalSpy = vi.spyOn(logger, 'fatal').mockImplementation(() => undefined as any);
+
+    try {
+      (env as any).NODE_ENV = 'production';
+      (env as any).SCANNER_MODE = 'skipped';
+      (env as any).SCANNER_ALLOW_SKIPPED_IN_PROD = false;
+
+      expect(() => assertScannerConfigurationSafe()).toThrow(/Production startup aborted/i);
+      expect(() => getMalwareScanner()).toThrow(/SkippedScanner cannot be selected/i);
+      await expect(new SkippedScanner().scan(Readable.from([Buffer.from('ok')]))).rejects.toThrow(
+        /cannot be skipped in NODE_ENV=production/i,
+      );
+      expect(fatalSpy).toHaveBeenCalled();
+
+      // Explicit override permits startup and logs loud warning both on startup and on every upload scan
+      (env as any).SCANNER_ALLOW_SKIPPED_IN_PROD = true;
+      expect(() => assertScannerConfigurationSafe()).not.toThrow();
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('SCANNER_ALLOW_SKIPPED_IN_PROD=true'));
+
+      warnSpy.mockClear();
+      const res = await getMalwareScanner().scan(Readable.from([Buffer.from('clean pdf bytes')]));
+      expect(res.status).toBe('SKIPPED');
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('SCANNER_ALLOW_SKIPPED_IN_PROD=true'));
+    } finally {
+      (env as any).NODE_ENV = origEnv;
+      (env as any).SCANNER_MODE = origMode;
+      (env as any).SCANNER_ALLOW_SKIPPED_IN_PROD = origAllow;
+      warnSpy.mockRestore();
+      fatalSpy.mockRestore();
+    }
   });
 });

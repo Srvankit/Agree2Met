@@ -28,7 +28,8 @@ describe('Sub-Phase 8B/8C/8D — Notifications, Reminders, Workers & REST APIs I
   const createdAgreementIds: string[] = [];
 
   function extractCookies(res: request.Response) {
-    const rawCookies: string[] = res.headers['set-cookie'] || [];
+    const rawHeader = res.headers['set-cookie'];
+    const rawCookies: string[] = Array.isArray(rawHeader) ? rawHeader : rawHeader ? [rawHeader] : [];
     const cookieMap: Record<string, string> = {};
     const cookieHeaderParts: string[] = [];
     rawCookies.forEach((cookieStr) => {
@@ -424,7 +425,7 @@ describe('Sub-Phase 8B/8C/8D — Notifications, Reminders, Workers & REST APIs I
     const mailJson: any = await mailRes.json();
     const digestEmail = (mailJson.messages || []).find((m: any) => String(m.Subject).includes('Daily Digest'));
     expect(digestEmail).toBeDefined();
-    const fullMail = await (await fetch(`http://127.0.0.1:8025/api/v1/message/${digestEmail.ID}`)).json();
+    const fullMail: any = await (await fetch(`http://127.0.0.1:8025/api/v1/message/${digestEmail.ID}`)).json();
     expect(fullMail.HTML).toContain('Digest Update 1 &lt;script&gt;1&lt;/script&gt;');
     expect(fullMail.HTML).not.toContain('<script>1</script>');
   });
@@ -491,7 +492,7 @@ describe('Sub-Phase 8B/8C/8D — Notifications, Reminders, Workers & REST APIs I
       (m.To || []).some((t: any) => t.Address === 'rem8c@example.com') && String(m.Subject).includes('Reminder:')
     );
     expect(remMailMeta).toBeDefined();
-    const remMailFull = await (await fetch(`http://127.0.0.1:8025/api/v1/message/${remMailMeta.ID}`)).json();
+    const remMailFull: any = await (await fetch(`http://127.0.0.1:8025/api/v1/message/${remMailMeta.ID}`)).json();
     expect(remMailFull.HTML).toContain('&lt;script&gt;rem&lt;/script&gt;');
     const rotatedMatch = remMailFull.HTML.match(/\/sign#([a-f0-9A-Za-z_-]+)/);
     expect(rotatedMatch).not.toBeNull();
@@ -1018,7 +1019,7 @@ describe('Sub-Phase 8B/8C/8D — Notifications, Reminders, Workers & REST APIs I
       'Alex Morgan',
       'alex@agree2met.com',
       ag.id,
-      { expiresInDays: 10, accessCode: 'TOP_SECRET_ACCESS_999' }
+      { expiresInDays: 10, accessCodes: ag.parties?.[0]?.id ? { [ag.parties[0].id]: 'TOP_SECRET_ACCESS_999' } : undefined }
     );
 
     const autoRems = await prisma.reminder.findMany({ where: { agreementId: ag.id, isAuto: true } });

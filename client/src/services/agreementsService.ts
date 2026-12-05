@@ -671,7 +671,7 @@ export const agreementsService = {
       if (ag) {
         ag.status = 'Awaiting Signatures';
         persistMock(mockData);
-        appendAudit(id, 'AGREEMENT_SENT', 'USER', 'Agreement sent for signatures');
+        await appendAudit(ag, 'Agreement sent for signatures');
       }
       return { agreement: ag, invitationsSent: ag?.parties?.length || 1 };
     }

@@ -12,13 +12,13 @@ describe('Phase 5 — Agreement Creation Engine Integration Tests', () => {
   let member1Cookies: { header: string; csrfToken: string };
   let member2Cookies: { header: string; csrfToken: string };
   let member1User: any;
-  let member2User: any;
   let acmeOrgId: string;
   let testAgreementId: string;
   let defaultCategoryId: string;
 
   function extractCookies(res: request.Response) {
-    const rawCookies: string[] = res.headers['set-cookie'] || [];
+    const rawHeader = res.headers['set-cookie'];
+    const rawCookies: string[] = Array.isArray(rawHeader) ? rawHeader : rawHeader ? [rawHeader] : [];
     const cookieMap: Record<string, string> = {};
     const cookieHeaderParts: string[] = [];
 
@@ -104,7 +104,6 @@ describe('Phase 5 — Agreement Creation Engine Integration Tests', () => {
 
     const m2Setup = await setupTestUser('member2@acme.com', 'MEMBER', 'Mary', 'MemberTwo');
     member2Cookies = m2Setup.cookies;
-    member2User = m2Setup.user;
   });
 
   async function cleanupAgreement(id: string) {

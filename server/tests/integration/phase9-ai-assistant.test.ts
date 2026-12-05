@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
 import request from 'supertest';
-import crypto from 'crypto';
 import { app } from '../../src/app.js';
 import { prisma } from '../../src/config/db.js';
 import { env } from '../../src/config/env.js';
@@ -29,7 +28,8 @@ describe('Phase 9C — AI Assistant REST APIs, Security, Quotas, RBAC, Privacy &
   const createdConversationIds: string[] = [];
 
   function extractCookies(res: request.Response) {
-    const rawCookies: string[] = res.headers['set-cookie'] || [];
+    const rawHeader = res.headers['set-cookie'];
+    const rawCookies: string[] = Array.isArray(rawHeader) ? rawHeader : rawHeader ? [rawHeader] : [];
     const cookieMap: Record<string, string> = {};
     const cookieHeaderParts: string[] = [];
     rawCookies.forEach((cookieStr) => {
@@ -245,6 +245,7 @@ describe('Phase 9C — AI Assistant REST APIs, Security, Quotas, RBAC, Privacy &
 
     // Send agreement to generate real SignatureRequest token hash + access code hash
     const rawAccessCode = 'ACCESS_CODE_SECRET_7744';
+    const signerPartyId = agCreate.body.data.parties?.[0]?.id as string | undefined;
     await collaborationService.sendAgreementForSignature(
       acmeOrgId,
       ownerUserId,
@@ -252,7 +253,7 @@ describe('Phase 9C — AI Assistant REST APIs, Security, Quotas, RBAC, Privacy &
       'Alex Morgan',
       'alex@agree2met.com',
       agId,
-      { expiresInDays: 7, accessCode: rawAccessCode },
+      { expiresInDays: 7, ...(signerPartyId ? { accessCodes: { [signerPartyId]: rawAccessCode } } : {}) },
     );
 
     const rawToken = 'raw-signing-token-secret-123456';

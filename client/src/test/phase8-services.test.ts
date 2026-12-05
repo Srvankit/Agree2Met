@@ -27,7 +27,7 @@ describe('Phase 8 Frontend Services — Notifications, ETag Polling, Preferences
     );
     const p1 = await notificationsService.pollUnreadCount('org-1');
     expect(p1).toEqual({ unreadCount: 4, notModified: false });
-    expect((fetchSpy.mock.calls[0][1]?.headers as Record<string, string>)['X-Organization-ID']).toBe('org-1');
+    expect((fetchSpy.mock.calls[0]?.[1]?.headers as Record<string, string>)['X-Organization-ID']).toBe('org-1');
 
     // Second poll for org-1 sends If-None-Match: W/"e1" -> server returns 304 -> cached count returned cleanly
     fetchSpy.mockResolvedValueOnce(
@@ -35,7 +35,7 @@ describe('Phase 8 Frontend Services — Notifications, ETag Polling, Preferences
     );
     const p2 = await notificationsService.pollUnreadCount('org-1');
     expect(p2).toEqual({ unreadCount: 4, notModified: true });
-    expect((fetchSpy.mock.calls[1][1]?.headers as Record<string, string>)['If-None-Match']).toBe('W/"e1"');
+    expect((fetchSpy.mock.calls[1]?.[1]?.headers as Record<string, string>)['If-None-Match']).toBe('W/"e1"');
 
     // Polling org-2 does NOT send org-1's ETag!
     fetchSpy.mockResolvedValueOnce(
@@ -46,8 +46,8 @@ describe('Phase 8 Frontend Services — Notifications, ETag Polling, Preferences
     );
     const pOrg2 = await notificationsService.pollUnreadCount('org-2');
     expect(pOrg2).toEqual({ unreadCount: 1, notModified: false });
-    expect((fetchSpy.mock.calls[2][1]?.headers as Record<string, string>)['If-None-Match']).toBeUndefined();
-    expect((fetchSpy.mock.calls[2][1]?.headers as Record<string, string>)['X-Organization-ID']).toBe('org-2');
+    expect((fetchSpy.mock.calls[2]?.[1]?.headers as Record<string, string>)['If-None-Match']).toBeUndefined();
+    expect((fetchSpy.mock.calls[2]?.[1]?.headers as Record<string, string>)['X-Organization-ID']).toBe('org-2');
   });
 
   it('lists notifications with cursor/unreadOnly filters and executes read/unread/read-all/delete', async () => {

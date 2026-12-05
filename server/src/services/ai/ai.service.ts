@@ -304,7 +304,7 @@ export class AiService {
     checklist: ChecklistEvaluationResult;
     redactionCounts: { emails: number; phones: number; govtIds: number };
   }> {
-    let totalRedactions = { emails: 0, phones: 0, govtIds: 0 };
+    const totalRedactions = { emails: 0, phones: 0, govtIds: 0 };
     const trackRedaction = (raw: string): string => {
       const res = redactText(raw);
       totalRedactions.emails += res.counts.emails;
@@ -477,7 +477,7 @@ export class AiService {
     }
 
     let attempt = 0;
-    while (true) {
+    while (attempt < 2) {
       attempt += 1;
       try {
         const res = await provider.generate(reqParams);
@@ -510,6 +510,7 @@ export class AiService {
         throw err;
       }
     }
+    throw new AiProviderError('AI retry loop terminated unexpectedly.', 502, 'AI_BAD_OUTPUT', false);
   }
 
   public async executeAssistance(params: {
