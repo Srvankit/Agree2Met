@@ -22,7 +22,7 @@ describe('StorageService Integration (S3 / MinIO)', () => {
 
     // 3. Generate presigned download URL
     const presignedUrl = await storageService.getPresignedUrl(testKey, 300);
-    expect(presignedUrl).toContain('http://localhost:9000/agree2met-dev/' + testKey);
+    expect(presignedUrl).toContain(`http://localhost:9000/${env.STORAGE_BUCKET}/` + testKey);
     expect(presignedUrl).toContain('X-Amz-Signature');
 
     // 4. Delete object

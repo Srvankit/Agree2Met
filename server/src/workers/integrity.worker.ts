@@ -1,6 +1,6 @@
 import { Worker, Job } from 'bullmq';
 import { redis } from '../config/redis.js';
-import { INTEGRITY_CHECK_QUEUE } from '../queues/index.js';
+import { INTEGRITY_CHECK_QUEUE, getBullmqPrefixOption } from '../queues/index.js';
 import { integrityService } from '../services/integrity.service.js';
 import { logger } from '../utils/logger.js';
 
@@ -13,6 +13,7 @@ export function createIntegrityWorker(): Worker {
     },
     {
       connection: redis,
+      ...getBullmqPrefixOption(),
       concurrency: 3,
     },
   );

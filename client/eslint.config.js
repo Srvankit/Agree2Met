@@ -37,4 +37,20 @@ export default tseslint.config(
       "@typescript-eslint/no-explicit-any": "off",
     },
   },
+  {
+    files: ["src/test/**/*.{ts,tsx,js,jsx}", "src/**/*.{test,spec}.{ts,tsx}"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          "selector": "CallExpression[callee.property.name='waitForTimeout']",
+          "message": "Fixed page.waitForTimeout() sleeps are banned. Wait on deterministic UI state or Testing Library findBy/waitFor."
+        },
+        {
+          "selector": "CallExpression[callee.name='setTimeout']",
+          "message": "Arbitrary setTimeout sleeps are banned in test files. Use vi.useFakeTimers(), findBy*, or waitFor()."
+        }
+      ]
+    }
+  }
 );

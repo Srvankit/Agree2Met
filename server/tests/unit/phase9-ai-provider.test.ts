@@ -83,7 +83,7 @@ describe('Phase 9B — AI Provider, Redaction, Output Sanitization, Resilience &
     // External AbortSignal disconnect
     const ac = new AbortController();
     fake.queueBehavior({ type: 'response', text: '{}', delayMs: 300 });
-    setTimeout(() => ac.abort(new Error('Client gone')), 20);
+    queueMicrotask(() => ac.abort(new Error('Client gone')));
     await expect(
       fake.generate({
         system: 'MODE:chat',

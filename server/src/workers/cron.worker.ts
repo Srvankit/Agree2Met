@@ -1,6 +1,6 @@
 import { Worker, Job } from 'bullmq';
 import { redis } from '../config/redis.js';
-import { CRON_SCHEDULER_QUEUE, cronSchedulerQueue } from '../queues/index.js';
+import { CRON_SCHEDULER_QUEUE, cronSchedulerQueue, getBullmqPrefixOption } from '../queues/index.js';
 import { collaborationService } from '../services/collaboration.service.js';
 import { reminderService } from '../services/reminder.service.js';
 import { notificationService } from '../services/notification.service.js';
@@ -119,6 +119,7 @@ export function createCronWorker(): Worker {
     },
     {
       connection: redis,
+      ...getBullmqPrefixOption(),
       concurrency: 1,
     }
   );

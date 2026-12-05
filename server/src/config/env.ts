@@ -2,6 +2,11 @@ import { z } from 'zod';
 import dotenv from 'dotenv';
 import path from 'path';
 
+// Load isolated test environment first when running under NODE_ENV=test or Vitest
+if (process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST)) {
+  dotenv.config({ path: path.resolve(process.cwd(), '.env.test') });
+}
+
 // Load .env from workspace root or server directory
 dotenv.config({ path: path.resolve(process.cwd(), '../.env') });
 dotenv.config();
@@ -16,6 +21,7 @@ const envSchema = z.object({
 
   // Redis
   REDIS_URL: z.string().min(1, 'REDIS_URL is required'),
+  REDIS_KEY_PREFIX: z.string().max(64).optional().default(''),
 
   // S3 / MinIO Storage
   STORAGE_ENDPOINT: z.string().default('localhost'),

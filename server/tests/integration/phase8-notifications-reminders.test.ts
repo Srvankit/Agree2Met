@@ -12,7 +12,8 @@ import { collaborationService } from '../../src/services/collaboration.service.j
 import { signingService } from '../../src/services/signing.service.js';
 import { emailService, EmailOptions } from '../../src/services/email.service.js';
 import { registerCronSchedules } from '../../src/workers/cron.worker.js';
-import { cronSchedulerQueue, TRANSACTIONAL_EMAIL_QUEUE } from '../../src/queues/index.js';
+import { cronSchedulerQueue, getBullmqPrefixOption, TRANSACTIONAL_EMAIL_QUEUE } from '../../src/queues/index.js';
+import { pollUntil } from '../helpers/poll.js';
 
 describe('Sub-Phase 8B/8C/8D — Notifications, Reminders, Workers & REST APIs Integration Suite', () => {
   let acmeCookies: { header: string; csrfToken: string };
@@ -768,7 +769,7 @@ describe('Sub-Phase 8B/8C/8D — Notifications, Reminders, Workers & REST APIs I
         }
         return emailService.sendEmail(job.data);
       },
-      { connection: workerRedis, concurrency: 5 }
+      { connection: workerRedis, ...getBullmqPrefixOption(), concurrency: 5 }
     );
 
     try {
@@ -790,16 +791,14 @@ describe('Sub-Phase 8B/8C/8D — Notifications, Reminders, Workers & REST APIs I
       });
       expect(outbox).toHaveLength(1);
 
-      let status = 'PENDING';
-      for (let i = 0; i < 20; i++) {
-        const d = await prisma.notificationDelivery.findUnique({ where: { id: outbox[0].deliveryId } });
-        if (d?.status === 'SENT') {
-          status = 'SENT';
-          break;
-        }
-        await new Promise((r) => setTimeout(r, 200));
-      }
-      expect(status).toBe('SENT');
+      const sentDelivery = await pollUntil(
+        async () => {
+          const d = await prisma.notificationDelivery.findUnique({ where: { id: outbox[0].deliveryId } });
+          return d?.status === 'SENT' ? d : null;
+        },
+        { timeoutMs: 6000, intervalMs: 150, description: 'Outbox delivery status SENT' },
+      );
+      expect(sentDelivery.status).toBe('SENT');
 
       // Re-running executeDeliveryById on already SENT delivery must skip without re-sending!
       const secondTry = await notificationService.executeDeliveryById(outbox[0].deliveryId);

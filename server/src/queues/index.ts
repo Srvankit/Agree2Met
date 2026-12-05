@@ -1,7 +1,13 @@
 import { Queue } from 'bullmq';
 import { redis } from '../config/redis.js';
+import { env } from '../config/env.js';
 import { logger } from '../utils/logger.js';
 import { EmailOptions } from '../services/email.service.js';
+
+export function getBullmqPrefixOption(): { prefix?: string } {
+  const sanitized = (env.REDIS_KEY_PREFIX ?? '').replace(/:+$/, '').trim();
+  return sanitized ? { prefix: sanitized } : {};
+}
 
 export const PDF_GENERATION_QUEUE = 'pdf-generation-queue';
 export const TRANSACTIONAL_EMAIL_QUEUE = 'transactional-email-queue';
@@ -10,6 +16,7 @@ export const INTEGRITY_CHECK_QUEUE = 'integrity-check-queue';
 
 export const pdfGenerationQueue = new Queue(PDF_GENERATION_QUEUE, {
   connection: redis,
+  ...getBullmqPrefixOption(),
   defaultJobOptions: {
     attempts: 3,
     backoff: { type: 'exponential', delay: 2000 },
@@ -20,6 +27,7 @@ export const pdfGenerationQueue = new Queue(PDF_GENERATION_QUEUE, {
 
 export const transactionalEmailQueue = new Queue<EmailOptions>(TRANSACTIONAL_EMAIL_QUEUE, {
   connection: redis,
+  ...getBullmqPrefixOption(),
   defaultJobOptions: {
     attempts: 5,
     backoff: { type: 'exponential', delay: 3000 },
@@ -30,6 +38,7 @@ export const transactionalEmailQueue = new Queue<EmailOptions>(TRANSACTIONAL_EMA
 
 export const cronSchedulerQueue = new Queue(CRON_SCHEDULER_QUEUE, {
   connection: redis,
+  ...getBullmqPrefixOption(),
   defaultJobOptions: {
     attempts: 2,
     backoff: { type: 'fixed', delay: 5000 },
@@ -41,6 +50,7 @@ export const integrityCheckQueue = new Queue<{ checkId: string; organizationId: 
   INTEGRITY_CHECK_QUEUE,
   {
     connection: redis,
+    ...getBullmqPrefixOption(),
     defaultJobOptions: {
       attempts: 3,
       backoff: { type: 'exponential', delay: 2000 },

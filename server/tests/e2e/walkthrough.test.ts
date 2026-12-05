@@ -3,6 +3,7 @@ import request from 'supertest';
 import { app } from '../../src/app.js';
 import { prisma } from '../../src/config/db.js';
 import { createEmailWorker } from '../../src/workers/email.worker.js';
+import { pollUntil } from '../helpers/poll.js';
 
 describe('Phase 3 Manual Walkthrough Automation', () => {
   let worker: any;
@@ -63,15 +64,15 @@ describe('Phase 3 Manual Walkthrough Automation', () => {
 
     // 2. MAILPIT VERIFY
     console.log('Step 2: Checking Mailpit for verification email...');
-    let verifyMsg: any = null;
-    for (let i = 0; i < 25; i++) {
-      await new Promise((r) => setTimeout(r, 200));
-      const mailpitRes = await fetch('http://localhost:8025/api/v1/messages');
-      const mailpitData = (await mailpitRes.json()) as any;
-      const messages = mailpitData.messages || [];
-      verifyMsg = messages.find((m: any) => m.To && m.To.some((to: any) => to.Address === ownerEmail));
-      if (verifyMsg) break;
-    }
+    const verifyMsg = await pollUntil(
+      async () => {
+        const mailpitRes = await fetch('http://localhost:8025/api/v1/messages');
+        const mailpitData = (await mailpitRes.json()) as any;
+        const messages = mailpitData.messages || [];
+        return messages.find((m: any) => m.To && m.To.some((to: any) => to.Address === ownerEmail));
+      },
+      { timeoutMs: 8000, intervalMs: 200, description: 'Verification email in Mailpit' },
+    );
     expect(verifyMsg).toBeDefined();
 
     const msgDetailRes = await fetch(`http://localhost:8025/api/v1/message/${verifyMsg.ID}`);
@@ -166,16 +167,16 @@ describe('Phase 3 Manual Walkthrough Automation', () => {
     console.log(`  -> Forgot password status: ${forgotRes.status} (expected 200)`);
     expect(forgotRes.status).toBe(200);
 
-    let resetMsg: any = null;
-    for (let i = 0; i < 25; i++) {
-      await new Promise((r) => setTimeout(r, 200));
-      const mailpitResetRes = await fetch('http://localhost:8025/api/v1/messages');
-      const mailpitReset = (await mailpitResetRes.json()) as any;
-      resetMsg = mailpitReset.messages.find((m: any) =>
-        m.To && m.To.some((to: any) => to.Address === ownerEmail) && m.Subject.toLowerCase().includes('password')
-      );
-      if (resetMsg) break;
-    }
+    const resetMsg = await pollUntil(
+      async () => {
+        const mailpitResetRes = await fetch('http://localhost:8025/api/v1/messages');
+        const mailpitReset = (await mailpitResetRes.json()) as any;
+        return mailpitReset.messages.find((m: any) =>
+          m.To && m.To.some((to: any) => to.Address === ownerEmail) && m.Subject.toLowerCase().includes('password')
+        );
+      },
+      { timeoutMs: 8000, intervalMs: 200, description: 'Password reset email in Mailpit' },
+    );
     expect(resetMsg).toBeDefined();
 
     const resetDetailRes = await fetch(`http://localhost:8025/api/v1/message/${resetMsg.ID}`);
@@ -214,16 +215,16 @@ describe('Phase 3 Manual Walkthrough Automation', () => {
     console.log(`  -> Teammate invite status: ${inviteRes.status} (expected 201)`);
     expect(inviteRes.status).toBe(201);
 
-    let inviteMsg: any = null;
-    for (let i = 0; i < 25; i++) {
-      await new Promise((r) => setTimeout(r, 200));
-      const mailpitInviteRes = await fetch('http://localhost:8025/api/v1/messages');
-      const mailpitInvite = (await mailpitInviteRes.json()) as any;
-      inviteMsg = mailpitInvite.messages.find((m: any) =>
-        m.To && m.To.some((to: any) => to.Address === teammateEmail)
-      );
-      if (inviteMsg) break;
-    }
+    const inviteMsg = await pollUntil(
+      async () => {
+        const mailpitInviteRes = await fetch('http://localhost:8025/api/v1/messages');
+        const mailpitInvite = (await mailpitInviteRes.json()) as any;
+        return mailpitInvite.messages.find((m: any) =>
+          m.To && m.To.some((to: any) => to.Address === teammateEmail)
+        );
+      },
+      { timeoutMs: 8000, intervalMs: 200, description: 'Teammate invite email in Mailpit' },
+    );
     expect(inviteMsg).toBeDefined();
 
     const inviteDetailRes = await fetch(`http://localhost:8025/api/v1/message/${inviteMsg.ID}`);

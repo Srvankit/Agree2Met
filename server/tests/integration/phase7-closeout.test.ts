@@ -19,10 +19,12 @@ import { emailService, EmailOptions } from '../../src/services/email.service.js'
 import { registerCronSchedules } from '../../src/workers/cron.worker.js';
 import {
   cronSchedulerQueue,
+  getBullmqPrefixOption,
   TRANSACTIONAL_EMAIL_QUEUE,
 } from '../../src/queues/index.js';
 import { validateAndSanitizeSignatureImage } from '../../src/utils/signature-image.js';
 import { storageService } from '../../src/services/storage.service.js';
+import { pollUntil } from '../helpers/poll.js';
 
 describe('Sub-Phase 8.0 — Phase 7 Close-Out Hardening & Evidence Suite (2a-2k)', () => {
   let acmeCookies: { header: string; csrfToken: string };
@@ -539,7 +541,7 @@ describe('Sub-Phase 8.0 — Phase 7 Close-Out Hardening & Evidence Suite (2a-2k)
     const worker = new Worker<EmailOptions>(
       TRANSACTIONAL_EMAIL_QUEUE,
       async (job) => emailService.sendEmail(job.data),
-      { connection: workerRedis, concurrency: 5 }
+      { connection: workerRedis, ...getBullmqPrefixOption(), concurrency: 5 }
     );
     try {
       // 1. Invite + Resend + Review + Sign -> Completion
@@ -567,25 +569,27 @@ describe('Sub-Phase 8.0 — Phase 7 Close-Out Hardening & Evidence Suite (2a-2k)
       });
       const revReq = ag1Reqs.find((r) => r.party.email === 'rev2f@example.com')!;
 
-      // Wait briefly for initial invite emails to extract real #token without altering DB hashes
+      // Wait cleanly for initial invite emails to extract real #token without altering DB hashes
       const waitForMailTo = async (toEmail: string, minCount = 1): Promise<any[]> => {
-        for (let i = 0; i < 20; i++) {
-          const listRes = await fetch('http://127.0.0.1:8025/api/v1/messages');
-          const listJson: any = await listRes.json();
-          const matching = (listJson.messages || []).filter((m: any) =>
-            (m.To || []).some((t: any) => t.Address?.toLowerCase() === toEmail.toLowerCase())
-          );
-          if (matching.length >= minCount) {
-            return Promise.all(
-              matching.map(async (m: any) => {
-                const r = await fetch(`http://127.0.0.1:8025/api/v1/message/${m.ID}`);
-                return r.json() as Promise<any>;
-              })
+        return pollUntil(
+          async () => {
+            const listRes = await fetch('http://127.0.0.1:8025/api/v1/messages');
+            const listJson: any = await listRes.json();
+            const matching = (listJson.messages || []).filter((m: any) =>
+              (m.To || []).some((t: any) => t.Address?.toLowerCase() === toEmail.toLowerCase())
             );
-          }
-          await new Promise((r) => setTimeout(r, 200));
-        }
-        return [];
+            if (matching.length >= minCount) {
+              return Promise.all(
+                matching.map(async (m: any) => {
+                  const r = await fetch(`http://127.0.0.1:8025/api/v1/message/${m.ID}`);
+                  return r.json() as Promise<any>;
+                })
+              );
+            }
+            return null;
+          },
+          { timeoutMs: 8000, intervalMs: 200, description: `Mailpit emails for ${toEmail}` },
+        );
       };
 
       const sigInviteEmails = await waitForMailTo('sig2f@example.com', 1);
@@ -689,19 +693,20 @@ describe('Sub-Phase 8.0 — Phase 7 Close-Out Hardening & Evidence Suite (2a-2k)
         'No longer needed <script>c</script>'
       );
 
-      // Wait briefly for email worker to flush jobs to Mailpit
-      let messages: any[] = [];
-      for (let i = 0; i < 20; i++) {
-        const listRes = await fetch('http://127.0.0.1:8025/api/v1/messages');
-        const listJson: any = await listRes.json();
-        messages = listJson.messages || [];
-        if (messages.length >= 9) break;
-        await new Promise((r) => setTimeout(r, 250));
-      }
+      // Wait for email worker to flush jobs to Mailpit
+      const messages = await pollUntil<any[]>(
+        async () => {
+          const listRes = await fetch('http://127.0.0.1:8025/api/v1/messages');
+          const listJson: any = await listRes.json();
+          const list = listJson.messages || [];
+          return list.length >= 9 ? list : null;
+        },
+        { timeoutMs: 8000, intervalMs: 250, description: 'Mailpit message batch arrival' },
+      );
       expect(messages.length).toBeGreaterThanOrEqual(8);
 
       const details = await Promise.all(
-        messages.slice(0, 15).map(async (m) => {
+        messages.slice(0, 15).map(async (m: any) => {
           const r = await fetch(`http://127.0.0.1:8025/api/v1/message/${m.ID}`);
           return r.json() as Promise<any>;
         })

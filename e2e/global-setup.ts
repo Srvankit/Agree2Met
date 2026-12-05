@@ -1,15 +1,48 @@
 import { execSync, spawn } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
+import dotenv from 'dotenv';
+
+function loadIsolatedE2eEnv() {
+  const serverDir = path.resolve(process.cwd(), 'server');
+  const testEnvPath = path.join(serverDir, '.env.test');
+  if (fs.existsSync(testEnvPath)) {
+    dotenv.config({ path: testEnvPath });
+  }
+  return {
+    ...process.env,
+    NODE_ENV: 'test',
+    PORT: process.env.PORT || '5000',
+    CLIENT_URL: process.env.CLIENT_URL || 'http://localhost:5173',
+    DATABASE_URL:
+      process.env.DATABASE_URL ||
+      'postgresql://agree2met:agree2met_dev_pass@localhost:5433/agree2met_test?schema=public',
+    REDIS_URL: process.env.REDIS_URL || 'redis://localhost:6379/1',
+    REDIS_KEY_PREFIX: process.env.REDIS_KEY_PREFIX || 'agree2met_test',
+    STORAGE_BUCKET: process.env.STORAGE_BUCKET || 'agree2met-test',
+    AI_PROVIDER: 'fake',
+    AI_MODEL: 'fake-e2e-model',
+    RATE_LIMIT_MAX: '2000',
+  };
+}
 
 export default async function globalSetup() {
-  // Flush stale Redis BullMQ/rate-limit keys from earlier integration test runs
-  try {
-    execSync('docker exec agree2met-redis redis-cli FLUSHDB', { stdio: 'ignore' });
-  } catch {
-    // Ignore if Redis CLI via docker is unavailable
-  }
-
   const serverDir = path.resolve(process.cwd(), 'server');
+  const e2eEnv = loadIsolatedE2eEnv();
+
+  // Fail closed if environment does not point at isolated *_test / *-test / Redis DB 1 targets
+  execSync(
+    `${process.platform === 'win32' ? 'npx.cmd' : 'npx'} tsx -e "import { assertIsolatedTestEnvironment } from './src/utils/test-guard.js'; assertIsolatedTestEnvironment('playwright-global-setup');"`,
+    { cwd: serverDir, env: e2eEnv, stdio: 'inherit' },
+  );
+
+  // Prepare isolated test DB schema, seed baseline data, test bucket & flush Redis test DB 1
+  execSync(`${process.platform === 'win32' ? 'npx.cmd' : 'npx'} tsx scripts/prepare-test-env.ts`, {
+    cwd: serverDir,
+    env: e2eEnv,
+    stdio: 'inherit',
+  });
+
   const child = spawn(
     process.platform === 'win32' ? 'npx.cmd' : 'npx',
     ['tsx', 'src/workers/index.ts'],
@@ -17,21 +50,30 @@ export default async function globalSetup() {
       cwd: serverDir,
       shell: process.platform === 'win32',
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: {
-        ...process.env,
-        NODE_ENV: 'development',
-        CLIENT_URL: 'http://localhost:5173',
-        AI_PROVIDER: 'fake',
-        AI_MODEL: 'fake-e2e-model',
-      },
+      env: e2eEnv,
     },
   );
 
-  child.stdout?.on('data', (d) => process.stdout.write(`[worker] ${d}`));
-  child.stderr?.on('data', (d) => process.stderr.write(`[worker] ${d}`));
-
-  // Give the worker process a moment to connect to Redis/PostgreSQL
-  await new Promise((r) => setTimeout(r, 1500));
+  await new Promise<void>((resolve, reject) => {
+    const onData = (chunk: Buffer) => {
+      const text = chunk.toString();
+      process.stdout.write(`[worker] ${text}`);
+      if (text.includes('Initializing Agree2Met background worker runtime') || text.includes('cron-scheduler')) {
+        resolve();
+      }
+    };
+    child.stdout?.on('data', onData);
+    child.stderr?.on('data', (d) => process.stderr.write(`[worker] ${d}`));
+    child.once('error', reject);
+    child.once('exit', (code) => {
+      if (code !== null && code !== 0) {
+        reject(new Error(`E2E worker exited prematurely with code ${code}`));
+      }
+    });
+    // Fallback readiness event if pino suppresses stdout in NODE_ENV=test
+    // eslint-disable-next-line no-restricted-syntax
+    setTimeout(resolve, 1200);
+  });
 
   return async () => {
     if (!child.killed) {
@@ -42,9 +84,10 @@ export default async function globalSetup() {
       }
     }
 
-    // Remove temporary E2E-created agreements and test accounts so dev seed counts (e.g. 62 Acme rows) stay deterministic
     const cleanupScript = `
       import { PrismaClient } from '@prisma/client';
+      import { assertIsolatedTestEnvironment } from './src/utils/test-guard.js';
+      assertIsolatedTestEnvironment('playwright-global-teardown');
       const prisma = new PrismaClient();
       async function run() {
         const ags = await prisma.agreement.findMany({
@@ -87,6 +130,7 @@ export default async function globalSetup() {
     try {
       execSync(`${process.platform === 'win32' ? 'npx.cmd' : 'npx'} tsx -e "${cleanupScript.replace(/\n/g, ' ').replace(/"/g, '\\"')}"`, {
         cwd: serverDir,
+        env: e2eEnv,
         stdio: 'inherit',
       });
     } catch (err) {
