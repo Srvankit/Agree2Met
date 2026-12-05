@@ -256,4 +256,104 @@ test.describe.serial('Phase 9 Close-Out Core Real-Browser E2E Flows', () => {
       await expect(page.getByText(/AI assistant disabled/i)).toBeVisible();
     }
   });
+
+  test('(e) Phase 10: upload PDF attachment -> reload -> pdfjs preview -> integrity check OK -> edit clause -> version diff & restore new draft -> /app/documents quota & library', async ({
+    page,
+  }) => {
+    await page.goto('/login');
+    await page.waitForLoadState('networkidle');
+    await page.getByLabel('Email address').fill('alex@agree2met.com');
+    await page.getByLabel('Password', { exact: true }).fill('Demo@1234');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.waitForURL('**/');
+    await page.waitForLoadState('networkidle');
+
+    const agTitle = `E2E Phase 10 Docs Agreement ${Date.now()}`;
+
+    await page.goto('/app/new');
+    await page.waitForLoadState('networkidle');
+    await page.getByLabel('Agreement name').fill(agTitle);
+    const nextMonth = new Date(Date.now() + 30 * 86400_000).toISOString().slice(0, 10);
+    await page.getByLabel('Deadline / Expiration date').fill(nextMonth);
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    // Parties -> Terms -> Payment -> Review -> Finalize
+    const nameInputs = page.getByLabel('Full name / organization');
+    const emailInputs = page.getByLabel('Email address');
+    await nameInputs.nth(0).fill('Phase10 Signer One');
+    await emailInputs.nth(0).fill(`p10-s1-${Date.now()}@example.com`);
+    await nameInputs.nth(1).fill('Phase10 Signer Two');
+    await emailInputs.nth(1).fill(`p10-s2-${Date.now()}@example.com`);
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Save as draft' }).click();
+    await page.waitForURL('**/app/agreements/**');
+    const agreementUrl = page.url();
+
+    // Upload a valid minimal single-page PDF on the Files tab
+    await page.getByRole('tab', { name: 'Files' }).click();
+    const minimalPdf = Buffer.from(
+      '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Count 1/Kids[3 0 R]>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\nxref\n0 4\n0000000000 65535 f \n0000000009 00000 n \n0000000052 00000 n \n0000000101 00000 n \ntrailer<</Size 4/Root 1 0 R>>\nstartxref\n169\n%%EOF\n',
+      'utf8',
+    );
+    const attName = `phase10-e2e-${Date.now()}.pdf`;
+    await page.locator('input[aria-label="Upload attachment file"]').setInputFiles({
+      name: attName,
+      mimeType: 'application/pdf',
+      buffer: minimalPdf,
+    });
+    await expect(page.getByText(attName)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/SHA-256 [a-f0-9]{64}/i)).toBeVisible();
+
+    // Reload and verify persistence + pdfjs-dist canvas preview
+    await page.reload();
+    await page.waitForLoadState('networkidle');
+    await page.getByRole('tab', { name: 'Files' }).click();
+    await expect(page.getByText(attName)).toBeVisible();
+    await page.getByRole('button', { name: 'Preview' }).first().click();
+    await expect(page.locator('dialog[open] canvas, [role="dialog"] canvas').first()).toBeVisible({ timeout: 15_000 });
+    await page.screenshot({ path: 'e2e/artifacts/flow-e-pdf-preview.png', fullPage: true });
+    await page.keyboard.press('Escape');
+
+    // Run integrity check and verify OK result
+    await page.getByRole('tab', { name: 'Activity & Audit' }).click();
+    await page.getByRole('button', { name: 'Run integrity check' }).click();
+    await expect(page.getByText(/OK · Checked/i)).toBeVisible({ timeout: 25_000 });
+    await page.screenshot({ path: 'e2e/artifacts/flow-e-integrity-ok.png', fullPage: true });
+
+    // Edit agreement clause to produce v2 snapshot
+    await page.getByRole('tab', { name: 'Overview' }).click();
+    await page.getByRole('button', { name: 'Edit agreement' }).click();
+    await page.waitForURL('**/app/new**');
+    await expect(page.getByLabel('Agreement name')).not.toHaveValue('');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    const clauseArea = page.getByLabel('Clause text').first();
+    await clauseArea.fill('Updated Phase 10 deliverable terms verified across versions.');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Save as draft' }).click();
+    await page.waitForURL('**/app/agreements/**');
+
+    // Versions tab: structured diff + restore v1 as new draft
+    await page.getByRole('tab', { name: 'Versions' }).click();
+    await expect(page.getByText('MODIFIED', { exact: true })).toBeVisible({ timeout: 10_000 });
+    await page.getByRole('button', { name: /Restore v\d+ as new draft/i }).click();
+    await expect(page.getByText('Open restored draft →')).toBeVisible({ timeout: 10_000 });
+    await page.screenshot({ path: 'e2e/artifacts/flow-e-version-diff-restore.png', fullPage: true });
+    await page.getByText('Open restored draft →').click();
+    await page.waitForURL('**/app/agreements/**');
+    expect(page.url()).not.toBe(agreementUrl);
+
+    // Unified Documents Library (/app/documents) & Storage Quota bar
+    await page.goto('/app/documents');
+    await page.waitForLoadState('networkidle');
+    await expect(page.getByRole('progressbar')).toBeVisible();
+    await page.getByLabel('Filter document type').selectOption('ATTACHMENT');
+    await expect(page.getByText(attName)).toBeVisible({ timeout: 10_000 });
+    await page.screenshot({ path: 'e2e/artifacts/flow-e-documents-library.png', fullPage: true });
+  });
 });

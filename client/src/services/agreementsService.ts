@@ -803,4 +803,45 @@ export const agreementsService = {
     );
     return res.data;
   },
+
+  async compareVersions(
+    id: string,
+    fromVersion: number,
+    toVersion: number,
+    orgId?: string
+  ): Promise<any> {
+    const headers: Record<string, string> = {};
+    if (orgId) headers['X-Organization-ID'] = orgId;
+
+    const res = await request<{ data: any }>(
+      `/agreements/${id}/versions/compare?from=${fromVersion}&to=${toVersion}`,
+      {
+        method: 'GET',
+        headers,
+      }
+    );
+    return res.data;
+  },
+
+  async restoreVersion(
+    id: string,
+    versionNumber: number,
+    options?: { titleSuffix?: string },
+    idempotencyKey?: string,
+    orgId?: string
+  ): Promise<AgreementDetailItem> {
+    const headers: Record<string, string> = {};
+    if (orgId) headers['X-Organization-ID'] = orgId;
+    if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
+
+    const res = await request<{ data: AgreementDetailItem }>(
+      `/agreements/${id}/versions/${versionNumber}/restore`,
+      {
+        method: 'POST',
+        headers,
+        body: options || {},
+      }
+    );
+    return res.data;
+  },
 };

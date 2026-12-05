@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -18,6 +18,9 @@ import {
   Diff,
   LockKeyhole,
   Sparkles,
+  Upload,
+  Eye,
+  RotateCcw,
 } from 'lucide-react';
 import { useWorkspace } from '../context/Workspace';
 import {
@@ -35,12 +38,15 @@ import {
 } from '../components/demo/ui';
 import { AgreementActions } from '../components/demo/AgreementTable';
 import { Document } from '../components/demo/Document';
+import { AttachmentPreviewModal } from '../components/demo/AttachmentPreviewModal';
 import { AppLink } from '../components/demo/Shell';
 import { validActions, canEdit, canWrite } from '../domain/lifecycle';
 import { money, dateLabel, download as mockDownload, documentText, verifyAudit } from '../services/mock';
 import { isServiceReal } from '../services/serviceMode';
 import { agreementsService } from '../services/agreementsService';
 import { documentsService } from '../services/documentsService';
+import { attachmentsService } from '../services/attachmentsService';
+import { integrityService } from '../services/integrityService';
 import { remindersService } from '../services/remindersService';
 import s from './pages.module.css';
 
@@ -91,6 +97,25 @@ export function Detail({ id }) {
   const [remMessage, setRemMessage] = useState('');
   const [remBusy, setRemBusy] = useState(false);
 
+  // Phase 10 Attachments, Version Diff/Restore & Integrity state
+  const [realAttachments, setRealAttachments] = useState([]);
+  const [attachmentsLoading, setAttachmentsLoading] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadError, setUploadError] = useState('');
+  const [dragOver, setDragOver] = useState(false);
+  const uploadAbortRef = useRef(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewAtt, setPreviewAtt] = useState(null);
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [serverDiff, setServerDiff] = useState(null);
+  const [diffLoading, setDiffLoading] = useState(false);
+  const [restoringVersion, setRestoringVersion] = useState(false);
+  const [restoredDraft, setRestoredDraft] = useState(null);
+  const [integrityChecks, setIntegrityChecks] = useState([]);
+  const [integrityBusy, setIntegrityBusy] = useState(false);
+  const [localVerifyResult, setLocalVerifyResult] = useState(null);
+
   const loadSigningStatus = useCallback(async () => {
     if (!isReal || !id) return;
     try {
@@ -111,11 +136,36 @@ export function Detail({ id }) {
     }
   }, [isReal, id, data.org]);
 
+  const loadAttachments = useCallback(async () => {
+    if (!isReal || !attachmentsService.isReal() || !id) return;
+    setAttachmentsLoading(true);
+    try {
+      const list = await attachmentsService.listAttachments(id, data.org);
+      setRealAttachments(list || []);
+    } catch (err) {
+      console.warn('Failed to load attachments:', err);
+    } finally {
+      setAttachmentsLoading(false);
+    }
+  }, [isReal, id, data.org]);
+
+  const loadIntegrityChecks = useCallback(async () => {
+    if (!isReal || !integrityService.isReal() || !id) return;
+    try {
+      const list = await integrityService.listChecks(id, data.org);
+      setIntegrityChecks(list || []);
+    } catch (err) {
+      console.warn('Failed to load integrity checks:', err);
+    }
+  }, [isReal, id, data.org]);
+
   const loadRealDetail = useCallback(async () => {
     if (!isReal || !id) return;
     setLoading(true);
     setError(null);
     setRealReminders([]);
+    setRealAttachments([]);
+    setIntegrityChecks([]);
     try {
       const [res, versionsList] = await Promise.all([
         agreementsService.getAgreementById(id, data.org),
@@ -131,44 +181,55 @@ export function Detail({ id }) {
       }
       loadSigningStatus();
       loadAgreementReminders();
+      loadAttachments();
+      loadIntegrityChecks();
     } catch (err) {
       console.warn('Failed to load agreement detail:', err);
       setError(err.message || 'Agreement not found or access denied.');
     } finally {
       setLoading(false);
     }
-  }, [isReal, id, data.org, loadSigningStatus, loadAgreementReminders]);
+  }, [isReal, id, data.org, loadSigningStatus, loadAgreementReminders, loadAttachments, loadIntegrityChecks]);
 
   useEffect(() => {
     if (tab === 'Parties') {
       loadSigningStatus();
     } else if (tab === 'Reminders' && realAgreement) {
       loadAgreementReminders();
+    } else if (tab === 'Files' && realAgreement) {
+      loadAttachments();
+    } else if (tab === 'Activity & Audit' && realAgreement) {
+      loadIntegrityChecks();
     }
-  }, [tab, realAgreement, loadSigningStatus, loadAgreementReminders]);
+  }, [tab, realAgreement, loadSigningStatus, loadAgreementReminders, loadAttachments, loadIntegrityChecks]);
 
   useEffect(() => {
     setOrigin(window.location.origin);
     loadRealDetail();
   }, [loadRealDetail]);
 
-  // Load version details when version selections change in real mode
+  // Load version details & server structured diff when version selections change in real mode
   useEffect(() => {
     if (!isReal || !id || !realVersions.length) return;
     let active = true;
 
     async function loadVersionDetails() {
+      setDiffLoading(true);
       try {
-        const [d1, d2] = await Promise.all([
+        const [d1, d2, diffRes] = await Promise.all([
           agreementsService.getVersion(id, Number(ver1), data.org).catch(() => null),
           agreementsService.getVersion(id, Number(ver2), data.org).catch(() => null),
+          agreementsService.compareVersions(id, Number(ver1), Number(ver2), data.org).catch(() => null),
         ]);
         if (active) {
           setV1Detail(d1);
           setV2Detail(d2);
+          setServerDiff(diffRes);
         }
       } catch (err) {
         console.warn('Failed to load version snapshots:', err);
+      } finally {
+        if (active) setDiffLoading(false);
       }
     }
 
@@ -332,6 +393,7 @@ export function Detail({ id }) {
     );
   }
 
+  const currentUserRole = (user?.role || data.demoRole || 'Member').toUpperCase();
   const writable = !isReal && canWrite(data.demoRole);
   const canManageReminders = isReal
     ? canWrite(user?.role || data.demoRole) && !['COMPLETED', 'CANCELLED', 'REJECTED', 'EXPIRED'].includes(a.rawStatus || '')
@@ -1103,6 +1165,131 @@ export function Detail({ id }) {
                 text="Updates and signing actions create hash-chained events."
               />
             )}
+
+            {isReal && integrityService.isReal() && (
+              <section className={s.panel} style={{ marginTop: 24 }}>
+                <div className={s.panelHead} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                  <div>
+                    <h2>Cryptographic Document Integrity Verification</h2>
+                    <p className={s.muted}>Verify version snapshot hashes, audit chain sequence, and stored S3 PDF/attachment digests.</p>
+                  </div>
+                  <Button
+                    variant="primary"
+                    icon={ShieldCheck}
+                    disabled={integrityBusy || currentUserRole === 'VIEWER'}
+                    title={currentUserRole === 'VIEWER' ? 'Viewers cannot initiate new integrity checks' : 'Run verification'}
+                    onClick={async () => {
+                      setIntegrityBusy(true);
+                      try {
+                        const pending = await integrityService.triggerCheck(id, data.org);
+                        toast('Integrity verification queued…');
+                        const done = await integrityService.pollUntilComplete(id, pending.id, 20, 800, data.org);
+                        await loadIntegrityChecks();
+                        toast(done.overallResult === 'OK' ? 'Integrity verified: OK' : `Integrity status: ${done.overallResult}`);
+                      } catch (err) {
+                        toast(err?.message || 'Failed to verify agreement integrity');
+                      } finally {
+                        setIntegrityBusy(false);
+                      }
+                    }}
+                  >
+                    {integrityBusy ? 'Verifying…' : 'Run integrity check'}
+                  </Button>
+                </div>
+                <div className={`${s.panelBody} ${s.stack}`}>
+                  {integrityChecks.length > 0 ? (
+                    <>
+                      <div className={s.between} style={{ flexWrap: 'wrap', gap: 8 }}>
+                        <div className={s.flex} style={{ gap: 8 }}>
+                          <b>Latest Status:</b>
+                          <Badge
+                            status={
+                              integrityChecks[0].overallResult === 'OK'
+                                ? 'Completed'
+                                : integrityChecks[0].overallResult === 'MISMATCH' || integrityChecks[0].overallResult === 'MISSING'
+                                  ? 'Rejected'
+                                  : 'Pending Review'
+                            }
+                          />
+                          <small className={s.muted}>
+                            {integrityChecks[0].overallResult || integrityChecks[0].status} · Checked{' '}
+                            {new Date(integrityChecks[0].completedAt || integrityChecks[0].createdAt).toLocaleString()}
+                          </small>
+                        </div>
+                      </div>
+                      {(integrityChecks[0].results || []).map((item, idx) => (
+                        <div key={idx} className={s.auditRow} style={{ padding: '8px 0' }}>
+                          <div className={s.between}>
+                            <b>{item.label}</b>
+                            <span
+                              style={{
+                                fontSize: 11,
+                                fontWeight: 600,
+                                color: item.status === 'OK' ? 'var(--success, #16a34a)' : 'var(--danger, #dc2626)',
+                              }}
+                            >
+                              {item.status}
+                            </span>
+                          </div>
+                          <small className={s.muted}>{item.detail}</small>
+                          {item.expectedSha256 && <div className={s.hash}>Expected: {item.expectedSha256}</div>}
+                        </div>
+                      ))}
+                    </>
+                  ) : (
+                    <p className={s.muted}>No integrity check records yet. Click “Run integrity check” to verify hashes.</p>
+                  )}
+
+                  <div style={{ borderTop: '1px solid var(--border)', paddingTop: 14, marginTop: 8 }}>
+                    <h3>Verify a local file (browser Web Crypto SHA-256)</h3>
+                    <p className={s.muted} style={{ marginBottom: 8 }}>
+                      Select a file from your computer to hash locally in your browser without uploading and match against sealed digests.
+                    </p>
+                    <input
+                      type="file"
+                      aria-label="Verify local file checksum"
+                      onChange={async (e) => {
+                        const f = e.target.files?.[0];
+                        if (!f) return;
+                        try {
+                          const sha256 = await integrityService.computeFileSha256Browser(f);
+                          const matchedDoc = (realAgreement?.documents || []).find((d) => d.sha256 === sha256);
+                          const matchedAtt = realAttachments.find((att) => att.sha256 === sha256);
+                          setLocalVerifyResult({
+                            filename: f.name,
+                            sha256,
+                            matchLabel: matchedAtt
+                              ? `Matches attachment: ${matchedAtt.sanitizedFilename}`
+                              : matchedDoc
+                                ? `Matches generated PDF: ${matchedDoc.documentType}`
+                                : null,
+                          });
+                        } catch (err) {
+                          toast(err?.message || 'Unable to compute local SHA-256');
+                        }
+                        e.target.value = '';
+                      }}
+                    />
+                    {localVerifyResult && (
+                      <div
+                        className={s.notice}
+                        style={{
+                          marginTop: 10,
+                          borderColor: localVerifyResult.matchLabel ? 'var(--success, #16a34a)' : 'var(--danger, #dc2626)',
+                        }}
+                      >
+                        <strong>
+                          {localVerifyResult.matchLabel
+                            ? `MATCH: ${localVerifyResult.matchLabel}`
+                            : 'NO MATCH: File checksum does not match any artifact on this agreement.'}
+                        </strong>
+                        <div className={s.hash}>Local SHA-256: {localVerifyResult.sha256}</div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </section>
+            )}
           </>
         )}
 
@@ -1129,7 +1316,47 @@ export function Detail({ id }) {
                       value: String(v.versionNumber),
                     }))}
                   />
+                  {currentUserRole !== 'VIEWER' && (
+                    <Button
+                      icon={RotateCcw}
+                      disabled={restoringVersion}
+                      onClick={async () => {
+                        setRestoringVersion(true);
+                        try {
+                          const newDraft = await agreementsService.restoreVersion(
+                            id,
+                            Number(ver1),
+                            {},
+                            crypto.randomUUID(),
+                            data.org,
+                          );
+                          setRestoredDraft(newDraft);
+                          await queryClient.invalidateQueries({ queryKey: ['agreements'] });
+                          toast(`Restored v${ver1} as new draft ${newDraft.referenceNumber}`);
+                        } catch (err) {
+                          toast(err?.message || 'Failed to restore version');
+                        } finally {
+                          setRestoringVersion(false);
+                        }
+                      }}
+                    >
+                      {restoringVersion ? 'Restoring…' : `Restore v${ver1} as new draft`}
+                    </Button>
+                  )}
                 </div>
+
+                {restoredDraft && (
+                  <div className={s.notice} style={{ marginBottom: 14 }}>
+                    <div className={s.between}>
+                      <span>
+                        Created new draft <b>{restoredDraft.referenceNumber}</b> ({restoredDraft.title}) from v{ver1} without mutating the original agreement.
+                      </span>
+                      <Link to="/app/agreements/$id" params={{ id: restoredDraft.id }} className={s.textLink}>
+                        Open restored draft →
+                      </Link>
+                    </div>
+                  </div>
+                )}
 
                 <div className={s.summaryGrid} style={{ padding: '10px 0' }}>
                   <div>
@@ -1141,6 +1368,16 @@ export function Detail({ id }) {
                           {new Date(v1Detail.createdAt).toLocaleDateString()}
                           <br />
                           <small className={s.hash}>Hash: {v1Detail.contentHash?.slice(0, 16)}…</small>
+                          <Button
+                            variant="ghost"
+                            icon={Copy}
+                            onClick={() => {
+                              navigator.clipboard?.writeText(v1Detail.contentHash || '').catch(() => {});
+                              toast('Version hash copied');
+                            }}
+                          >
+                            Copy hash
+                          </Button>
                         </>
                       ) : (
                         'Select a version'
@@ -1156,6 +1393,16 @@ export function Detail({ id }) {
                           {new Date(v2Detail.createdAt).toLocaleDateString()}
                           <br />
                           <small className={s.hash}>Hash: {v2Detail.contentHash?.slice(0, 16)}…</small>
+                          <Button
+                            variant="ghost"
+                            icon={Copy}
+                            onClick={() => {
+                              navigator.clipboard?.writeText(v2Detail.contentHash || '').catch(() => {});
+                              toast('Version hash copied');
+                            }}
+                          >
+                            Copy hash
+                          </Button>
                         </>
                       ) : (
                         'Select a version'
@@ -1165,14 +1412,74 @@ export function Detail({ id }) {
                   <div>
                     <h3>Diff status</h3>
                     <p style={{ fontSize: 13 }}>
-                      {ver1 === ver2 ? 'Identical versions selected' : `${sectionDiff.length} clauses analyzed`}
+                      {diffLoading
+                        ? 'Computing diff…'
+                        : ver1 === ver2
+                          ? 'Identical versions selected'
+                          : serverDiff?.summary
+                            ? `${serverDiff.summary.clausesModified} modified, ${serverDiff.summary.clausesAdded} added, ${serverDiff.summary.clausesRemoved} removed`
+                            : `${sectionDiff.length} clauses analyzed`}
                     </p>
                   </div>
                 </div>
 
+                {serverDiff?.metadataChanges?.length > 0 && (
+                  <div className={s.panel} style={{ padding: 14, marginBottom: 14 }}>
+                    <strong>Metadata Changes</strong>
+                    <ul>
+                      {serverDiff.metadataChanges.map((mc, idx) => (
+                        <li key={idx}>
+                          <b>{mc.field}:</b> <del>{String(mc.from ?? '—')}</del> → <ins>{String(mc.to ?? '—')}</ins>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
                 <div className={s.stack} style={{ marginTop: 20 }}>
-                  <h2>Side-by-Side Clause Comparison</h2>
-                  {sectionDiff.length > 0 ? (
+                  <h2>Side-by-Side &amp; Word-Level Clause Comparison</h2>
+                  {serverDiff?.clausesDiff?.length > 0 ? (
+                    serverDiff.clausesDiff.map((d, i) => (
+                      <div key={i} className={s.panel} style={{ marginBottom: 12 }}>
+                        <div className={s.panelHead}>
+                          <h3>
+                            {d.sectionNumber} {d.title}
+                          </h3>
+                          <span
+                            className={
+                              d.status === 'ADDED'
+                                ? s.success
+                                : d.status === 'REMOVED'
+                                  ? s.error
+                                  : d.status === 'MODIFIED'
+                                    ? s.notice
+                                    : s.muted
+                            }
+                            style={{ padding: '2px 8px', borderRadius: 4, fontSize: 11, fontWeight: 600 }}
+                          >
+                            {d.status}
+                          </span>
+                        </div>
+                        <div style={{ padding: 16 }}>
+                          <div style={{ whiteSpace: 'pre-wrap', fontSize: 13, lineHeight: 1.7 }}>
+                            {(d.wordDiff || []).map((seg, si) =>
+                              seg.type === 'added' ? (
+                                <ins key={si} style={{ backgroundColor: '#dcfce7', textDecoration: 'none', padding: '1px 2px' }}>
+                                  {seg.value}
+                                </ins>
+                              ) : seg.type === 'removed' ? (
+                                <del key={si} style={{ backgroundColor: '#fee2e2', padding: '1px 2px' }}>
+                                  {seg.value}
+                                </del>
+                              ) : (
+                                <span key={si}>{seg.value}</span>
+                              ),
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ))
+                  ) : sectionDiff.length > 0 ? (
                     sectionDiff.map((d, i) => (
                       <div key={i} className={s.panel} style={{ marginBottom: 12 }}>
                         <div className={s.panelHead}>
@@ -1253,51 +1560,241 @@ export function Detail({ id }) {
         {tab === 'Files' && (
           <section className={s.panel}>
             <div className={s.panelBody}>
-              {writable && (
-                <Input label="Upload files (demo, up to 5 MB)" type="file" onChange={upload} />
-              )}
-              <div className={s.stack}>
-                {a.files?.length ? (
-                  a.files.map((f) => (
-                    <div className={s.notification} key={f.id}>
-                      <FileText />
-                      <div style={{ flex: 1 }}>
-                        <h3>{f.name}</h3>
-                        <p>{Math.round(f.size / 1024)} KB</p>
-                      </div>
-                      <Button
-                        icon={Download}
-                        onClick={() => {
-                          const link = document.createElement('a');
-                          link.href = f.content;
-                          link.download = f.name;
-                          link.click();
-                        }}
-                      >
-                        Download
-                      </Button>
-                      {writable && (
-                        <IconButton
-                          icon={Trash2}
-                          label="Delete file"
-                          onClick={() =>
-                            editAgreement(
-                              id,
-                              { files: a.files.filter((x) => x.id !== f.id) },
-                              'File deleted'
-                            )
+              {isReal && attachmentsService.isReal() ? (
+                <div className={s.stack}>
+                  {['DRAFT', 'PENDING_REVIEW'].includes(a.rawStatus) && currentUserRole !== 'VIEWER' ? (
+                    <div
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setDragOver(true);
+                      }}
+                      onDragLeave={() => setDragOver(false)}
+                      onDrop={async (e) => {
+                        e.preventDefault();
+                        setDragOver(false);
+                        const droppedFile = e.dataTransfer?.files?.[0];
+                        if (!droppedFile) return;
+                        setUploadError('');
+                        setUploading(true);
+                        setUploadProgress(0);
+                        const ac = new AbortController();
+                        uploadAbortRef.current = ac;
+                        try {
+                          await attachmentsService.uploadAttachment(id, droppedFile, {
+                            orgId: data.org,
+                            onProgress: setUploadProgress,
+                            signal: ac.signal,
+                          });
+                          toast('Attachment uploaded cleanly');
+                          await loadAttachments();
+                        } catch (err) {
+                          if (err?.name !== 'AbortError') {
+                            setUploadError(err?.message || 'Upload rejected');
                           }
+                        } finally {
+                          uploadAbortRef.current = null;
+                          setUploading(false);
+                        }
+                      }}
+                      style={{
+                        border: `2px dashed ${dragOver ? 'var(--primary)' : 'var(--border)'}`,
+                        borderRadius: 8,
+                        padding: 20,
+                        background: dragOver ? 'var(--accent)' : 'var(--subtle)',
+                      }}
+                    >
+                      <div className={s.between} style={{ flexWrap: 'wrap', gap: 12 }}>
+                        <div>
+                          <b>Drag &amp; drop attachment here or select a file</b>
+                          <p className={s.muted} style={{ marginTop: 4 }}>
+                            Allowed: PDF, DOCX, XLSX, PNG, JPEG, TXT. Maximum 20 attachments per agreement.
+                          </p>
+                        </div>
+                        <input
+                          type="file"
+                          aria-label="Upload attachment file"
+                          accept=".pdf,.docx,.xlsx,.png,.jpg,.jpeg,.txt"
+                          disabled={uploading}
+                          onChange={async (e) => {
+                            const f = e.target.files?.[0];
+                            e.target.value = '';
+                            if (!f) return;
+                            setUploadError('');
+                            setUploading(true);
+                            setUploadProgress(0);
+                            const ac = new AbortController();
+                            uploadAbortRef.current = ac;
+                            try {
+                              await attachmentsService.uploadAttachment(id, f, {
+                                orgId: data.org,
+                                onProgress: setUploadProgress,
+                                signal: ac.signal,
+                              });
+                              toast('Attachment uploaded cleanly');
+                              await loadAttachments();
+                            } catch (err) {
+                              if (err?.name !== 'AbortError') {
+                                setUploadError(err?.message || 'Upload rejected');
+                              }
+                            } finally {
+                              uploadAbortRef.current = null;
+                              setUploading(false);
+                            }
+                          }}
                         />
+                      </div>
+                      {uploading && (
+                        <div className={s.between} style={{ marginTop: 12, gap: 12 }}>
+                          <div style={{ flex: 1 }}>
+                            <small>Uploading… {uploadProgress}%</small>
+                            <div className={s.strength} style={{ marginTop: 4 }}>
+                              <div style={{ width: `${uploadProgress}%` }} />
+                            </div>
+                          </div>
+                          <Button variant="ghost" onClick={() => uploadAbortRef.current?.abort()}>
+                            Cancel upload
+                          </Button>
+                        </div>
+                      )}
+                      {uploadError && (
+                        <div className={s.error} role="alert" style={{ marginTop: 10 }}>
+                          {uploadError}
+                        </div>
                       )}
                     </div>
-                  ))
-                ) : (
-                  <EmptyState
-                    title="No files attached"
-                    text="Supporting files stay in this browser in demo mode."
-                  />
-                )}
-              </div>
+                  ) : (
+                    <div className={s.notice} role="note">
+                      <LockKeyhole size={16} />
+                      <span>
+                        {currentUserRole === 'VIEWER'
+                          ? 'Viewer role cannot upload or delete attachments.'
+                          : 'Attachments are frozen because this agreement has already been sent or closed.'}
+                      </span>
+                    </div>
+                  )}
+
+                  {attachmentsLoading ? (
+                    <Skeleton />
+                  ) : realAttachments.length > 0 ? (
+                    realAttachments.map((att) => (
+                      <div className={s.notification} key={att.id}>
+                        <FileText />
+                        <div style={{ flex: 1 }}>
+                          <div className={s.flex} style={{ gap: 8 }}>
+                            <h3 style={{ margin: 0 }}>{att.sanitizedFilename}</h3>
+                            <span className={s.muted} style={{ fontSize: 11 }}>
+                              Scan: <b>{att.scanStatus}</b>
+                            </span>
+                          </div>
+                          <p>
+                            {att.mimeType} · {Math.max(1, Math.round(Number(att.fileSizeBytes || 0) / 1024))} KB ·{' '}
+                            {new Date(att.createdAt).toLocaleString()}
+                          </p>
+                          <div className={s.hash}>SHA-256 {att.sha256}</div>
+                        </div>
+                        <div className={s.flex} style={{ gap: 6 }}>
+                          <Button
+                            icon={Eye}
+                            onClick={async () => {
+                              try {
+                                const dl = await attachmentsService.getDownloadUrl(id, att.id, 'inline', data.org);
+                                setPreviewAtt(att);
+                                setPreviewUrl(dl.downloadUrl);
+                                setPreviewOpen(true);
+                              } catch (err) {
+                                toast(err?.message || 'Preview unavailable');
+                              }
+                            }}
+                          >
+                            Preview
+                          </Button>
+                          <Button
+                            icon={Download}
+                            onClick={async () => {
+                              try {
+                                const dl = await attachmentsService.getDownloadUrl(id, att.id, 'attachment', data.org);
+                                window.open(dl.downloadUrl, '_blank', 'noopener,noreferrer');
+                              } catch (err) {
+                                toast(err?.message || 'Download unavailable');
+                              }
+                            }}
+                          >
+                            Download
+                          </Button>
+                          {['DRAFT', 'PENDING_REVIEW'].includes(a.rawStatus) && currentUserRole !== 'VIEWER' && (
+                            <IconButton
+                              icon={Trash2}
+                              label={`Delete ${att.sanitizedFilename}`}
+                              onClick={async () => {
+                                try {
+                                  await attachmentsService.deleteAttachment(id, att.id, data.org);
+                                  toast('Attachment deleted');
+                                  await loadAttachments();
+                                } catch (err) {
+                                  toast(err?.message || 'Delete failed');
+                                }
+                              }}
+                            />
+                          )}
+                        </div>
+                      </div>
+                    ))
+                  ) : (
+                    <EmptyState
+                      title="No supporting attachments"
+                      text="Upload PDF exhibits, schedules, DOCX specs, or reference images to include in this agreement."
+                    />
+                  )}
+                </div>
+              ) : (
+                <>
+                  {writable && (
+                    <Input label="Upload files (demo, up to 5 MB)" type="file" onChange={upload} />
+                  )}
+                  <div className={s.stack}>
+                    {a.files?.length ? (
+                      a.files.map((f) => (
+                        <div className={s.notification} key={f.id}>
+                          <FileText />
+                          <div style={{ flex: 1 }}>
+                            <h3>{f.name}</h3>
+                            <p>{Math.round(f.size / 1024)} KB</p>
+                          </div>
+                          <Button
+                            icon={Download}
+                            onClick={() => {
+                              const link = document.createElement('a');
+                              link.href = f.content;
+                              link.download = f.name;
+                              link.click();
+                            }}
+                          >
+                            Download
+                          </Button>
+                          {writable && (
+                            <IconButton
+                              icon={Trash2}
+                              label="Delete file"
+                              onClick={() =>
+                                editAgreement(
+                                  id,
+                                  { files: a.files.filter((x) => x.id !== f.id) },
+                                  'File deleted'
+                                )
+                              }
+                            />
+                          )}
+                        </div>
+                      ))
+                    ) : (
+                      <EmptyState
+                        title="No files attached"
+                        text="Supporting files stay in this browser in demo mode."
+                      />
+                    )}
+                  </div>
+                </>
+              )}
             </div>
           </section>
         )}
@@ -1703,6 +2200,24 @@ export function Detail({ id }) {
           </div>
         </form>
       </Modal>
+
+      <AttachmentPreviewModal
+        open={previewOpen}
+        onClose={() => {
+          setPreviewOpen(false);
+          setPreviewUrl('');
+        }}
+        attachment={previewAtt}
+        previewUrl={previewUrl}
+        onDownload={async (att) => {
+          try {
+            const dl = await attachmentsService.getDownloadUrl(id, att.id, 'attachment', data.org);
+            window.open(dl.downloadUrl, '_blank', 'noopener,noreferrer');
+          } catch (err) {
+            toast(err?.message || 'Download unavailable');
+          }
+        }}
+      />
     </main>
   );
 }

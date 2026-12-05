@@ -6,8 +6,10 @@ import {
   HeadBucketCommand,
   CreateBucketCommand,
   PutBucketAclCommand,
+  PutBucketCorsCommand,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { createHash } from 'crypto';
 import { env } from '../config/env.js';
 import { logger } from '../utils/logger.js';
 import { Readable } from 'stream';
@@ -39,6 +41,7 @@ export class StorageService {
     if (this.bucketChecked) return;
     try {
       await this.client.send(new HeadBucketCommand({ Bucket: this.bucket }));
+      await this.ensureCorsBestEffort();
       this.bucketChecked = true;
     } catch (err: any) {
       if (err.name === 'NotFound' || err.$metadata?.httpStatusCode === 404) {
@@ -53,6 +56,7 @@ export class StorageService {
           } catch {
             // Ignore if ACL command is unsupported on mock server
           }
+          await this.ensureCorsBestEffort();
           this.bucketChecked = true;
           logger.info(`Private bucket '${this.bucket}' created successfully.`);
         } catch (createErr) {
@@ -62,6 +66,49 @@ export class StorageService {
       } else {
         logger.error({ err }, `Error checking bucket '${this.bucket}'`);
       }
+    }
+  }
+
+  private async ensureCorsBestEffort(): Promise<void> {
+    try {
+      const origins = Array.from(
+        new Set(
+          [env.CLIENT_URL, 'http://localhost:5173', 'http://127.0.0.1:5173']
+            .filter(Boolean)
+            .map((o) => String(o).trim()),
+        ),
+      );
+      const corsCmd = new PutBucketCorsCommand({
+        Bucket: this.bucket,
+        CORSConfiguration: {
+          CORSRules: [
+            {
+              AllowedOrigins: origins,
+              AllowedMethods: ['GET', 'HEAD'],
+              AllowedHeaders: ['*'],
+              ExposeHeaders: ['Content-Length', 'Content-Range', 'Accept-Ranges'],
+              MaxAgeSeconds: 300,
+            },
+          ],
+        },
+      });
+      // Zenko CloudServer requires Content-MD5 and rejects flexible CRC32 trailers on PutBucketCors
+      corsCmd.middlewareStack.add(
+        (next) => async (args: any) => {
+          if (args?.request?.body) {
+            delete args.request.headers['x-amz-checksum-crc32'];
+            delete args.request.headers['x-amz-sdk-checksum-algorithm'];
+            args.request.headers['content-md5'] = createHash('md5')
+              .update(args.request.body)
+              .digest('base64');
+          }
+          return next(args);
+        },
+        { step: 'build', priority: 'low' },
+      );
+      await this.client.send(corsCmd);
+    } catch (corsErr) {
+      logger.debug({ corsErr }, 'Best-effort S3 bucket CORS configuration skipped');
     }
   }
 

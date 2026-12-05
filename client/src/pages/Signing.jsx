@@ -562,6 +562,37 @@ export function Signing({ token: propToken }) {
 
           {displayAgreement && <Document agreement={displayAgreement} />}
 
+          {session.attachments?.length > 0 && (
+            <div className={s.panel} style={{ padding: 16, marginTop: 16 }}>
+              <h3 style={{ marginBottom: 8 }}>Supporting Attachments ({session.attachments.length})</h3>
+              <div className={s.stack}>
+                {session.attachments.map((att) => (
+                  <div className={s.between} key={att.id} style={{ borderBottom: '1px solid var(--border)', paddingBottom: 8 }}>
+                    <div>
+                      <b>{att.sanitizedFilename}</b>
+                      <p className={s.muted} style={{ fontSize: 11 }}>
+                        {att.mimeType} · {Math.max(1, Math.round(Number(att.fileSizeBytes || 0) / 1024))} KB · SHA-256 {String(att.sha256 || '').slice(0, 12)}…
+                      </p>
+                    </div>
+                    <Button
+                      icon={Download}
+                      onClick={async () => {
+                        try {
+                          const dl = await signingService.downloadAttachment(token, att.id, 'attachment');
+                          window.open(dl.downloadUrl, '_blank', 'noopener,noreferrer');
+                        } catch (err) {
+                          setError(err?.message || 'Failed to download attachment.');
+                        }
+                      }}
+                    >
+                      Download
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className={s.signActions}>
             <Button variant="danger" onClick={() => setDeclineOpen(true)}>
               Decline to sign
