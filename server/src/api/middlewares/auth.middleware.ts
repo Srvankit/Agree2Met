@@ -91,6 +91,11 @@ export async function requireOrgMember(
   const headerOrgId = req.headers['x-organization-id'];
   const orgId = typeof headerOrgId === 'string' && headerOrgId.trim() ? headerOrgId.trim() : null;
 
+  if (orgId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(orgId)) {
+    sendError(res, 'BAD_REQUEST', 'Invalid organization ID format.', 400);
+    return;
+  }
+
   try {
     let membership;
 

@@ -117,7 +117,8 @@ describe('Phase 9D — AI Assistant Frontend Service & UI Integration Suite', ()
     expect(postSpy).toHaveBeenCalledWith(
       '/ai/draft-clause',
       { prompt: 'Draft confidentiality clause' },
-      { headers: { 'X-Organization-ID': 'org-1111' }, signal: ac.signal },
+      { 'X-Organization-ID': 'org-1111' },
+      ac.signal,
     );
 
     // Org switch clears org-2222 miss -> refetches cleanly

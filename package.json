@@ -13,7 +13,8 @@
     "build": "npm run build --prefix server && npm run build --prefix client",
     "test": "npm test --prefix server && npm test --prefix client",
     "lint": "npm run lint --prefix server && npm run lint --prefix client",
-    "format": "npm run format --prefix server && npm run format --prefix client"
+    "format": "npm run format --prefix server && npm run format --prefix client",
+    "test:e2e": "playwright test"
   },
   "keywords": [
     "agreement",
@@ -22,5 +23,8 @@
     "saas"
   ],
   "author": "Agree2Met Engineering Team",
-  "license": "UNLICENSED"
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "@playwright/test": "^1.65.2"
+  }
 }

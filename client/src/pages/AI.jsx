@@ -534,15 +534,18 @@ export function AI({ compact = false, onCloseDrawer = null }) {
                     </div>
                   </div>
                 ) : (
-                  <div className={s.between}>
+                  <div className={s.between} style={{ gap: 4, minWidth: 0 }}>
                     <Button
                       variant={activeConvId === c.id ? 'secondary' : 'ghost'}
                       icon={MessageSquare}
+                      style={{ flex: 1, minWidth: 0, justifyContent: 'flex-start', overflow: 'hidden' }}
                       onClick={() => selectConversation(c.id)}
                     >
-                      {c.title}
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {c.title}
+                      </span>
                     </Button>
-                    <div className={s.flex}>
+                    <div className={s.flex} style={{ gap: 2, flexShrink: 0 }}>
                       <Button
                         variant="ghost"
                         icon={Pencil}

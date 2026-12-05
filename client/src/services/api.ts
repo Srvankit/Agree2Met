@@ -139,6 +139,9 @@ export async function request<T = any>(
     if (err instanceof ApiError) {
       throw err;
     }
+    if (err?.name === 'AbortError') {
+      throw err;
+    }
     throw new ApiError(err?.message || 'Network request failed', 0, 'NETWORK_ERROR');
   }
 }
@@ -209,8 +212,8 @@ export const apiClient = {
     request<T>(endpoint, { method: 'GET', headers }),
   getWithEtag: <T = any>(endpoint: string, headers?: Record<string, string>, etag?: string | null) =>
     getWithEtag<T>(endpoint, headers, etag),
-  post: <T = any>(endpoint: string, body?: any, headers?: Record<string, string>) =>
-    request<T>(endpoint, { method: 'POST', body, headers }),
+  post: <T = any>(endpoint: string, body?: any, headers?: Record<string, string>, signal?: AbortSignal) =>
+    request<T>(endpoint, { method: 'POST', body, headers, signal }),
   put: <T = any>(endpoint: string, body?: any, headers?: Record<string, string>) =>
     request<T>(endpoint, { method: 'PUT', body, headers }),
   patch: <T = any>(endpoint: string, body?: any, headers?: Record<string, string>) =>

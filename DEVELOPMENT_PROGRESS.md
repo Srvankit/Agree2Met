@@ -511,14 +511,18 @@ In accordance with Phase 4 specifications and ADR-013 / ADR-014 / ADR-015, the f
 - **Verification Snapshot:**
   - Server suite: **29 test files passed, 212 tests passed** (`npm --prefix server test` -> `vitest run --no-file-parallelism`).
   - Client suite: **13 test files passed, 146 tests passed** (`npm --prefix client test`), `npm --prefix client run lint` (0 errors, 6 pre-existing shadcn warnings), `npm --prefix client run build` (0 errors), `npm --prefix server run build` (0 errors).
-  - Live AI evaluation (`npm --prefix server run ai:eval`) & physical Chrome walkthrough: **Cannot verify** in headless environment without live `AI_API_KEY` / interactive browser session.
+  - Live AI evaluation (`npm --prefix server run ai:eval`): **Cannot verify — pending user API key** (`AI_PROVIDER=gemini`, `AI_API_KEY`, `AI_MODEL` required). Note: `FakeProvider` tests verify schema/plumbing and redaction mechanics, and **do not prove prompt-injection robustness** against live models.
+  - Sub-Phase 10.0 (Phase 9 Close-Out, in progress -> implemented, pending Phase 10):
+    - Named tests added across `phase9-ai-provider.test.ts` (11 tests) and `phase9-ai-assistant.test.ts` (5 tests) covering 429/5xx/timeout retries, disclaimer injection, `<script>`/`<style>` redaction (`b615c45`), all 9 category checklists, `storageKey` exclusion, zero-tool/delimiter boundaries, immediate `ai_enabled=false` cutoff, `VIEWER` read-only across all 4 read modes, guessed UUID & cross-org isolation, completion log sentinel, and zero key leaks.
+    - Verified zero `.skip`/`.only` markers (`git grep -nE "\.(skip|only)\(" -- server/tests client/src e2e`).
+    - Diagnosed 25k trigram search regression (`migration.sql` in Phase 7 dropped `pg_trgm` GIN indexes; rare-term `EXPLAIN (ANALYZE, BUFFERS)` dropped from `352.608 ms` sequential-ish filter scan to `8.503 ms` `BitmapOr` via composite `(organization_id, title gin_trgm_ops)` + `(organization_id, reference_number gin_trgm_ops)` with `btree_gin`).
+    - Added Playwright Chromium E2E harness (`playwright.config.ts`, `e2e/global-setup.ts`, `e2e/core-flows.spec.ts`); fixed real-browser bugs caught during E2E (unauthenticated `Workspace` user state + transient `'studio'` org ID header, `Wizard` party role/type mapping across all 4 save/conflict paths, native `<dialog open={open}> + showModal()` `InvalidStateError` crash in `ui.jsx`, `apiClient.post` `signal`/header object bug + `AbortError` handling in `api.ts`/`aiService.ts`, and `/app/ai` sidebar grid overflow in `pages.module.css`/`AI.jsx`). Flows `(a)`, `(b)+(c)`, and `(d)` passed (3/3 Playwright tests).
 
 ## 17. Next Steps: Phase 10 (Version Diffing, File Attachments & Document Retention)
 
-Prerequisites before sign-off & Phase 10:
-1. Run `npm --prefix server run ai:eval` with live `AI_PROVIDER=gemini`, `AI_API_KEY`, and `AI_MODEL` credentials.
-2. Perform physical Chrome UI walkthrough across `/app/ai`, AI drawer in `Wizard` / `Detail`, and `Settings > Organization` toggle.
-3. Begin Phase 10 file uploads, version restoration, and document retention workflows.
+Open items & prerequisites:
+1. Live-model evaluation (`npm --prefix server run ai:eval`) pending user API key (`AI_PROVIDER=gemini`, `AI_API_KEY`, `AI_MODEL`).
+2. Implement Phase 10 file uploads, scanner interface, preview (`pdfjs-dist`), version restore & diff, and integrity verification workflows.
 
 
 
