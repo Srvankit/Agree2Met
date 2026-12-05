@@ -80,19 +80,40 @@ export class StorageService {
     await this.client.send(command);
   }
 
-  public async getObject(key: string): Promise<Buffer> {
+  public async putStream(
+    key: string,
+    stream: Readable,
+    contentLength: number,
+    contentType: string = 'application/octet-stream',
+    abortSignal?: AbortSignal,
+  ): Promise<void> {
+    await this.ensureBucket();
+    const command = new PutObjectCommand({
+      Bucket: this.bucket,
+      Key: key,
+      Body: stream,
+      ContentLength: contentLength,
+      ContentType: contentType,
+      ACL: 'private',
+    });
+    await this.client.send(command, abortSignal ? { abortSignal } : undefined);
+  }
+
+  public async getObjectStream(key: string): Promise<Readable> {
     await this.ensureBucket();
     const command = new GetObjectCommand({
       Bucket: this.bucket,
       Key: key,
     });
     const response = await this.client.send(command);
-
     if (!response.Body) {
       throw new Error(`Empty body returned for object key: ${key}`);
     }
+    return response.Body as Readable;
+  }
 
-    const stream = response.Body as Readable;
+  public async getObject(key: string): Promise<Buffer> {
+    const stream = await this.getObjectStream(key);
     const chunks: Buffer[] = [];
     for await (const chunk of stream) {
       chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
@@ -109,13 +130,25 @@ export class StorageService {
     await this.client.send(command);
   }
 
-  public async getPresignedUrl(key: string, expiresInSeconds: number = 300): Promise<string> {
+  public async getPresignedUrl(
+    key: string,
+    expiresInSeconds: number = 300,
+    options?: {
+      responseContentType?: string;
+      responseContentDisposition?: string;
+    },
+  ): Promise<string> {
     await this.ensureBucket();
+    const ttl = Math.min(Math.max(Math.floor(expiresInSeconds), 1), 300);
     const command = new GetObjectCommand({
       Bucket: this.bucket,
       Key: key,
+      ...(options?.responseContentType ? { ResponseContentType: options.responseContentType } : {}),
+      ...(options?.responseContentDisposition
+        ? { ResponseContentDisposition: options.responseContentDisposition }
+        : {}),
     });
-    return getSignedUrl(this.client, command, { expiresIn: expiresInSeconds });
+    return getSignedUrl(this.client, command, { expiresIn: ttl });
   }
 
   public async getPresignedUploadUrl(

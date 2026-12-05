@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { signingService } from '../../services/signing.service.js';
 import { sendSuccess } from '../../utils/response.js';
+import { signingAttachmentDownloadBodySchema, signingAttachmentParamSchema } from '../validators/attachment.validator.js';
 
 export class SigningController {
   private applySecurityHeaders(res: Response): void {
@@ -128,6 +129,27 @@ export class SigningController {
 
       const result = await signingService.getDownloadUrl(token);
       sendSuccess(res, result, 'Download URL generated.', 200);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  public async downloadAttachment(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      this.applySecurityHeaders(res);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      const { attachmentId } = signingAttachmentParamSchema.parse(req.params);
+      const parsedBody = signingAttachmentDownloadBodySchema.parse(req.body || {});
+      const token = (parsedBody.token || this.extractToken(req)).trim();
+
+      const result = await signingService.getAttachmentDownloadUrl(
+        token,
+        attachmentId,
+        parsedBody.disposition,
+        req.ip,
+        req.header('user-agent'),
+      );
+      sendSuccess(res, result, 'Attachment download URL generated.', 200);
     } catch (error) {
       next(error);
     }

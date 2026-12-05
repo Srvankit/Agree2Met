@@ -4,6 +4,7 @@ import { CRON_SCHEDULER_QUEUE, cronSchedulerQueue } from '../queues/index.js';
 import { collaborationService } from '../services/collaboration.service.js';
 import { reminderService } from '../services/reminder.service.js';
 import { notificationService } from '../services/notification.service.js';
+import { attachmentService } from '../services/attachment.service.js';
 import { pdfGenerationService } from './pdf.worker.js';
 import { logger } from '../utils/logger.js';
 
@@ -12,6 +13,7 @@ export const JOB_RECOVER_PDFS = 'recover-missing-executed-pdfs';
 export const JOB_DUE_REMINDERS = 'process-due-reminders';
 export const JOB_SWEEP_NOTIFICATIONS = 'sweep-deferred-notifications';
 export const JOB_RETENTION_PURGE = 'purge-old-notifications';
+export const JOB_PURGE_ATTACHMENTS = 'purge-expired-attachments';
 
 /**
  * Registers repeatable BullMQ schedules on cron-scheduler-queue.
@@ -62,6 +64,15 @@ export async function registerCronSchedules(): Promise<void> {
     }
   );
 
+  await cronSchedulerQueue.add(
+    JOB_PURGE_ATTACHMENTS,
+    {},
+    {
+      repeat: { pattern: '30 3 * * *' }, // Daily 03:30 UTC soft-deleted attachment retention purge
+      jobId: 'daily-attachment-purge',
+    }
+  );
+
   logger.info('Registered repeatable BullMQ cron schedules');
 }
 
@@ -85,6 +96,9 @@ export function createCronWorker(): Worker {
       }
       if (job.name === JOB_RETENTION_PURGE) {
         return notificationService.purgeOldRecords(90);
+      }
+      if (job.name === JOB_PURGE_ATTACHMENTS) {
+        return attachmentService.purgeExpiredDeletedAttachments(100);
       }
       logger.warn({ jobName: job.name, jobId: job.id }, 'Unhandled cron job name');
       return { skipped: true };

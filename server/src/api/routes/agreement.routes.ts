@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { agreementController } from '../controllers/agreement.controller.js';
 import { documentController } from '../controllers/document.controller.js';
+import { attachmentController } from '../controllers/attachment.controller.js';
 import { collaborationController } from '../controllers/collaboration.controller.js';
 import { notificationController } from '../controllers/notification.controller.js';
 import { authenticate, requireOrgMember } from '../middlewares/auth.middleware.js';
@@ -67,4 +68,14 @@ agreementRouter.get('/:id/reminders', (req, res, next) =>
 );
 agreementRouter.post('/:id/reminders', reminderCreateRateLimiter, (req, res, next) =>
   notificationController.createAgreementReminder(req, res, next)
+);
+
+// Phase 10 File Attachments (streamed upload, presigned preview/download, soft-delete)
+agreementRouter.post('/:id/attachments', (req, res, next) => attachmentController.uploadAttachment(req, res, next));
+agreementRouter.get('/:id/attachments', (req, res, next) => attachmentController.listAttachments(req, res, next));
+agreementRouter.get('/:id/attachments/:attachmentId/download', (req, res, next) =>
+  attachmentController.downloadAttachment(req, res, next),
+);
+agreementRouter.delete('/:id/attachments/:attachmentId', (req, res, next) =>
+  attachmentController.deleteAttachment(req, res, next),
 );

@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { prisma } from '../config/db.js';
 import { env } from '../config/env.js';
 import { auditService } from './audit.service.js';
+import { buildVersionSnapshotPayload, computeVersionSnapshotHash } from './agreement.service.js';
 import { notificationService, OutboxDispatchItem } from './notification.service.js';
 import { reminderService } from './reminder.service.js';
 import { AppError, NotFoundError, ForbiddenError, BadRequestError } from '../errors/app-error.js';
@@ -38,7 +39,14 @@ export class CollaborationService {
       where: { id: agreementId },
       include: {
         parties: { orderBy: [{ signingSequence: 'asc' }, { createdAt: 'asc' }] },
+        clauses: { orderBy: { displayOrder: 'asc' } },
+        paymentTerms: true,
         versions: { orderBy: { versionNumber: 'desc' }, take: 1 },
+        attachments: {
+          where: { deletedAt: null },
+          select: { id: true, sanitizedFilename: true, sha256: true, fileSizeBytes: true },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        },
         organization: true,
       },
     });
@@ -68,7 +76,7 @@ export class CollaborationService {
       );
     }
 
-    const version = agreement.versions[0];
+    let version = agreement.versions[0];
     if (!version) {
       throw new AppError('No version snapshot exists for this agreement.', 422, 'NO_VERSION_SNAPSHOT');
     }
@@ -87,6 +95,38 @@ export class CollaborationService {
     }> = [];
 
     await prisma.$transaction(async (tx) => {
+      // 0. If active attachments exist, ensure sealed version snapshot uses canonicalVersion=2 including manifest
+      if (agreement.attachments.length > 0) {
+        const v2Payload = buildVersionSnapshotPayload(
+          agreement,
+          2,
+          agreement.attachments.map((a) => ({
+            id: a.id,
+            sanitizedFilename: a.sanitizedFilename,
+            sha256: a.sha256,
+            fileSizeBytes: Number(a.fileSizeBytes),
+          })),
+        );
+        const v2Hash = computeVersionSnapshotHash(v2Payload);
+        if (version.canonicalVersion !== 2 || version.contentHash !== v2Hash) {
+          version = await tx.agreementVersion.create({
+            data: {
+              agreementId,
+              versionNumber: version.versionNumber + 1,
+              canonicalVersion: 2,
+              content: v2Payload,
+              contentHash: v2Hash,
+              createdBy: userId,
+              changeSummary: 'Sealed snapshot with attachment manifest for signature',
+            },
+          });
+        }
+        await tx.agreementAttachment.updateMany({
+          where: { agreementId, deletedAt: null },
+          data: { agreementVersionId: version.id },
+        });
+      }
+
       // 1. Clear any prior pending requests
       await tx.signatureRequest.deleteMany({
         where: { agreementId, status: { in: ['PENDING', 'SENT'] } },

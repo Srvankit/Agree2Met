@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { organizationController } from '../controllers/organization.controller.js';
 import { notificationController } from '../controllers/notification.controller.js';
 import { aiController } from '../controllers/ai.controller.js';
+import { attachmentController } from '../controllers/attachment.controller.js';
 import { authenticate } from '../middlewares/auth.middleware.js';
 
 export const organizationRouter = Router();
@@ -26,3 +27,9 @@ organizationRouter.put('/:id/reminder-defaults', (req, res, next) =>
 );
 organizationRouter.get('/:id/ai-settings', aiController.getOrgAiSettings);
 organizationRouter.put('/:id/ai-settings', aiController.updateOrgAiSettings);
+organizationRouter.get('/:id/storage-settings', (req, res, next) =>
+  attachmentController.getOrgStorageSettings(req, res, next),
+);
+organizationRouter.put('/:id/storage-settings', (req, res, next) =>
+  attachmentController.updateOrgStorageSettings(req, res, next),
+);

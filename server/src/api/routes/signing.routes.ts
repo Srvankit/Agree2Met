@@ -25,3 +25,8 @@ signingRouter.post('/review', (req, res, next) => signingController.submitReview
 
 // 6. Download executed document
 signingRouter.post('/download', (req, res, next) => signingController.downloadDocument(req, res, next));
+
+// 7. Download / preview agreement attachment for invited participant
+signingRouter.post('/attachments/:attachmentId/download', (req, res, next) =>
+  signingController.downloadAttachment(req, res, next),
+);
