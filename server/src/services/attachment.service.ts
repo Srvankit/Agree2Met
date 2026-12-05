@@ -278,17 +278,17 @@ export class AttachmentService {
       userAgent?: string;
     },
   ): Promise<AttachmentDto> {
-    const contentType = req.headers['content-type'] || '';
-    if (!contentType.toLowerCase().includes('multipart/form-data')) {
-      throw new BadRequestError('Content-Type must be multipart/form-data.');
-    }
-
     const { settings, usage } = await this.verifyUploadEligibility(
       params.organizationId,
       params.userId,
       params.userRole,
       params.agreementId,
     );
+
+    const contentType = req.headers['content-type'] || '';
+    if (!contentType.toLowerCase().includes('multipart/form-data')) {
+      throw new BadRequestError('Content-Type must be multipart/form-data.');
+    }
 
     const contentLengthHeader = Number(req.headers['content-length'] || 0);
     // Reject obvious oversized Content-Length before streaming (allow tiny multipart envelope overhead)

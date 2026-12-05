@@ -1,12 +1,12 @@
 import { Router } from 'express';
 import { aiController } from '../controllers/ai.controller.js';
-import { authenticate, requireOrgMember } from '../middlewares/auth.middleware.js';
+import { authenticate, requireOrgMember, requireRole } from '../middlewares/auth.middleware.js';
 
 export const aiRouter = Router();
 
 aiRouter.use(authenticate, requireOrgMember);
 
-aiRouter.post('/draft-clause', (req, res, next) => aiController.draftClause(req, res, next));
+aiRouter.post('/draft-clause', requireRole(['OWNER', 'ADMIN', 'MEMBER']), (req, res, next) => aiController.draftClause(req, res, next));
 aiRouter.post('/explain-clause', (req, res, next) => aiController.explainClause(req, res, next));
 aiRouter.post('/summarize', (req, res, next) => aiController.summarize(req, res, next));
 aiRouter.post('/review-risks', (req, res, next) => aiController.reviewRisks(req, res, next));

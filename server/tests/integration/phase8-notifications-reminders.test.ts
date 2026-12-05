@@ -710,7 +710,8 @@ describe('Sub-Phase 8B/8C/8D — Notifications, Reminders, Workers & REST APIs I
     const globexGetDefaults = await request(app)
       .get(`/api/v1/organizations/${acmeOrgId}/reminder-defaults`)
       .set('Cookie', globexCookies.header);
-    expect(globexGetDefaults.status).toBe(403);
+    // Cross-org access tightened in Phase 11B from 403 to 404 to prevent org UUID enumeration
+    expect(globexGetDefaults.status).toBe(404);
 
     const ownerPutDefaults = await request(app)
       .put(`/api/v1/organizations/${acmeOrgId}/reminder-defaults`)

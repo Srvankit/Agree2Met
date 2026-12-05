@@ -165,9 +165,9 @@ export class SigningService {
       throw new AppError(GENERIC_INVALID_LINK_MESSAGE, 404, 'INVALID_LINK');
     }
 
-    // Revocation / Cancelled check (unified generic anti-enumeration message)
+    // Revocation / Cancelled check (unified generic anti-enumeration message matching unknown tokens)
     if (sigReq.status === 'REVOKED' || sigReq.agreement.status === 'CANCELLED') {
-      throw new AppError(GENERIC_INVALID_LINK_MESSAGE, 410, 'INVITATION_REVOKED');
+      throw new AppError(GENERIC_INVALID_LINK_MESSAGE, 404, 'INVALID_LINK');
     }
 
     // Lazy expiry check

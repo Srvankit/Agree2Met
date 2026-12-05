@@ -1101,6 +1101,10 @@ export class AgreementService {
       throw new NotFoundError('Agreement not found.');
     }
 
+    if (userRole === 'MEMBER' && agreement.creatorId !== userId) {
+      throw new ForbiddenError('Members can only change status on agreements they created.');
+    }
+
     // Lifecycle validation
     const validation = validatePhase5Transition(
       agreement.status as AgreementStatus,
@@ -1406,6 +1410,10 @@ export class AgreementService {
 
     if (!agreement || agreement.organizationId !== organizationId || agreement.deletedAt !== null) {
       throw new NotFoundError('Agreement not found.');
+    }
+
+    if (userRole === 'MEMBER' && agreement.creatorId !== userId) {
+      throw new ForbiddenError(`Members can only ${archive ? 'archive' : 'unarchive'} their own agreements.`);
     }
 
     if (!canArchive(agreement.status as AgreementStatus)) {

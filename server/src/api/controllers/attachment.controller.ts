@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { attachmentService } from '../../services/attachment.service.js';
+import { ForbiddenError } from '../../errors/app-error.js';
 import { sendSuccess } from '../../utils/response.js';
 import { getAgreementParamsSchema } from '../../validators/agreement.validator.js';
 import {
@@ -133,6 +134,9 @@ export class AttachmentController {
     try {
       const { id } = getAgreementParamsSchema.parse(req.params);
       const membership = await prismaMembershipCheck(id, req.user!.id);
+      if (!['OWNER', 'ADMIN'].includes(membership.role)) {
+        throw new ForbiddenError('Only Organization Owners and Admins can update storage settings.');
+      }
       const body = orgStorageSettingsUpdateSchema.parse(req.body);
       const updated = await attachmentService.updateOrgStorageSettings(
         membership.organizationId,

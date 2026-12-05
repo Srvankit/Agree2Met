@@ -1,4 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
+import { z } from 'zod';
+import { prisma } from '../../config/db.js';
 import { organizationService } from '../../services/organization.service.js';
 import { sendSuccess, sendError } from '../../utils/response.js';
 import {
@@ -7,6 +9,27 @@ import {
   updateMemberRoleSchema,
   acceptInvitationSchema,
 } from '../../validators/organization.validator.js';
+
+const uuidSchema = z.string().uuid();
+
+async function assertOrgParamAdmin(orgId: string, userId: string, res: Response): Promise<boolean> {
+  if (!uuidSchema.safeParse(orgId).success) {
+    sendError(res, 'ORGANIZATION_NOT_FOUND', 'Organization not found.', 404);
+    return false;
+  }
+  const membership = await prisma.organizationMember.findUnique({
+    where: { uq_org_user: { organizationId: orgId, userId } },
+  });
+  if (!membership || !membership.isActive) {
+    sendError(res, 'ORGANIZATION_NOT_FOUND', 'Organization not found.', 404);
+    return false;
+  }
+  if (!['OWNER', 'ADMIN'].includes(membership.role)) {
+    sendError(res, 'INSUFFICIENT_PERMISSIONS', 'Only Owners and Admins can perform this action.', 403);
+    return false;
+  }
+  return true;
+}
 
 export class OrganizationController {
   public async getOrganizations(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -108,6 +131,9 @@ export class OrganizationController {
         return;
       }
 
+      const orgId = req.params.id;
+      if (!(await assertOrgParamAdmin(orgId, req.user.id, res))) return;
+
       const parsed = inviteMemberSchema.safeParse(req.body);
       if (!parsed.success) {
         sendError(
@@ -120,7 +146,6 @@ export class OrganizationController {
         return;
       }
 
-      const orgId = req.params.id;
       const requestId = req.headers['x-request-id'] as string;
 
       const result = await organizationService.inviteMember(
@@ -178,6 +203,13 @@ export class OrganizationController {
         return;
       }
 
+      const { id: orgId, memberId } = req.params;
+      if (!(await assertOrgParamAdmin(orgId, req.user.id, res))) return;
+      if (!uuidSchema.safeParse(memberId).success) {
+        sendError(res, 'MEMBER_NOT_FOUND', 'Team member not found in this organization.', 404);
+        return;
+      }
+
       const parsed = updateMemberRoleSchema.safeParse(req.body);
       if (!parsed.success) {
         sendError(
@@ -190,7 +222,6 @@ export class OrganizationController {
         return;
       }
 
-      const { id: orgId, memberId } = req.params;
       const requestId = req.headers['x-request-id'] as string;
 
       const updated = await organizationService.updateMemberRole(

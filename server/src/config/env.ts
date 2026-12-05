@@ -1,15 +1,20 @@
 import { z } from 'zod';
 import dotenv from 'dotenv';
+import fs from 'fs';
 import path from 'path';
+
+const serverRoot = fs.existsSync(path.resolve(process.cwd(), 'server/.env.test'))
+  ? path.resolve(process.cwd(), 'server')
+  : process.cwd();
 
 // Load isolated test environment first when running under NODE_ENV=test or Vitest
 if (process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST)) {
-  dotenv.config({ path: path.resolve(process.cwd(), '.env.test') });
+  dotenv.config({ path: path.resolve(serverRoot, '.env.test') });
 }
 
 // Load .env from workspace root or server directory
-dotenv.config({ path: path.resolve(process.cwd(), '../.env') });
-dotenv.config();
+dotenv.config({ path: path.resolve(serverRoot, '../.env') });
+dotenv.config({ path: path.resolve(serverRoot, '.env') });
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),

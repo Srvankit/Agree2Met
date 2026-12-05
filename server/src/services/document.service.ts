@@ -10,7 +10,7 @@ import { prisma } from '../config/db.js';
 import { storageService } from './storage.service.js';
 import { auditService, canonicalStringify } from './audit.service.js';
 import { pdfGenerationQueue } from '../queues/index.js';
-import { AppError, NotFoundError, BadRequestError } from '../errors/app-error.js';
+import { AppError, NotFoundError, BadRequestError, ForbiddenError } from '../errors/app-error.js';
 import { GeneratePdfInput, ListDocumentsQuery } from '../validators/agreement.validator.js';
 
 export class DocumentService {
@@ -36,7 +36,7 @@ export class DocumentService {
     idempotencyKey?: string
   ) {
     if (userRole === 'VIEWER') {
-      // Viewers can request PDF generation of existing versions
+      throw new ForbiddenError('Viewers do not have permission to generate PDF documents.');
     }
 
     // 1. Idempotency Check
@@ -74,6 +74,10 @@ export class DocumentService {
 
     if (!agreement || agreement.organizationId !== organizationId || agreement.deletedAt !== null) {
       throw new NotFoundError('Agreement not found.');
+    }
+
+    if (userRole === 'MEMBER' && agreement.creatorId !== userId) {
+      throw new ForbiddenError('Members can only generate PDFs for their own agreements.');
     }
 
     // 3. Resolve Version Snapshot
