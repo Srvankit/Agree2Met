@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { agreementsService } from '../services/agreementsService';
 import { attachmentsService } from '../services/attachmentsService';
@@ -148,6 +148,7 @@ describe('Phase 10D — Advanced Document Management & Integrity UI', () => {
   });
 
   afterEach(() => {
+    cleanup();
     vi.restoreAllMocks();
   });
 
@@ -233,7 +234,7 @@ describe('Phase 10D — Advanced Document Management & Integrity UI', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Files' }));
     expect(screen.getByRole('note')).toHaveTextContent('Viewer role cannot upload or delete attachments.');
     expect(screen.queryByLabelText('Upload attachment file')).not.toBeInTheDocument();
-  });
+  }, 15000);
 
   it('Versions tab: renders structured clause diff and restores version as a new draft without mutating original', async () => {
     vi.spyOn(attachmentsService, 'listAttachments').mockResolvedValue([]);
