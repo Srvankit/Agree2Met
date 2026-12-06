@@ -1,8 +1,8 @@
 # AGREE2MET — Development Progress & Living Status Tracker
 
-**Document Version:** 1.7.0  
-**Current Phase:** Phase 10 — Implemented & verified (live Gemini `ai:eval` pending user `AI_API_KEY`; full `clamav` image optional via `--profile scan`)  
-**Overall Project Status:** Phase 10 Implemented; live AI evaluation pending user API key  
+**Document Version:** 1.8.0  
+**Current Phase:** Phase 11 (Part 1 of 2) — QA Foundations, Authorization Matrix, Security & CI Implemented (Part 2 QA Pending; External CLI Scans & Live CI Run: Cannot verify)  
+**Overall Project Status:** Phase 11 Part 1 Implemented; Phase 11 Part 2 Deferred  
 **Last Updated:** December 2026  
 
 ---
@@ -22,7 +22,7 @@
 | **Phase 8** | **Notifications, Reminders & Background Jobs** | **Done (E2E Chromium verified)** | — | — | Fixed `CO.3` `{ accessCode }` -> `{ accessCodes }` typo via `tsc` |
 | **Phase 9** | **Context-Aware AI Agreement Assistant** | **Implemented; live `ai:eval` Cannot verify** | — | — | Requires live `AI_API_KEY` (`FakeProvider` does not prove live prompt-injection robustness); fixed `apiClient.post` `AbortSignal`, `/app/ai` layout, and `9C.2` `{ accessCodes }` via Phase 10/11.0 |
 | **Phase 10** | **Advanced Document Management, Uploads, Preview, Restore & Integrity** | **Done (Live ClamAV + E2E + Regression tested)** | — | Dec 2026 | Live `ai:eval` remains pending user `AI_API_KEY`; live `agree2met-clamav` container EICAR + clean scans & `SkippedScanner` prod guard verified in Phase 11.0 |
-| Phase 11 | Testing, Quality Assurance & Security Hardening (Part 1) | In Progress | — | — | Part 1 (11.0, 11A, 11B, 11C, 11H) |
+| Phase 11 | Testing, Quality Assurance & Security Hardening (Part 1) | Implemented (External CLI Scans & Live CI Run: Cannot verify) | — | Dec 2026 | Part 1 (11.0, 11A, 11B, 11C, 11H) implemented on `phase/11-testing-qa`; Part 2 (11D, 11E, 11F, 11G) deferred |
 | Phase 12 | Production Deployment & DevOps | Pending | 0% | — | Requires Phase 11 |
 
 ---
@@ -551,6 +551,77 @@ Real-browser Chromium E2E testing and adding `tsc --noEmit` coverage over `tests
 5. **Phases 1/6/10 S3 Bucket CORS (`server/src/services/storage.service.ts`):** `<img>` and download links worked without CORS, masking missing Zenko CORS headers until `pdfjs-dist` executed `fetch()` in Chromium. Fixed with `PutBucketCors` + `Content-MD5` & verified (`storage.test.ts`).
 6. **Phases 4/8/9 Latent Type Errors Masked by Missing Test `tsc --noEmit`:** Adding `tsconfig.typecheck.json` and `npm --prefix client run typecheck` caught `mockStats()` zero-arg bug (`dashboardService.ts`), `appendAudit` arity mismatches (`agreementsService.ts`/`signingService.ts`), and `{ accessCode }` typos that left `CO.3` & `9C.2` without bound access codes. Fixed and type-checked to 0 errors.
 7. **Phase 6/10 25k Trigram Plan:** Correlated `EXISTS (OR ...)` and missing `agreement_parties.email` GIN index caused `Seq Scan` (`62.98ms` / `25,111` rows scanned on `agreement_parties`). Fixed via migration `20261205133500_phase11_party_email_trgm_index` + `UNION` search rewrite (`Bitmap Index Scan` across all 5 GIN trigram indexes).
+
+---
+
+## 18. Phase 11 (Part 1 of 2) Progress Summary: Test Foundations, Authorization Matrix, Security Testing & CI (Including Phase 10 Close-Out)
+
+- **Branch:** `phase/11-testing-qa`
+- **Part 1 Status:** **Implemented & Locally Tested (Part 2 QA Pending; External CLIs `gitleaks`/`osv-scanner`/`trivy`/`actionlint` & Remote GitHub Actions Execution: Cannot verify)**
+- **Scope Boundary:** Covers Sections **11.0, 11A, 11B, 11C, and 11H** only. Section **11D** (load/performance budgets), **11E** (accessibility/responsive sweeps), **11F** (expanded multi-party E2E workflows), and **11G** (backup/restore & fault-injection drills) belong to **Phase 11 Part 2** and were not started.
+
+### 18.1 Post-Final-Edit Verification Snapshot
+- **Server Static & Build Checks:**
+  - `npm --prefix server run lint`: **0 errors**
+  - `npm --prefix server run lint:e2e`: **0 errors** (ESLint `no-restricted-syntax` sleep-ban on `../e2e/**/*.ts`)
+  - `npm --prefix server run lint:security`: **0 errors** (44 non-critical `detect-object-injection` / `detect-non-literal-fs-filename` warnings; all 9 `detect-unsafe-regex` ReDoS errors fixed)
+  - `npm --prefix server run security:scan`: **0 working-tree secrets, 0 git-history secrets (99 commits), 0 tracked non-example `.env` files, 0 copyleft runtime dependencies** (`278` server / `313` client runtime packages)
+  - `npm --prefix server run typecheck` (`tsc -p tsconfig.typecheck.json --noEmit`): **0 errors**
+  - `npm --prefix server run build` (`tsc`): **0 errors**
+- **Client Static, Build & Unit Coverage Checks:**
+  - `npm --prefix client run lint`: **0 errors** (6 pre-existing shadcn `react-refresh/only-export-components` warnings + 3 in `coverage/`)
+  - `npm --prefix client run typecheck`: **0 errors**
+  - `npm --prefix client run build` (client + SSR): **0 errors**
+  - `npm --prefix client run test:coverage` (`retry: 0`): **16 test files passed, 159 tests passed** (`src/services` weighted **82.01% lines** / **80.13% statements**; overall client **72.71% lines**)
+- **Server Test Suite — 3 Consecutive Clean Runs (`retry: 0`, `--no-file-parallelism`, isolated `agree2met_test`):**
+  - Run 1: **35 test files passed, 252 tests passed** (`142.96s`)
+  - Run 2: **35 test files passed, 252 tests passed** (`92.75s`)
+  - Run 3: **35 test files passed, 252 tests passed** (`88.08s`)
+- **Server V8 Coverage (`npm --prefix server run test:coverage`):**
+  - Overall server: **85.89% lines** (`13949/16239`), `src/services` overall: **85.91% lines** (`9111/10605`)
+  - Modules `>=90%` lines & branches: `csrf.middleware.ts` (`100% / 100%`), `permissions.ts` (`100% / 100%`), `lifecycle.ts` (`100% / 95.65%`), `audit.service.ts` (`100% / 93.02%`), `ai/redactor.ts` (`100% / 100%`), `crypto.util.ts` (`100% / 100%`), `password.util.ts` (`98.07% / 92.30%`)
+  - Critical modules remaining below `90%`: `auth.middleware.ts` (`70.42% L / 78.78% B`), `auth.service.ts` (`85.48% L / 73.21% B`), `signing.service.ts` (`84.05% L / 62.27% B`), `file-validator.ts` (`84.31% L / 78.91% B`) — tracked honestly for additional branch tests
+- **Playwright Chromium Real-Browser E2E (`npm run test:e2e`, `workers: 1`, `retries: 0`):** **5 passed (`1.5m`)** against isolated `agree2met_test`, Redis `/1`, `agree2met-test`, Mailpit; dev database `agree2met_db` untouched (`acme-corp: 62`, `globex-corp: 5`).
+- **Test Hygiene:** `git grep -nE "\.(skip|only)\(" -- server/tests client/src e2e` returned `0` matches.
+
+### 18.2 Itemized Evidence Table (One Row per Item)
+
+| Item | Deliverable / Check | Status | Observed Evidence / Reason |
+|---|---|---|---|
+| **11.0.1** | 25k agreements trigram search & `agreement_parties.email` GIN index + `UNION` rewrite | **Done** | Migration `20261205133500_phase11_party_email_trgm_index` + `EXPLAIN (ANALYZE, BUFFERS)` at 25k rows: rare term `47.69ms`, party name `24.28ms`, `0` Seq Scans (commit `a5ad300`) |
+| **11.0.2** | Retroactive audit of `846ea82` & prior Phase 1–10 claims | **Done** | Section `17.1` in [DEVELOPMENT_PROGRESS.md](./DEVELOPMENT_PROGRESS.md) documenting all 7 Chrome/tsc defects & regression tests (commit `a5ad300`) |
+| **11.0.3** | Repo-wide ESLint & TypeScript `0`-error cleanup + `tsconfig.typecheck.json` | **Done** | `server/tsconfig.typecheck.json` covering `src/**/*` + `tests/**/*`; server & client `lint` and `typecheck` exit `0` |
+| **11.0.4** | `npm audit` breakdowns & high/critical tracking | **Done** | `client` runtime audit `0` vulns; `server` runtime audit `1` high (`zod <4.6.6` `GHSA-mrhx-c7xc-m3w5`, mitigated via ADR-028 `.max()` + `1MB` limit) |
+| **11.0.5** | Live ClamAV `INSTREAM` EICAR/CLEAN + prod `SkippedScanner` guard | **Done** | Live `agree2met-clamav` EICAR/CLEAN checks + `SCANNER_ALLOW_SKIPPED_IN_PROD` guard in `phase10-document-management.test.ts` (commit `a5ad300`) |
+| **11.0.6** | Phase 10 regression specs (Modal, Wizard, Workspace, S3 CORS, Playwright) | **Done** | `client/src/test/phase10-regressions.test.tsx`, `server/tests/integration/storage.test.ts`, `e2e/phase10-regressions.spec.ts` passing |
+| **11A.1** | Isolated test DB / Redis `/1` / S3 `-test` bucket & fail-closed guards | **Done** | `server/src/utils/test-guard.ts` (`assertIsolatedTestEnvironment`), `server/.env.test.example`, `server/scripts/prepare-test-env.ts`, `server/tests/unit/test-guard.test.ts` (`5` tests), dev `agree2met_db` untouched |
+| **11A.2** | Deterministic factories, `pollUntil`, `e2e/helpers/mailpit.ts`, sleep removal | **Done** | `server/tests/helpers/factories.ts`, `server/tests/helpers/poll.ts`, `e2e/helpers/mailpit.ts`, refactored 5 server integration specs + `e2e/core-flows.spec.ts` (commit `f33a9bd`) |
+| **11A.3** | `@vitest/coverage-v8` instrumentation & thresholds inspection | **Done (Targets Met Except 4 Critical Files Below 90%)** | `server` overall `85.89%` (`src/services` `85.91%`); `client` `src/services` `82.01%` (`>=80%`); critical modules `csrf/permissions/lifecycle/audit/redactor/crypto/password` `>=90%`; `auth.middleware`, `auth.service`, `signing.service`, `file-validator` noted `<90%` |
+| **11A.4** | QA Test Plan & Traceability Matrix docs | **Done** | [docs/TEST_PLAN.md](./docs/TEST_PLAN.md) & [docs/TEST_MATRIX.md](./docs/TEST_MATRIX.md) |
+| **11A.5** | `retry: 0`, ESLint sleep ban, zero `.skip`/`.only`, 3 consecutive runs | **Done** | `lint:e2e` exit `0`, `git grep` skip/only `0` hits, 3 consecutive `npm --prefix server test` runs (`35 files, 252 passed` x3) |
+| **11B.1** | Programmatic Express `_router.stack` extraction vs `ROUTE_POLICY_TABLE` | **Done** | `server/tests/helpers/route-policy.ts` + `authorization-matrix.test.ts :: 11B.1` (`100%` mounted routes mapped; fixed `app.ts` `/health/health` mount) |
+| **11B.2** | Generated 7-persona authorization matrix & RBAC order fixes | **Done** | `authorization-matrix.test.ts :: 11B.2` (`604` checks over `102` protected routes) + `requireRole`/creator fixes in `agreement`, `document`, `ai`, `notification`, `attachment`, `organization` |
+| **11B.3** | Cross-org/cross-user IDOR (`404`) & mass-assignment checks | **Done** | `authorization-matrix.test.ts :: 11B.3` (`40+` IDOR endpoints return `404`; injected privilege fields blocked) |
+| **11B.4** | Public signing portal isolation, `INVALID_LINK` masking & rate limits | **Done** | `authorization-matrix.test.ts :: 11B.4` + unified `404 INVALID_LINK` & router headers (`signing.service.ts`, `signing.routes.ts`) |
+| **11C.1** | HTTP security headers, CORS, signing cache/referrer, cookies & `429` | **Done** | `security.test.ts :: 11C.1` + `Retry-After` on auth rate limiters + `client/src/server.ts` SSR headers |
+| **11C.2** | JWT claim pinning, session kill on revoke, entropy & login timing equality | **Done** | `security.test.ts :: 11C.2` (`HS256`/`iss`/`aud` pinned in `crypto.util.ts`; 15+15 login timing `78.7ms` vs `79.0ms`, `0.4%` diff) |
+| **11C.3** | Injection, CSV, XSS, CRLF, traversal, prototype, `413`, UTF-16 & ReDoS | **Done** | `security.test.ts :: 11C.3` + PDF `sanitizeHtml`, SMTP CRLF strip, 9 ReDoS patterns rewritten cleanly |
+| **11C.4** | File upload fuzzing, presigned TTL, private S3 & PDF Chromium SSRF trap | **Done** | `security.test.ts :: 11C.4` (`403` private S3, `300s` presigned TTL, `0` SSRF hits from Chromium) |
+| **11C.5** | Built-in SAST, secret/license scan & dependency audit; external CLIs (`gitleaks`/`osv-scanner`/`trivy`) | **Done (Built-in) / Cannot verify (External CLIs)** | `lint:security` `0` errors; `security:scan` `0` secrets & `0` copyleft pkgs; `gitleaks`, `osv-scanner`, `trivy` binaries unavailable on local workstation PATH |
+| **11C.6** | Production error sanitization & log redaction | **Done** | `security.test.ts :: 11C.5 & 11C.6` + `phase9-ai-assistant.test.ts :: 9C.5` |
+| **11C.7** | OWASP ZAP baseline scan against live local API (`5000`) & client (`5173`) | **Done (API) / Partial (Client)** | `ghcr.io/zaproxy/zaproxy:stable`: API (`5000`) **PASS 67, FAIL 0, WARN 1**; Client (`5173`) **PASS 67, FAIL 0, WARN 1** (Vite Host check `403` on `host.docker.internal`) |
+| **11C.8** | Security Test Report | **Done** | [docs/SECURITY_TEST_REPORT.md](./docs/SECURITY_TEST_REPORT.md) |
+| **11H.1** | GitHub Actions workflow `.github/workflows/ci.yml` | **Done (YAML) / Cannot verify (Live CI Run & `actionlint`)** | Parsed cleanly via `js-yaml` & matched to package scripts; remote GitHub Actions cloud run requires push; `actionlint` binary unavailable locally |
+| **11H.2** | Dependabot configuration `.github/dependabot.yml` | **Done** | Created and parsed cleanly via `js-yaml` (commit `0b25c69`) |
+| **11H.3** | PR template & CODEOWNERS | **Done** | `.github/PULL_REQUEST_TEMPLATE.md` & `.github/CODEOWNERS` (commit `0b25c69`) |
+| **11H.4** | README CI, testing & branch protection documentation | **Done** | Updated [README.md](./README.md) & appended ADR-039..041 in [TECHNICAL_DECISIONS.md](./TECHNICAL_DECISIONS.md) |
+
+### 18.3 Deferred to Phase 11 Part 2
+- **11D:** Sustained load / k6 / Autocannon benchmarks and cold-start / p95 latency SLA budgets.
+- **11E:** Automated WCAG AA `axe-core` audit and multi-breakpoint visual QA sweep.
+- **11F:** Expanded multi-party full end-to-end Playwright workflow journeys.
+- **11G:** Backup/restore drills, container fault-injection crash recovery, and RTO/RPO measurement.
+
 
 
 

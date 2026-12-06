@@ -40,6 +40,9 @@
 - [ADR-030: Pre-Provider PII Redaction, Secret Exclusion & Delimited Prompt Framing](#adr-030-pre-provider-pii-redaction-secret-exclusion--delimited-prompt-framing)
 - [ADR-031: Deterministic Code-Computed Category Completeness Checklists](#adr-031-deterministic-code-computed-category-completeness-checklists)
 - [ADR-032: AI Hard-Delete Privacy Cascade & Metadata-Only Logging Policy](#adr-032-ai-hard-delete-privacy-cascade--metadata-only-logging-policy)
+- [ADR-039: Fail-Closed Test Environment Isolation, Deterministic Factories & Sleep-Ban Policy](#adr-039-fail-closed-test-environment-isolation-deterministic-factories--sleep-ban-policy)
+- [ADR-040: Programmatic Express Route-Policy Matrix & Cross-Tenant Anti-Enumeration](#adr-040-programmatic-express-route-policy-matrix--cross-tenant-anti-enumeration)
+- [ADR-041: Linear ReDoS-Free Sanitization, Pinned JWT Claims & Automated CI Security Gates](#adr-041-linear-redos-free-sanitization-pinned-jwt-claims--automated-ci-security-gates)
 - [Shared Contracts Plan & API Synchronization](#shared-contracts-plan--api-synchronization)
 - [Frontend Service to Backend API Mapping](#frontend-service-to-backend-api-mapping)
 
@@ -660,6 +663,27 @@ Electronic signing requires counterparties (frequently guest users without Agree
 ## ADR-038: Non-Mutating Version Restore, Composite `btree_gin` Trigram Indexes & Phase 12 Controls
 - **Status:** Accepted (Phase 10)
 - **Decision:** Restoring version `vN` (`POST /agreements/:id/versions/:versionNumber/restore`) always spawns a new independent `DRAFT` agreement (new ID, new reference number, optional `Idempotency-Key`, omitting attachments/signatures/audit chain) rather than mutating historical versions or signed state. To restore sub-10ms 25k-row search after Phase 7 dropped standalone GIN indexes, declare `btree_gin` + `pg_trgm` in Prisma and add composite `(organization_id, title/reference_number gin_trgm_ops)` indexes. **Phase 12 Production Controls:** require `NODE_ENV=production` to terminate TLS at Nginx/CDN (`TRUST_PROXY`), enforce WAF/upload body ceilings, store KMS-managed S3 SSE keys, enable strict `SCANNER_MODE=clamav`, and enable Chromium sandbox (`PDF_ALLOW_NO_SANDBOX=false`).
+
+---
+
+## ADR-039: Fail-Closed Test Environment Isolation, Deterministic Factories & Sleep-Ban Policy
+- **Status:** Accepted (Phase 11 Part 1 — Section 11A)
+- **Context:** Shared dev resources (`agree2met_db`, Redis DB `/0`, S3 bucket `agree2met-dev`) risked destructive resets during test and E2E execution, and `@prisma/client` auto-loading `.env` could silently hijack test runners if `.env.test` was not prioritized before client construction. Meanwhile, fixed `setTimeout` and Playwright `waitForTimeout` calls introduced avoidable flakiness.
+- **Decision:** Enforce fail-closed test isolation via `assertIsolatedTestEnvironment()` (`server/src/utils/test-guard.ts`) requiring `NODE_ENV=test`, `*_test` DB name, `*-test` bucket, and Redis DB `>= 1` / `_test` key prefix across Vitest setup, Playwright `global-setup.ts`, `test:prepare`, and BullMQ queues (`getBullmqPrefixOption()`). Load `server/.env.test` ahead of Prisma initialization, centralize entity creation in `server/tests/helpers/factories.ts`, ban `setTimeout`/`waitForTimeout` in tests via ESLint `no-restricted-syntax`, and instrument coverage via `@vitest/coverage-v8` with `retry: 0` locally.
+
+---
+
+## ADR-040: Programmatic Express Route-Policy Matrix & Cross-Tenant Anti-Enumeration
+- **Status:** Accepted (Phase 11 Part 1 — Section 11B)
+- **Context:** Route-by-route hand-written authorization tests can miss newly added endpoints, and subtle middleware ordering differences (e.g., running Zod body validation before role checks or returning `403` vs `404` across tenants) risk tenant/resource enumeration and confusing failure modes.
+- **Decision:** Extract every registered HTTP method and path live from `app._router.stack` (`extractExpressRoutes`) and fail CI if any route lacks an entry in `ROUTE_POLICY_TABLE` (`server/tests/helpers/route-policy.ts`), verifying 7 personas, IDOR boundaries, mass-assignment rejection, and public signing isolation across all protected endpoints. Require role enforcement (`OWNER`/`ADMIN`/creator) before multipart or body validation on org/agreement write routes, mask cross-tenant and revoked/cancelled signing link accesses uniformly with `404` (`NotFoundError` / `INVALID_LINK`), and reject stale `/health/health` double-mounting in `app.ts`.
+
+---
+
+## ADR-041: Linear ReDoS-Free Sanitization, Pinned JWT Claims & Automated CI Security Gates
+- **Status:** Accepted (Phase 11 Part 1 — Sections 11C & 11H)
+- **Context:** Security static analysis (`eslint-plugin-security`) and runtime testing identified catastrophic backtracking risks (`security/detect-unsafe-regex`) in tag-stripping/redaction regexes, unpinned JWT `verify` claims, raw clause HTML interpolation in the PDF template (`agreement-pdf.template.ts`), missing `Retry-After` on auth limiters, and unguarded CRLF/SSR header paths.
+- **Decision:** Replace nested/backtracking regexes in `sanitize.ts`, `redactor.ts`, and `notification-events.ts` with linear bounded parsers (`stripTagWithBodyLinear` and non-overlapping patterns), pin JWT `algorithms: ['HS256']`, `issuer: 'agree2met-auth'`, and `audience: 'agree2met-api'`, sanitize clause HTML inside PDF templates, enforce `Retry-After` + router-level signing portal cache/referrer headers + CRLF stripping on mail headers, and gate PRs in `.github/workflows/ci.yml` (`lint`, `lint:e2e`, `lint:security`, `security:scan`, runtime audit, client/server v8 coverage, and Playwright E2E).
 
 ---
 
