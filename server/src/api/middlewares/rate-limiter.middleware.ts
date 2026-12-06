@@ -27,6 +27,7 @@ export const authRateLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   handler: (_req, res) => {
+    res.setHeader('Retry-After', '900');
     sendError(
       res,
       'RATE_LIMIT_EXCEEDED',
@@ -34,7 +35,7 @@ export const authRateLimiter = rateLimit({
       429,
     );
   },
-  skip: () => env.NODE_ENV === 'test',
+  skip: (req) => env.NODE_ENV === 'test' && req.headers['x-test-rate-limit'] !== 'true',
 });
 
 export const loginRateLimiter = rateLimit({
@@ -43,6 +44,7 @@ export const loginRateLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   handler: (_req, res) => {
+    res.setHeader('Retry-After', '900');
     sendError(
       res,
       'RATE_LIMIT_EXCEEDED',
@@ -50,7 +52,7 @@ export const loginRateLimiter = rateLimit({
       429,
     );
   },
-  skip: () => env.NODE_ENV === 'test',
+  skip: (req) => env.NODE_ENV === 'test' && req.headers['x-test-rate-limit'] !== 'true',
 });
 
 export const passwordResetRateLimiter = rateLimit({
@@ -59,6 +61,7 @@ export const passwordResetRateLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   handler: (_req, res) => {
+    res.setHeader('Retry-After', '3600');
     sendError(
       res,
       'RATE_LIMIT_EXCEEDED',
@@ -66,7 +69,7 @@ export const passwordResetRateLimiter = rateLimit({
       429,
     );
   },
-  skip: () => env.NODE_ENV === 'test',
+  skip: (req) => env.NODE_ENV === 'test' && req.headers['x-test-rate-limit'] !== 'true',
 });
 
 export const pdfGenerationRateLimiter = rateLimit({

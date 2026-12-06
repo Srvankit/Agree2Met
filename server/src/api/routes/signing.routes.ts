@@ -4,6 +4,15 @@ import { signingRateLimiter, signingTokenRateLimiter } from '../middlewares/rate
 
 export const signingRouter = Router();
 
+// Enforce anti-caching and strict Referrer-Policy on all signing portal responses (including errors)
+signingRouter.use((_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  next();
+});
+
 // Rate limiting across all unauthenticated signing actions (per IP and per token hash)
 signingRouter.use(signingRateLimiter);
 signingRouter.use(signingTokenRateLimiter);

@@ -3,26 +3,57 @@
  *
  * Protects legal clauses and user descriptions against XSS attacks while
  * preserving safe formatting elements (paragraphs, bold, italic, headings, lists).
+ * Uses linear-time scanning for block tags to prevent ReDoS backtracking.
  */
 
-const DANGEROUS_PATTERNS = [
-  /<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi,
-  /<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi,
-  /<iframe\b[^<]*(?:(?!<\/iframe>)<[^<]*)*<\/iframe>/gi,
-  /<iframe\b[^>]*>/gi,
-  /<object\b[^<]*(?:(?!<\/object>)<[^<]*)*<\/object>/gi,
-  /<object\b[^>]*>/gi,
-  /<embed\b[^<]*(?:(?!<\/embed>)<[^<]*)*<\/embed>/gi,
-  /<embed\b[^>]*>/gi,
-  /<applet\b[^<]*(?:(?!<\/applet>)<[^<]*)*<\/applet>/gi,
-  /<applet\b[^>]*>/gi,
+const BLOCK_TAGS = ['script', 'style', 'iframe', 'object', 'embed', 'applet'];
+
+const SELF_CONTAINED_PATTERNS = [
   /<link\b[^>]*>/gi,
   /<meta\b[^>]*>/gi,
-  /on\w+\s*=\s*(["'][^"']*["']|[^\s>]+)/gi, // onmouseover, onclick, onload, etc.
+  /on\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, // onmouseover, onclick, onload, etc.
   /javascript\s*:[^"'>]*/gi,
   /data\s*:[^"'>]*/gi,
   /vbscript\s*:[^"'>]*/gi,
 ];
+
+function stripTagWithBodyLinear(html: string, tag: string): string {
+  const openToken = `<${tag}`;
+  const closeToken = `</${tag}`;
+  let cursor = 0;
+  let result = '';
+  const lower = html.toLowerCase();
+
+  while (cursor < html.length) {
+    const startIdx = lower.indexOf(openToken, cursor);
+    if (startIdx === -1) {
+      result += html.slice(cursor);
+      break;
+    }
+    const nextChar = lower[startIdx + openToken.length] ?? '';
+    if (nextChar !== '' && !/[\s>/]/.test(nextChar)) {
+      result += html.slice(cursor, startIdx + openToken.length);
+      cursor = startIdx + openToken.length;
+      continue;
+    }
+
+    result += html.slice(cursor, startIdx);
+    const openEndIdx = lower.indexOf('>', startIdx + openToken.length);
+    if (openEndIdx === -1) {
+      break;
+    }
+    const closeIdx = lower.indexOf(closeToken, openEndIdx + 1);
+    if (closeIdx === -1) {
+      // Unclosed tag: drop just the opening tag cleanly
+      cursor = openEndIdx + 1;
+      continue;
+    }
+    const closeEndIdx = lower.indexOf('>', closeIdx + closeToken.length);
+    cursor = closeEndIdx === -1 ? html.length : closeEndIdx + 1;
+  }
+
+  return result;
+}
 
 /**
  * Strips script tags, active content, and javascript handlers from text/HTML.
@@ -32,8 +63,11 @@ export function sanitizeHtml(input: string | null | undefined): string {
 
   let sanitized = String(input);
 
-  // Strip all known dangerous elements and handlers
-  for (const pattern of DANGEROUS_PATTERNS) {
+  for (const tag of BLOCK_TAGS) {
+    sanitized = stripTagWithBodyLinear(sanitized, tag);
+  }
+
+  for (const pattern of SELF_CONTAINED_PATTERNS) {
     sanitized = sanitized.replace(pattern, '');
   }
 

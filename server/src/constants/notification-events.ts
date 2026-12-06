@@ -190,7 +190,19 @@ export function sanitizeRelativeLinkPath(linkPath?: string | null): string | nul
   if (trimmed.startsWith('//') || trimmed.includes('#') || /[a-zA-Z]+:/.test(trimmed)) {
     return null;
   }
-  if (!/^\/app(\/[a-zA-Z0-9._~-]+)*(\?[a-zA-Z0-9=&._~%-]+)?$/.test(trimmed)) {
+  const qParts = trimmed.split('?');
+  if (qParts.length > 2) {
+    return null;
+  }
+  const [pathname, query] = qParts;
+  if (pathname !== '/app') {
+    if (!pathname.startsWith('/app/')) return null;
+    const segments = pathname.slice(5).split('/');
+    if (segments.some((seg) => !seg || !/^[a-zA-Z0-9._~-]+$/.test(seg))) {
+      return null;
+    }
+  }
+  if (query !== undefined && !/^[a-zA-Z0-9=&._~%-]+$/.test(query)) {
     return null;
   }
   return trimmed;

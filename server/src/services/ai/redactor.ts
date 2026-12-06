@@ -12,13 +12,14 @@ export interface RedactionResult {
 const EMAIL_REGEX = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
 
 // Matches common international / North American phone formats without corrupting short money/section numbers like 1.0 or 100.00
+// Linear-time patterns without nested quantifiers to avoid ReDoS.
 const PHONE_REGEX =
-  /(?:(?:\+\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)[\s.-]?|\b\d{3}[\s.-])\d{3}[\s.-]\d{4}\b|\+\d{1,3}[\s.-]\d{2,5}[\s.-]\d{4,8}\b)/g;
+  /\+\d{1,3}[\s.-]\(\d{2,4}\)[\s.-]?\d{3}[\s.-]\d{4}\b|\+\d{1,3}[\s.-]\d{2,5}[\s.-]\d{4,8}\b|\(\d{2,4}\)[\s.-]\d{3}[\s.-]\d{4}\b|\b\d{3}[\s.-]\d{3}[\s.-]\d{4}\b/g;
 
 // Matches US SSN (XXX-XX-XXXX), EIN (XX-XXXXXXX), labeled Passport / Driver License / National ID / Aadhaar numbers
 const SSN_REGEX = /\b\d{3}-\d{2}-\d{4}\b/g;
 const LABELED_GOV_ID_REGEX =
-  /\b(?:SSN|Social Security(?: Number)?|Passport(?:\s*(?:No\.?|Number|#))?|Driver'?s?\s*Licen[sc]e(?:\s*(?:No\.?|Number|#))?|National\s*ID(?:\s*(?:No\.?|Number|#))?|Tax\s*ID(?:\s*(?:No\.?|Number|#))?|TIN|EIN|Aadhaar)\s*[:#-]?\s*[A-Z0-9-]{5,20}\b/gi;
+  /\b(?:Social Security Number|Social Security|Passport Number|Passport No\.?|Passport #|Passport|Drivers License No\.?|Drivers License #|Drivers License|Driver License No\.?|Driver License #|Driver License|Driver's License No\.?|Driver's License #|Driver's License|Driver Licence|National ID No\.?|National ID #|National ID|Tax ID No\.?|Tax ID #|Tax ID|SSN|TIN|EIN|Aadhaar)[:#\s-]{1,4}[A-Z0-9-]{5,20}\b/gi;
 
 export function stripHtmlToText(input: string): string {
   if (!input) return '';
