@@ -1,9 +1,19 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
 import { prisma } from '../../src/config/db.js';
+import {
+  authenticate,
+  requireVerifiedEmail,
+  requireOrgMember,
+  requireRole,
+} from '../../src/api/middlewares/auth.middleware.js';
+import { signAccessToken } from '../../src/utils/crypto.util.js';
+import { sanitizeHtml } from '../../src/utils/sanitize.js';
+import { sanitizeRelativeLinkPath } from '../../src/constants/notification-events.js';
+import { stripHtmlToText } from '../../src/services/ai/redactor.js';
 import { auditService } from '../../src/services/audit.service.js';
 import { redactText, sanitizeTitleText } from '../../src/services/ai/redactor.js';
 import { canManageMemberRole, hasMinimumRole } from '../../src/constants/permissions.js';
@@ -25,6 +35,10 @@ describe('Phase 11A.3 — Critical Module Branch & Edge Coverage', () => {
 
   beforeAll(() => {
     // Baseline setup
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   afterAll(async () => {
@@ -181,5 +195,125 @@ describe('Phase 11A.3 — Critical Module Branch & Edge Coverage', () => {
     const badPdfPath = path.join(dir, 'launch.pdf');
     await fs.writeFile(badPdfPath, Buffer.from('%PDF-1.7\n1 0 obj<< /Launch (cmd.exe) >>endobj'));
     await expect(validatePdfSafety(badPdfPath)).rejects.toThrow();
+  });
+
+  it('covers auth.middleware authenticate, requireVerifiedEmail, requireOrgMember, and requireRole branches', async () => {
+    const makeRes = () => {
+      const res: any = { statusCode: 200, body: null };
+      res.status = vi.fn((code: number) => {
+        res.statusCode = code;
+        return res;
+      });
+      res.json = vi.fn((payload: any) => {
+        res.body = payload;
+        return res;
+      });
+      return res;
+    };
+
+    const sessionId = '00000000-0000-4000-8000-000000000111';
+    const userId = '00000000-0000-4000-8000-000000000222';
+    const validToken = signAccessToken({ userId, email: 'mw@example.test', sessionId });
+
+    // 1. Deleted user after token issuance -> 401 User not found
+    vi.spyOn(prisma.userSession, 'findUnique').mockResolvedValueOnce({
+      id: sessionId,
+      userId,
+      isRevoked: false,
+      expiresAt: new Date(Date.now() + 60_000),
+    } as any);
+    vi.spyOn(prisma.user, 'findUnique').mockResolvedValueOnce(null);
+    const resMissingUser = makeRes();
+    const next1 = vi.fn();
+    await authenticate({ cookies: { access_token: validToken } } as any, resMissingUser, next1);
+    expect(resMissingUser.statusCode).toBe(401);
+    expect(resMissingUser.body?.error?.message).toContain('User not found');
+    expect(next1).not.toHaveBeenCalled();
+
+    // 2. Locked user in DB -> 423 ACCOUNT_LOCKED
+    vi.spyOn(prisma.userSession, 'findUnique').mockResolvedValueOnce({
+      id: sessionId,
+      userId,
+      isRevoked: false,
+      expiresAt: new Date(Date.now() + 60_000),
+    } as any);
+    vi.spyOn(prisma.user, 'findUnique').mockResolvedValueOnce({
+      id: userId,
+      email: 'mw@example.test',
+      isEmailVerified: true,
+      lockedUntil: new Date(Date.now() + 120_000),
+    } as any);
+    const resLocked = makeRes();
+    const next2 = vi.fn();
+    await authenticate({ cookies: { access_token: validToken } } as any, resLocked, next2);
+    expect(resLocked.statusCode).toBe(423);
+    expect(resLocked.body?.error?.code).toBe('ACCOUNT_LOCKED');
+    expect(next2).not.toHaveBeenCalled();
+
+    // 3. requireVerifiedEmail -> 403 EMAIL_NOT_VERIFIED and next() when verified
+    const resUnver = makeRes();
+    const nextUnver = vi.fn();
+    requireVerifiedEmail({ user: { isEmailVerified: false } } as any, resUnver, nextUnver);
+    expect(resUnver.statusCode).toBe(403);
+    expect(resUnver.body?.error?.code).toBe('EMAIL_NOT_VERIFIED');
+    requireVerifiedEmail({ user: { isEmailVerified: true } } as any, makeRes(), nextUnver);
+    expect(nextUnver).toHaveBeenCalledTimes(1);
+
+    // 4. requireOrgMember: missing req.user -> 401
+    const resNoUser = makeRes();
+    await requireOrgMember({ headers: {} } as any, resNoUser, vi.fn());
+    expect(resNoUser.statusCode).toBe(401);
+
+    // 5. requireOrgMember: malformed x-organization-id -> 400
+    const resBadUuid = makeRes();
+    await requireOrgMember({ user: { id: userId }, headers: { 'x-organization-id': 'not-a-uuid' } } as any, resBadUuid, vi.fn());
+    expect(resBadUuid.statusCode).toBe(400);
+
+    // 6. requireOrgMember: DB error forwards to next(error)
+    vi.spyOn(prisma.organizationMember, 'findFirst').mockRejectedValueOnce(new Error('DB glitch'));
+    const nextErr = vi.fn();
+    await requireOrgMember({ user: { id: userId }, headers: {} } as any, makeRes(), nextErr);
+    expect(nextErr).toHaveBeenCalledWith(expect.objectContaining({ message: 'DB glitch' }));
+
+    // 7. requireRole: missing orgMember -> 403 ORGANIZATION_REQUIRED; insufficient -> 403; allowed -> next
+    const guard = requireRole(['OWNER', 'ADMIN']);
+    const resNoOrg = makeRes();
+    guard({} as any, resNoOrg, vi.fn());
+    expect(resNoOrg.statusCode).toBe(403);
+    expect(resNoOrg.body?.error?.code).toBe('ORGANIZATION_REQUIRED');
+
+    const resLowRole = makeRes();
+    guard({ orgMember: { role: 'VIEWER' } } as any, resLowRole, vi.fn());
+    expect(resLowRole.statusCode).toBe(403);
+    expect(resLowRole.body?.error?.code).toBe('INSUFFICIENT_PERMISSIONS');
+
+    const nextAllowed = vi.fn();
+    guard({ orgMember: { role: 'ADMIN' } } as any, makeRes(), nextAllowed);
+    expect(nextAllowed).toHaveBeenCalledTimes(1);
+  });
+
+  it('bounds ReDoS execution time (<150ms) across sanitizeHtml, stripHtmlToText, redactText, and sanitizeRelativeLinkPath', () => {
+    const start = performance.now();
+    const nestedScripts = '<script ><script type="text/plain">'.repeat(2000) + 'Safe';
+    const sanitized = sanitizeHtml(nestedScripts);
+    expect(sanitized).toContain('Safe');
+
+    const unclosedTags = '<style ><iframe ><div >'.repeat(2000) + 'Body';
+    const stripped = stripHtmlToText(unclosedTags);
+    expect(stripped).toContain('Body');
+
+    const noisyText = ('123-456-7890-123-456- '.repeat(1500)) + 'legal@acme.test ';
+    const red = redactText(noisyText);
+    expect(red.redactedText).toContain('[REDACTED_EMAIL]');
+
+    const longPath = '/app/agreements/' + 'a'.repeat(50000) + '?tab=' + 'x'.repeat(20000);
+    expect(sanitizeRelativeLinkPath(longPath)).toBe(longPath);
+    expect(sanitizeRelativeLinkPath('/app/bad//slash?a=1?b=2')).toBeNull();
+
+    const longAttrNoise = 'on' + 'a'.repeat(50000) + ' javascript' + ' '.repeat(20000);
+    expect(sanitizeHtml(longAttrNoise)).toContain('javascript');
+
+    const elapsedMs = performance.now() - start;
+    expect(elapsedMs).toBeLessThan(150);
   });
 });

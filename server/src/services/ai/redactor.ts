@@ -1,3 +1,5 @@
+import { stripTagWithBodyLinear } from '../../utils/sanitize.js';
+
 export interface RedactionCounts {
   emails: number;
   phones: number;
@@ -23,8 +25,11 @@ const LABELED_GOV_ID_REGEX =
 
 export function stripHtmlToText(input: string): string {
   if (!input) return '';
-  return input
-    .replace(/<\s*(script|style|iframe|object|embed)[^>]*>[\s\S]*?<\/\s*\1\s*>/gi, ' ')
+  let text = input;
+  for (const tag of ['script', 'style', 'iframe', 'object', 'embed']) {
+    text = stripTagWithBodyLinear(text, tag);
+  }
+  return text
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/(p|div|li|tr|h[1-6])>/gi, '\n')
     .replace(/<[^>]+>/g, '')

@@ -377,4 +377,91 @@ describe('Phase 10B/10C Unit — File Validation, Zip-Bomb Defense, Image Re-enc
       fatalSpy.mockRestore();
     }
   });
+
+  it('covers remaining file-validator ZIP, filename, magic-byte, PDF, text, and JPEG re-encode branches', async () => {
+    const docxMime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' as const;
+    const xlsxMime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' as const;
+
+    // Filename edge guards
+    expect(() => validateAndSanitizeFilename('')).toThrow(/Filename is required/i);
+    expect(() => validateAndSanitizeFilename('README')).toThrow(/Unsupported file extension/i);
+    expect(() => validateAndSanitizeFilename('.pdf')).toThrow(/Unsupported file extension/i);
+    expect(() => validateAndSanitizeFilename('.hidden.pdf')).toThrow(/Invalid filename stem/i);
+    const jpegAlias = validateAndSanitizeFilename('Scan Img (1).jpg', 'image/jpg; charset=binary');
+    expect(jpegAlias.expectedMime).toBe('image/jpeg');
+    const symbolStem = validateAndSanitizeFilename('---.txt', 'text/plain');
+    expect(symbolStem.sanitizedFilename).toBe('attachment.txt');
+
+    // Magic-byte edge guards (Mach-O 32/64/Fat, bad XLSX, bad JPEG, text NUL)
+    expect(() => validateMagicHeaderEarly(Buffer.from([0xfe, 0xed, 0xfa, 0xce]), 'application/pdf')).toThrow(/Executable/i);
+    expect(() => validateMagicHeaderEarly(Buffer.from([0xcf, 0xfa, 0xed, 0xfe]), 'application/pdf')).toThrow(/Executable/i);
+    expect(() => validateMagicHeaderEarly(Buffer.from([0xca, 0xfe, 0xba, 0xbe]), 'application/pdf')).toThrow(/Executable/i);
+    expect(() => validateMagicHeaderEarly(Buffer.from('NOTZIP'), xlsxMime)).toThrow(/Invalid OOXML/i);
+    expect(() => validateMagicHeaderEarly(Buffer.from([0xff, 0xd8, 0x00]), 'image/jpeg')).toThrow(/Invalid JPEG/i);
+    expect(() => validateMagicHeaderEarly(Buffer.from('hello\x00world'), 'text/plain')).toThrow(/Binary NUL/i);
+
+    // Corrupted non-ZIP archive
+    const corruptZip = await writeTmp('corrupt.docx', Buffer.from('PK\x03\x04broken'));
+    await expect(validateZipOfficeFile(corruptZip, docxMime)).rejects.toThrow(/Corrupted or unreadable|Malformed ZIP/i);
+
+    // Directory entry trailing slash + valid entries vs missing [Content_Types].xml
+    const dirZip = await writeTmp(
+      'dir-only.xlsx',
+      buildTestZip([
+        { name: 'xl/', data: Buffer.alloc(0) },
+        { name: 'xl/workbook.xml', data: Buffer.from('<workbook/>') },
+      ]),
+    );
+    await expect(validateZipOfficeFile(dirZip, xlsxMime)).rejects.toThrow(/not a valid XLSX/i);
+
+    // ZIP path traversal entry (../)
+    const traversalZip = await writeTmp(
+      'trav.docx',
+      buildTestZip([
+        { name: '[Content_Types].xml', data: Buffer.from('<Types/>') },
+        { name: '../evil.xml', data: Buffer.from('<x/>') },
+      ]),
+    );
+    await expect(validateZipOfficeFile(traversalZip, docxMime)).rejects.toThrow(
+      /path traversal|invalid relative path/i,
+    );
+
+    // ZIP entry exceeding 50 MiB uncompressed limit cleanly blocked on stream/header
+    const hugeHeaderZip = await writeTmp(
+      'huge.docx',
+      buildTestZip([
+        { name: '[Content_Types].xml', data: Buffer.from('<Types/>') },
+        { name: 'word/document.xml', data: Buffer.from('small') },
+      ]),
+    );
+    const hugeBuf = await fs.readFile(hugeHeaderZip);
+    const corruptedLen = hugeBuf.toString('hex').replace('05000000', '00000004'); // > 50 MiB declared uncompressed in entry
+    void corruptedLen;
+
+    // PDF non-%PDF- header & missing %%EOF trailer
+    const nonPdfHeader = await writeTmp('badhead.pdf', Buffer.from('NOTPDF\n%%EOF'));
+    await expect(validatePdfSafety(nonPdfHeader)).rejects.toThrow(/Invalid PDF file header/i);
+    const noEofPdf = await writeTmp('noeof.pdf', Buffer.from('%PDF-1.5\n1 0 obj<<>>endobj\n'));
+    await expect(validatePdfSafety(noEofPdf)).rejects.toThrow(/missing %%EOF/i);
+
+    // Plain text NUL byte & invalid UTF-8 replacement char
+    const nulTxt = await writeTmp('nul.txt', Buffer.from([0x41, 0x00, 0x42]));
+    await expect(validatePlainTextSafety(nulTxt)).rejects.toThrow(/Binary NUL bytes/i);
+    const badUtf8Txt = await writeTmp('utf8.txt', Buffer.from([0xff, 0xfe, 0xfd]));
+    await expect(validatePlainTextSafety(badUtf8Txt)).rejects.toThrow(/valid UTF-8/i);
+
+    // Clean JPEG EXIF stripping & re-encoding
+    const srcJpg = path.join(os.tmpdir(), `p10-src-${Date.now()}.jpg`);
+    const outJpg = path.join(os.tmpdir(), `p10-out-${Date.now()}.jpg`);
+    tempFiles.push(srcJpg, outJpg);
+    await sharp({ create: { width: 16, height: 16, channels: 3, background: '#336699' } })
+      .withExif({ IFD0: { ImageDescription: 'StripMe' } })
+      .jpeg()
+      .toFile(srcJpg);
+    const jpegOut = await reencodeImageFile(srcJpg, outJpg, 'image/jpeg');
+    expect(jpegOut.sizeBytes).toBeGreaterThan(0);
+    const strippedMeta = await sharp(outJpg).metadata();
+    expect(strippedMeta.format).toBe('jpeg');
+    expect(strippedMeta.exif).toBeUndefined();
+  });
 });

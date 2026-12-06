@@ -187,7 +187,7 @@ export function sanitizeRelativeLinkPath(linkPath?: string | null): string | nul
   if (!trimmed.startsWith('/app')) {
     return null;
   }
-  if (trimmed.startsWith('//') || trimmed.includes('#') || /[a-zA-Z]+:/.test(trimmed)) {
+  if (trimmed.startsWith('//') || trimmed.includes('#') || /[a-zA-Z]:/.test(trimmed)) {
     return null;
   }
   const qParts = trimmed.split('?');
