@@ -6,6 +6,8 @@
  * page-break constraints, and professional legal formatting.
  */
 
+import { sanitizeHtml } from '../utils/sanitize.js';
+
 export interface AgreementPdfTemplateData {
   title: string;
   referenceNumber: string;
@@ -428,7 +430,7 @@ export function generateAgreementPdfHtml(data: AgreementPdfTemplateData): string
   ${(data.clauses || []).map((c) => `
     <div class="clause-block">
       <div class="clause-header">${escapeHtml(c.sectionNumber)} ${escapeHtml(c.title)}</div>
-      <div class="clause-content">${c.content}</div>
+      <div class="clause-content">${sanitizeHtml(c.content)}</div>
     </div>
   `).join('')}
 

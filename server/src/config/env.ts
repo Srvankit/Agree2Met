@@ -1,10 +1,20 @@
 import { z } from 'zod';
 import dotenv from 'dotenv';
+import fs from 'fs';
 import path from 'path';
 
+const serverRoot = fs.existsSync(path.resolve(process.cwd(), 'server/.env.test'))
+  ? path.resolve(process.cwd(), 'server')
+  : process.cwd();
+
+// Load isolated test environment first when running under NODE_ENV=test or Vitest
+if (process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST)) {
+  dotenv.config({ path: path.resolve(serverRoot, '.env.test') });
+}
+
 // Load .env from workspace root or server directory
-dotenv.config({ path: path.resolve(process.cwd(), '../.env') });
-dotenv.config();
+dotenv.config({ path: path.resolve(serverRoot, '../.env') });
+dotenv.config({ path: path.resolve(serverRoot, '.env') });
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -16,6 +26,7 @@ const envSchema = z.object({
 
   // Redis
   REDIS_URL: z.string().min(1, 'REDIS_URL is required'),
+  REDIS_KEY_PREFIX: z.string().max(64).optional().default(''),
 
   // S3 / MinIO Storage
   STORAGE_ENDPOINT: z.string().default('localhost'),
@@ -72,6 +83,16 @@ const envSchema = z.object({
   AI_QUOTA_ORG_PER_DAY: z.coerce.number().int().min(1).max(50000).default(200),
   AI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(45000),
   AI_MAX_INPUT_CHARS: z.coerce.number().int().min(1000).max(200000).default(60000),
+
+  // Attachment Malware Scanner (Phase 10)
+  SCANNER_MODE: z.enum(['clamav', 'skipped']).default('skipped'),
+  SCANNER_ALLOW_SKIPPED_IN_PROD: z
+    .string()
+    .transform((val) => val === 'true')
+    .default('false'),
+  CLAMAV_HOST: z.string().max(255).optional().default('127.0.0.1'),
+  CLAMAV_PORT: z.coerce.number().int().min(1).max(65535).default(3310),
+  CLAMAV_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(15000),
 });
 
 export function parseTrustProxy(val: string | boolean | number | undefined): boolean | number | string {

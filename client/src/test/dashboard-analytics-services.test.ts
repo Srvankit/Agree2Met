@@ -76,7 +76,7 @@ describe('Frontend Dashboard & Analytics Services', () => {
 
       const deadlines = await dashboardService.getDeadlines(30, 'test-org-uuid');
       expect(deadlines).toHaveLength(1);
-      expect(deadlines[0].daysRemaining).toBe(18);
+      expect(deadlines[0]?.daysRemaining).toBe(18);
       expect(requestSpy).toHaveBeenCalledWith('/dashboard/deadlines?days=30', {
         method: 'GET',
         headers: { 'X-Organization-ID': 'test-org-uuid' },

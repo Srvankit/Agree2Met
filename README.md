@@ -1,7 +1,8 @@
 # AGREE2MET — Digital Agreement Management SaaS Platform
 
-[![Phase](https://img.shields.io/badge/Phase-9%20AI%20Agreement%20Assistant-blue.svg)](./IMPLEMENTATION_ROADMAP.md)
-[![Status](https://img.shields.io/badge/Status-Implemented%20(Real--Browser%20%26%20Live%20AI%20Eval%20Pending)-yellow.svg)](./DEVELOPMENT_PROGRESS.md)
+[![Phase](https://img.shields.io/badge/Phase-11%20(Part%201)%20QA%2C%20Security%20%26%20CI-blue.svg)](./IMPLEMENTATION_ROADMAP.md)
+[![Status](https://img.shields.io/badge/Status-Part%201%20Implemented%20(Part%202%20QA%20Pending)-yellow.svg)](./DEVELOPMENT_PROGRESS.md)
+[![CI](https://img.shields.io/badge/CI-GitHub%20Actions%20Configured-informational.svg)](./.github/workflows/ci.yml)
 [![Architecture](https://img.shields.io/badge/Architecture-Decoupled%20Multi--Tier-orange.svg)](./SYSTEM_ARCHITECTURE.md)
 [![Frontend](https://img.shields.io/badge/Frontend-React%2019%20%2B%20TypeScript%20%2B%20Tailwind%20v4-61dafb.svg)](./TECHNICAL_DECISIONS.md#adr-010)
 [![Backend](https://img.shields.io/badge/Backend-Node.js%20(LTS)%20%2B%20Express%20%2B%20TypeScript-339933.svg)](./TECHNICAL_DECISIONS.md#adr-001)
@@ -35,6 +36,7 @@ The local development environment runs containerized backing services defined in
 | **S3 Storage** | `agree2met-storage` | **9000** | 8000 | S3 API endpoint (Bucket: `agree2met-dev`, powered by Zenko CloudServer) |
 | **Mailpit SMTP** | `agree2met-mailpit` | **1025** | 1025 | Local SMTP catcher port |
 | **Mailpit UI** | `agree2met-mailpit` | **8025** | 8025 | Web inspection UI for dispatched emails |
+| **ClamAV** *(optional `scan` profile)* | `agree2met-clamav` | **3310** | 3310 | Optional TCP `INSTREAM` malware scanner (`SCANNER_MODE=clamav`) |
 | **Express API** | Host Node Process | **5000** | 5000 | Backend REST API (`/api/v1`) |
 | **React Client** | Host Vite Process | **5173** | 5173 | Frontend Single Page Application |
 
@@ -67,6 +69,8 @@ cp .env.example server/.env
 ### Step 2: Start Containerized Infrastructure
 ```powershell
 docker-compose up -d
+# Optional: include ClamAV daemon (set SCANNER_MODE=clamav in server/.env)
+docker-compose --profile scan up -d
 ```
 Verify container health:
 ```powershell
@@ -168,15 +172,39 @@ curl -X POST http://localhost:5000/api/v1/dev/test-email `
 ```
 Inspect the delivered email in the Mailpit Web UI at [http://localhost:8025](http://localhost:8025).
 
-### Automated Test Suites
-Run all backend integration and unit tests:
+### Automated Test Suites & Isolated Test Environment
+Tests execute strictly against isolated test targets configured in `server/.env.test` (`agree2met_test`, Redis DB `/1` + prefix `agree2met_test`, S3 bucket `agree2met-test`) so development data (`agree2met_db`) is never touched. Destructive helpers enforce `assertIsolatedTestEnvironment()` and abort otherwise.
+
+Prepare the isolated test database, Redis DB, and test S3 bucket:
 ```powershell
-npm test --prefix server
+npm --prefix server run test:prepare
 ```
-Run all frontend component, lifecycle, and route smoke tests (92 tests passed across 4 suites):
+Run backend unit, integration, authorization-matrix (`11B`), and security (`11C`) suites (`retry: 0`):
 ```powershell
-npm test --prefix client
+npm --prefix server test
+npm --prefix server run test:coverage
 ```
+Run frontend component, service, and route unit tests (`retry: 0`):
+```powershell
+npm --prefix client test
+npm --prefix client run test:coverage
+```
+Run real-browser Playwright Chromium E2E flows (`e2e/*.spec.ts` against isolated test DB/Redis/S3/Mailpit):
+```powershell
+npm run test:e2e
+```
+
+### Continuous Integration & Branch Protection (`.github/`)
+[`.github/workflows/ci.yml`](./.github/workflows/ci.yml) defines four workflows/jobs triggered on `push` / `pull_request` to `main`:
+- `lint-typecheck-security`: Server & client ESLint, E2E sleep-ban (`lint:e2e`), SAST (`lint:security`), secret & license scan (`security:scan`), typechecks, and runtime dependency audits.
+- `client-unit-coverage`: Client Vitest v8 coverage & Vite/TanStack SSR production build.
+- `server-unit-integration-security`: Ephemeral PostgreSQL 16, Redis 7, Zenko CloudServer S3, and Mailpit services running `test:prepare`, `test:coverage`, and `build`.
+- `e2e-playwright`: Full Chromium E2E test execution with failure trace uploads.
+
+**Recommended GitHub Branch Protection Rules (`main`):**
+- Require pull request reviews before merging (`1+` approval from [`CODEOWNERS`](./.github/CODEOWNERS)).
+- Require status checks to pass before merging (`lint-typecheck-security`, `client-unit-coverage`, `server-unit-integration-security`, `e2e-playwright`) and require branches to be up to date.
+- Disallow force pushes and direct pushes to `main`.
 
 ### Frontend Application Routes & Living Showcase
 The frontend Single Page Application is fully built with accessible CSS Modules and interactive mock services on branch `feat/frontend-ui`:
@@ -202,15 +230,20 @@ The frontend Single Page Application is fully built with accessible CSS Modules 
 | `/dev/components` | Living accessible UI component library showcase |
 | `/status` | Diagnostic system health probe calling backend `/api/v1/health` |
 
-### Lint, AI Eval and Production Build
+### Lint, Security Scans, AI Eval & Production Build
 ```powershell
-npm run lint --prefix server
-npm run build --prefix server
-npm run lint --prefix client
-npm run build --prefix client
+npm --prefix server run lint
+npm --prefix server run lint:e2e
+npm --prefix server run lint:security
+npm --prefix server run security:scan
+npm --prefix server run typecheck
+npm --prefix server run build
+npm --prefix client run lint
+npm --prefix client run typecheck
+npm --prefix client run build
 
 # Optional live Gemini prompt evaluation (requires AI_PROVIDER=gemini, AI_API_KEY, AI_MODEL)
-npm run ai:eval --prefix server
+npm --prefix server run ai:eval
 ```
 
 ---
@@ -224,5 +257,8 @@ npm run ai:eval --prefix server
 | **Database Design** | Relational schema with 20 normalized application tables, Mermaid ERD, column constraints, indexing strategies, and seed plans. | [DATABASE_DESIGN.md](./DATABASE_DESIGN.md) |
 | **REST API Documentation** | Complete REST endpoint catalogue with OpenAPI-style request/response payloads, authentication, and error models. | [API_DOCUMENTATION.md](./API_DOCUMENTATION.md) |
 | **Implementation Roadmap** | 13-phase master execution plan (Phase 0 to 12) detailing scope, components, security, testing, and acceptance criteria. | [IMPLEMENTATION_ROADMAP.md](./IMPLEMENTATION_ROADMAP.md) |
-| **Technical Decisions (ADRs)** | 9 Architecture Decision Records detailing rationale for stack selections, security models, PDF generation, and AI guardrails. | [TECHNICAL_DECISIONS.md](./TECHNICAL_DECISIONS.md) |
-| **Development Progress** | Living project status matrix, Phase 1 deliverable inventory, verification results, and risk register. | [DEVELOPMENT_PROGRESS.md](./DEVELOPMENT_PROGRESS.md) |
+| **Technical Decisions (ADRs)** | Architecture Decision Records detailing rationale for stack selections, security models, PDF generation, AI guardrails, and QA/CI hardening. | [TECHNICAL_DECISIONS.md](./TECHNICAL_DECISIONS.md) |
+| **Development Progress** | Living project status matrix, phase deliverable inventories, verification evidence, and risk register. | [DEVELOPMENT_PROGRESS.md](./DEVELOPMENT_PROGRESS.md) |
+| **QA & Test Plan** | Test pyramid, isolated `_test` guardrails, sleep-ban policy, v8 coverage targets, and CI quality gates. | [docs/TEST_PLAN.md](./docs/TEST_PLAN.md) |
+| **Test & Traceability Matrix** | Module-to-test traceability mapping across unit, integration, authz, security, client, and E2E suites. | [docs/TEST_MATRIX.md](./docs/TEST_MATRIX.md) |
+| **Security Test Report** | Findings, remediations, SAST/secret/license checks, OWASP ZAP baseline results, and Part 1 verification evidence. | [docs/SECURITY_TEST_REPORT.md](./docs/SECURITY_TEST_REPORT.md) |

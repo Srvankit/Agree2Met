@@ -6,7 +6,6 @@ import { hashToken, generateRandomToken } from '../utils/crypto.util.js';
 import { canManageMemberRole, Role } from '../constants/permissions.js';
 import {
   CreateOrganizationInput,
-  UpdateOrganizationInput,
   InviteMemberInput,
 } from '../validators/organization.validator.js';
 import { enqueueTransactionalEmail } from '../queues/index.js';
@@ -556,7 +555,14 @@ export class OrganizationService {
       include: { organization: true },
     });
 
-    if (!actorMembership || !['OWNER', 'ADMIN'].includes(actorMembership.role)) {
+    if (!actorMembership || !actorMembership.isActive) {
+      const err = new Error('Organization not found.');
+      (err as any).code = 'ORGANIZATION_NOT_FOUND';
+      (err as any).statusCode = 404;
+      throw err;
+    }
+
+    if (!['OWNER', 'ADMIN'].includes(actorMembership.role)) {
       const err = new Error('Only Owners and Admins can resend invitations.');
       (err as any).code = 'INSUFFICIENT_PERMISSIONS';
       (err as any).statusCode = 403;
@@ -623,7 +629,14 @@ export class OrganizationService {
       },
     });
 
-    if (!actorMembership || !['OWNER', 'ADMIN'].includes(actorMembership.role)) {
+    if (!actorMembership || !actorMembership.isActive) {
+      const err = new Error('Organization not found.');
+      (err as any).code = 'ORGANIZATION_NOT_FOUND';
+      (err as any).statusCode = 404;
+      throw err;
+    }
+
+    if (!['OWNER', 'ADMIN'].includes(actorMembership.role)) {
       const err = new Error('Only Owners and Admins can revoke invitations.');
       (err as any).code = 'INSUFFICIENT_PERMISSIONS';
       (err as any).statusCode = 403;

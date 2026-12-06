@@ -64,7 +64,44 @@ const blank = () => ({
   archived: false,
 });
 
-export function Wizard({ edit }) {
+/** @param {any} p @param {number} idx */
+export function mapPartyForApi(p, idx) {
+  const rawRole = String(p.role || (idx === 0 ? 'PRIMARY' : 'COUNTERPARTY')).toUpperCase();
+  let role = 'SIGNER';
+  let partyType = 'COUNTERPARTY';
+  if (rawRole === 'VIEWER') {
+    role = 'VIEWER';
+    partyType = 'COUNTERPARTY';
+  } else if (rawRole === 'REVIEWER' || rawRole === 'APPROVER') {
+    role = 'REVIEWER';
+    partyType = 'COUNTERPARTY';
+  } else if (rawRole === 'PRIMARY' || rawRole === 'INTERNAL') {
+    role = 'SIGNER';
+    partyType = 'INTERNAL';
+  } else {
+    role = 'SIGNER';
+    partyType = idx === 0 && rawRole !== 'COUNTERPARTY' ? 'INTERNAL' : 'COUNTERPARTY';
+  }
+  return {
+    name: (p.name || '').trim(),
+    email: (p.email || '').trim().toLowerCase(),
+    role,
+    partyType,
+    signingSequence: Number(p.signOrder) || idx + 1,
+  };
+}
+
+/** @param {unknown} val */
+export function mapPaymentSchedule(val) {
+  const s = String(val || 'MILESTONE').toUpperCase();
+  if (['LUMP_SUM', 'MONTHLY', 'MILESTONE', 'NET_30', 'NET_60'].includes(s)) return s;
+  if (s.includes('FIXED') || s.includes('LUMP')) return 'LUMP_SUM';
+  if (s.includes('MONTH')) return 'MONTHLY';
+  return 'MILESTONE';
+}
+
+/** @param {{ edit?: string | null | undefined }} props */
+export function Wizard({ edit = null }) {
   const {
     data,
     update,
@@ -118,6 +155,7 @@ export function Wizard({ edit }) {
 
   // Load categories from API or mock
   useEffect(() => {
+    if (isWriteReal && (!data.org || data.org === 'studio' || data.org === 'northstar')) return;
     let active = true;
     categoriesService
       .getCategories(data.org)
@@ -234,12 +272,7 @@ export function Wizard({ edit }) {
               categoryId: cur.categoryId || undefined,
               signingOrder: cur.signingOrder,
               expirationDate: cur.deadline ? new Date(cur.deadline + 'T23:59:59Z').toISOString() : null,
-              parties: (cur.parties || []).map((p, idx) => ({
-                name: p.name,
-                email: p.email,
-                role: p.role || (idx === 0 ? 'PRIMARY' : 'COUNTERPARTY'),
-                signingSequence: p.signOrder || idx + 1,
-              })),
+              parties: (cur.parties || []).map((p, idx) => mapPartyForApi(p, idx)),
               clauses: (cur.clauses || []).map((c, idx) => ({
                 sectionNumber: c.sectionNumber || `${idx + 1}.0`,
                 title: c.title,
@@ -250,7 +283,7 @@ export function Wizard({ edit }) {
               paymentTerms: {
                 totalAmount: totalVal,
                 currency: 'USD',
-                paymentSchedule: cur.paymentType || 'MILESTONE',
+                paymentSchedule: mapPaymentSchedule(cur.paymentType),
                 milestones: (cur.milestones || []).map((m) => ({
                   name: m.title,
                   amount: Number(m.amount) || 0,
@@ -389,13 +422,7 @@ export function Wizard({ edit }) {
         categoryId: draft.categoryId || undefined,
         signingOrder: draft.signingOrder || 'PARALLEL',
         expirationDate: draft.deadline ? new Date(draft.deadline + 'T23:59:59Z').toISOString() : null,
-        parties: draft.parties.map((p, idx) => ({
-          name: p.name.trim(),
-          email: p.email.trim().toLowerCase(),
-          role: p.role || (idx === 0 ? 'PRIMARY' : 'COUNTERPARTY'),
-          partyType: 'EXTERNAL',
-          signingSequence: p.signOrder || idx + 1,
-        })),
+        parties: draft.parties.map((p, idx) => mapPartyForApi(p, idx)),
         clauses: draft.clauses.map((c, idx) => ({
           sectionNumber: c.sectionNumber || `${idx + 1}.0`,
           title: c.title.trim(),
@@ -406,7 +433,7 @@ export function Wizard({ edit }) {
         paymentTerms: {
           totalAmount: totalVal,
           currency: 'USD',
-          paymentSchedule: draft.paymentType || 'MILESTONE',
+          paymentSchedule: mapPaymentSchedule(draft.paymentType),
           milestones: draft.milestones.map((m) => ({
             name: m.title.trim(),
             amount: Number(m.amount) || 0,
@@ -445,13 +472,7 @@ export function Wizard({ edit }) {
         categoryId: draft.categoryId || undefined,
         signingOrder: draft.signingOrder || 'PARALLEL',
         expirationDate: draft.deadline ? new Date(draft.deadline + 'T23:59:59Z').toISOString() : null,
-        parties: draft.parties.map((p, idx) => ({
-          name: p.name.trim(),
-          email: p.email.trim().toLowerCase(),
-          role: p.role || (idx === 0 ? 'PRIMARY' : 'COUNTERPARTY'),
-          partyType: 'EXTERNAL',
-          signingSequence: p.signOrder || idx + 1,
-        })),
+        parties: draft.parties.map((p, idx) => mapPartyForApi(p, idx)),
         clauses: draft.clauses.map((c, idx) => ({
           sectionNumber: c.sectionNumber || `${idx + 1}.0`,
           title: c.title.trim(),
@@ -462,7 +483,7 @@ export function Wizard({ edit }) {
         paymentTerms: {
           totalAmount: totalVal,
           currency: 'USD',
-          paymentSchedule: draft.paymentType || 'MILESTONE',
+          paymentSchedule: mapPaymentSchedule(draft.paymentType),
           milestones: draft.milestones.map((m) => ({
             name: m.title.trim(),
             amount: Number(m.amount) || 0,
@@ -514,13 +535,7 @@ export function Wizard({ edit }) {
           categoryId: draft.categoryId || undefined,
           signingOrder: draft.signingOrder || 'PARALLEL',
           expirationDate: draft.deadline ? new Date(draft.deadline + 'T23:59:59Z').toISOString() : null,
-          parties: draft.parties.map((p, idx) => ({
-            name: p.name.trim(),
-            email: p.email.trim().toLowerCase(),
-            role: p.role || (idx === 0 ? 'PRIMARY' : 'COUNTERPARTY'),
-            partyType: 'EXTERNAL',
-            signingSequence: p.signOrder || idx + 1,
-          })),
+          parties: draft.parties.map((p, idx) => mapPartyForApi(p, idx)),
           clauses: draft.clauses.map((c, idx) => ({
             sectionNumber: c.sectionNumber || `${idx + 1}.0`,
             title: c.title.trim(),
@@ -531,7 +546,7 @@ export function Wizard({ edit }) {
           paymentTerms: {
             totalAmount: value,
             currency: 'USD',
-            paymentSchedule: draft.paymentType || 'MILESTONE',
+            paymentSchedule: mapPaymentSchedule(draft.paymentType),
             milestones: draft.milestones.map((m) => ({
               name: m.title.trim(),
               amount: Number(m.amount) || 0,

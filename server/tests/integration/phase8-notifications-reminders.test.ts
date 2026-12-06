@@ -12,7 +12,8 @@ import { collaborationService } from '../../src/services/collaboration.service.j
 import { signingService } from '../../src/services/signing.service.js';
 import { emailService, EmailOptions } from '../../src/services/email.service.js';
 import { registerCronSchedules } from '../../src/workers/cron.worker.js';
-import { cronSchedulerQueue, TRANSACTIONAL_EMAIL_QUEUE } from '../../src/queues/index.js';
+import { cronSchedulerQueue, getBullmqPrefixOption, TRANSACTIONAL_EMAIL_QUEUE } from '../../src/queues/index.js';
+import { pollUntil } from '../helpers/poll.js';
 
 describe('Sub-Phase 8B/8C/8D — Notifications, Reminders, Workers & REST APIs Integration Suite', () => {
   let acmeCookies: { header: string; csrfToken: string };
@@ -28,7 +29,8 @@ describe('Sub-Phase 8B/8C/8D — Notifications, Reminders, Workers & REST APIs I
   const createdAgreementIds: string[] = [];
 
   function extractCookies(res: request.Response) {
-    const rawCookies: string[] = res.headers['set-cookie'] || [];
+    const rawHeader = res.headers['set-cookie'];
+    const rawCookies: string[] = Array.isArray(rawHeader) ? rawHeader : rawHeader ? [rawHeader] : [];
     const cookieMap: Record<string, string> = {};
     const cookieHeaderParts: string[] = [];
     rawCookies.forEach((cookieStr) => {
@@ -424,7 +426,7 @@ describe('Sub-Phase 8B/8C/8D — Notifications, Reminders, Workers & REST APIs I
     const mailJson: any = await mailRes.json();
     const digestEmail = (mailJson.messages || []).find((m: any) => String(m.Subject).includes('Daily Digest'));
     expect(digestEmail).toBeDefined();
-    const fullMail = await (await fetch(`http://127.0.0.1:8025/api/v1/message/${digestEmail.ID}`)).json();
+    const fullMail: any = await (await fetch(`http://127.0.0.1:8025/api/v1/message/${digestEmail.ID}`)).json();
     expect(fullMail.HTML).toContain('Digest Update 1 &lt;script&gt;1&lt;/script&gt;');
     expect(fullMail.HTML).not.toContain('<script>1</script>');
   });
@@ -491,7 +493,7 @@ describe('Sub-Phase 8B/8C/8D — Notifications, Reminders, Workers & REST APIs I
       (m.To || []).some((t: any) => t.Address === 'rem8c@example.com') && String(m.Subject).includes('Reminder:')
     );
     expect(remMailMeta).toBeDefined();
-    const remMailFull = await (await fetch(`http://127.0.0.1:8025/api/v1/message/${remMailMeta.ID}`)).json();
+    const remMailFull: any = await (await fetch(`http://127.0.0.1:8025/api/v1/message/${remMailMeta.ID}`)).json();
     expect(remMailFull.HTML).toContain('&lt;script&gt;rem&lt;/script&gt;');
     const rotatedMatch = remMailFull.HTML.match(/\/sign#([a-f0-9A-Za-z_-]+)/);
     expect(rotatedMatch).not.toBeNull();
@@ -708,7 +710,8 @@ describe('Sub-Phase 8B/8C/8D — Notifications, Reminders, Workers & REST APIs I
     const globexGetDefaults = await request(app)
       .get(`/api/v1/organizations/${acmeOrgId}/reminder-defaults`)
       .set('Cookie', globexCookies.header);
-    expect(globexGetDefaults.status).toBe(403);
+    // Cross-org access tightened in Phase 11B from 403 to 404 to prevent org UUID enumeration
+    expect(globexGetDefaults.status).toBe(404);
 
     const ownerPutDefaults = await request(app)
       .put(`/api/v1/organizations/${acmeOrgId}/reminder-defaults`)
@@ -767,7 +770,7 @@ describe('Sub-Phase 8B/8C/8D — Notifications, Reminders, Workers & REST APIs I
         }
         return emailService.sendEmail(job.data);
       },
-      { connection: workerRedis, concurrency: 5 }
+      { connection: workerRedis, ...getBullmqPrefixOption(), concurrency: 5 }
     );
 
     try {
@@ -789,16 +792,14 @@ describe('Sub-Phase 8B/8C/8D — Notifications, Reminders, Workers & REST APIs I
       });
       expect(outbox).toHaveLength(1);
 
-      let status = 'PENDING';
-      for (let i = 0; i < 20; i++) {
-        const d = await prisma.notificationDelivery.findUnique({ where: { id: outbox[0].deliveryId } });
-        if (d?.status === 'SENT') {
-          status = 'SENT';
-          break;
-        }
-        await new Promise((r) => setTimeout(r, 200));
-      }
-      expect(status).toBe('SENT');
+      const sentDelivery = await pollUntil(
+        async () => {
+          const d = await prisma.notificationDelivery.findUnique({ where: { id: outbox[0].deliveryId } });
+          return d?.status === 'SENT' ? d : null;
+        },
+        { timeoutMs: 6000, intervalMs: 150, description: 'Outbox delivery status SENT' },
+      );
+      expect(sentDelivery.status).toBe('SENT');
 
       // Re-running executeDeliveryById on already SENT delivery must skip without re-sending!
       const secondTry = await notificationService.executeDeliveryById(outbox[0].deliveryId);
@@ -1018,7 +1019,7 @@ describe('Sub-Phase 8B/8C/8D — Notifications, Reminders, Workers & REST APIs I
       'Alex Morgan',
       'alex@agree2met.com',
       ag.id,
-      { expiresInDays: 10, accessCode: 'TOP_SECRET_ACCESS_999' }
+      { expiresInDays: 10, accessCodes: ag.parties?.[0]?.id ? { [ag.parties[0].id]: 'TOP_SECRET_ACCESS_999' } : undefined }
     );
 
     const autoRems = await prisma.reminder.findMany({ where: { agreementId: ag.id, isAuto: true } });

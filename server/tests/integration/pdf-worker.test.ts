@@ -352,8 +352,8 @@ describe('Phase 6 — PDF Generation Worker & Hardened Pipeline Integration Test
       effectiveDate: '2026-12-01',
       expirationDate: '2027-12-01',
       parties: [
-        { name: 'Alice Smith', companyName: 'Acme Corp', email: 'alice@acme.com', role: 'SIGNER' },
-        { name: 'Bob Jones', companyName: 'Beta Inc', email: 'bob@beta.com', role: 'SIGNER' },
+        { name: 'Alice Smith', companyName: 'Acme Corp', email: 'alice@acme.com', role: 'SIGNER', signingSequence: 1 },
+        { name: 'Bob Jones', companyName: 'Beta Inc', email: 'bob@beta.com', role: 'SIGNER', signingSequence: 2 },
       ],
       clauses: sixtyClauses,
       paymentTerms: {

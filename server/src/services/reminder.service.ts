@@ -7,7 +7,7 @@ import { Clock, systemClock, notificationService } from './notification.service.
 import { emailService } from './email.service.js';
 import { escapeHtml } from '../utils/html.js';
 import { logger } from '../utils/logger.js';
-import { AppError, BadRequestError, ForbiddenError, NotFoundError } from '../errors/app-error.js';
+import { BadRequestError, ForbiddenError, NotFoundError } from '../errors/app-error.js';
 import { addCalendarDaysAtHourInTz, getLocalTimeParts, normalizeTimezone, zonedDateTimeToUtc } from '../utils/timezone.js';
 
 const COOLDOWN_MS = 10 * 60 * 1000; // 10 minutes

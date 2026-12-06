@@ -54,6 +54,14 @@ export interface SigningSession {
   hasSigned?: boolean;
   finalizingDocument?: boolean;
   contentHash?: string;
+  attachments?: Array<{
+    id: string;
+    sanitizedFilename: string;
+    mimeType: string;
+    fileSizeBytes: number;
+    sha256: string;
+    scanStatus: string;
+  }>;
   document: SigningDocumentSnapshot;
   consentText: string;
   identityNotice?: string;
@@ -193,6 +201,7 @@ export const signingService = {
       hasSigned: d.participant?.status === 'SIGNED' || !!d.participant?.signedAt,
       finalizingDocument: !!d.finalizingDocument,
       contentHash: d.contentHash,
+      attachments: d.attachments || [],
       document: {
         id: d.agreementId,
         referenceNumber: d.referenceNumber,
@@ -240,7 +249,7 @@ export const signingService = {
         }
         ag.status = 'Completed';
         persistMock(mockData);
-        appendAudit(ag.id, 'AGREEMENT_SIGNED', 'PARTY', 'Document electronically signed');
+        await appendAudit(ag, 'Document electronically signed');
       }
       return { success: true, status: 'COMPLETED', signedAt: new Date().toISOString() };
     }
@@ -249,12 +258,12 @@ export const signingService = {
       token: payload.token,
       signatureType: payload.signatureType,
     };
-    if (payload.typedName !== undefined) bodyPayload.typedName = payload.typedName;
+    if (payload.typedName !== undefined) bodyPayload['typedName'] = payload.typedName;
     if (payload.signatureData || payload.signatureImageBase64) {
-      bodyPayload.signatureData = payload.signatureData || payload.signatureImageBase64;
+      bodyPayload['signatureData'] = payload.signatureData || payload.signatureImageBase64;
     }
-    if (payload.documentHash) bodyPayload.documentHash = payload.documentHash;
-    if (payload.fontId) bodyPayload.fontId = payload.fontId;
+    if (payload.documentHash) bodyPayload['documentHash'] = payload.documentHash;
+    if (payload.fontId) bodyPayload['fontId'] = payload.fontId;
 
     const res = await request<{ data: { success: boolean; status: string; signedAt: string } }>('/signing/sign', {
       method: 'POST',
@@ -280,7 +289,7 @@ export const signingService = {
         ag.status = 'Rejected';
         ag.declineReason = reason;
         persistMock(mockData);
-        appendAudit(ag.id, 'AGREEMENT_DECLINED', 'PARTY', `Signing declined: ${reason}`);
+        await appendAudit(ag, `Signing declined: ${reason}`);
       }
       return { success: true, status: 'REJECTED', declinedAt: new Date().toISOString() };
     }
@@ -327,6 +336,34 @@ export const signingService = {
         'X-Signing-Token': token,
       },
       body: { token },
+    });
+
+    return res.data;
+  },
+
+  async downloadAttachment(
+    token: string,
+    attachmentId: string,
+    disposition: 'inline' | 'attachment' = 'attachment'
+  ): Promise<{ downloadUrl: string; filename: string; mimeType: string; fileSizeBytes: number; sha256: string }> {
+    if (!this.isReal()) {
+      return {
+        downloadUrl: '#',
+        filename: 'attachment.pdf',
+        mimeType: 'application/pdf',
+        fileSizeBytes: 0,
+        sha256: '',
+      };
+    }
+
+    const res = await request<{
+      data: { downloadUrl: string; filename: string; mimeType: string; fileSizeBytes: number; sha256: string };
+    }>(`/signing/attachments/${attachmentId}/download`, {
+      method: 'POST',
+      headers: {
+        'X-Signing-Token': token,
+      },
+      body: { token, disposition },
     });
 
     return res.data;

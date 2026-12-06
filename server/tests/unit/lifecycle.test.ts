@@ -5,7 +5,6 @@ import {
   isEditableStatus,
   canArchive,
   canDelete,
-  ALLOWED_TRANSITIONS,
   ALL_STATUSES,
   AgreementStatus,
 } from '../../src/domain/lifecycle.js';

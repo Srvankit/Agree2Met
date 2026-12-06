@@ -6,7 +6,6 @@ import { referenceNumberService } from './reference-number.service.js';
 import { sanitizeHtml } from '../utils/sanitize.js';
 import { AppError, ConflictError, NotFoundError, BadRequestError, ForbiddenError } from '../errors/app-error.js';
 import {
-  canTransition,
   validatePhase5Transition,
   isEditableStatus,
   canArchive,
@@ -25,53 +24,94 @@ import {
   BulkAgreementActionInput,
 } from '../validators/agreement.validator.js';
 
+export interface SnapshotAttachmentManifestEntry {
+  id: string;
+  sanitizedFilename: string;
+  sha256: string;
+  fileSizeBytes: number;
+}
+
+/**
+ * Constructs canonical snapshot payload for agreement versioning.
+ * - canonicalVersion 1 (legacy Phase 5): agreement metadata, parties, clauses, payment terms.
+ * - canonicalVersion 2 (Phase 10+): adds deterministic manifest of active attachments.
+ */
+export function buildVersionSnapshotPayload(
+  agreement: any,
+  canonicalVersion: number = 1,
+  attachments: SnapshotAttachmentManifestEntry[] = [],
+) {
+  const basePayload: Record<string, any> = {
+    title: agreement.title,
+    description: agreement.description || null,
+    categoryId: agreement.categoryId,
+    signingOrder: agreement.signingOrder,
+    effectiveDate: agreement.effectiveDate
+      ? typeof agreement.effectiveDate === 'string'
+        ? agreement.effectiveDate
+        : agreement.effectiveDate.toISOString().split('T')[0]
+      : null,
+    expirationDate: agreement.expirationDate
+      ? typeof agreement.expirationDate === 'string'
+        ? agreement.expirationDate
+        : agreement.expirationDate.toISOString().split('T')[0]
+      : null,
+    parties: (agreement.parties || []).map((p: any) => ({
+      name: p.name,
+      companyName: p.companyName || null,
+      email: p.email,
+      phone: p.phone || null,
+      role: p.role || 'SIGNER',
+      partyType: p.partyType || 'COUNTERPARTY',
+      signingSequence: p.signingSequence || 1,
+    })),
+    clauses: (agreement.clauses || []).map((c: any) => ({
+      sectionNumber: c.sectionNumber || '1.0',
+      title: c.title,
+      content: c.content,
+      isStandardClause: c.isStandardClause ?? true,
+      isMandatory: c.isMandatory ?? true,
+      displayOrder: c.displayOrder,
+    })),
+    paymentTerms: agreement.paymentTerms
+      ? {
+          totalAmount: agreement.paymentTerms.totalAmount != null ? Number(agreement.paymentTerms.totalAmount) : null,
+          currency: agreement.paymentTerms.currency || 'USD',
+          paymentSchedule: agreement.paymentTerms.paymentSchedule || 'MILESTONE',
+          billingNotes: agreement.paymentTerms.billingNotes || null,
+          milestones: agreement.paymentTerms.milestones || [],
+        }
+      : null,
+  };
+
+  if (canonicalVersion >= 2) {
+    basePayload.attachments = [...attachments]
+      .map((a) => ({
+        id: a.id,
+        sanitizedFilename: a.sanitizedFilename,
+        sha256: a.sha256,
+        fileSizeBytes: Number(a.fileSizeBytes),
+      }))
+      .sort((a, b) => a.id.localeCompare(b.id));
+  }
+
+  return basePayload;
+}
+
+export function computeVersionSnapshotHash(payload: any): string {
+  return crypto.createHash('sha256').update(canonicalStringify(payload)).digest('hex');
+}
+
 export class AgreementService {
   /**
    * Constructs canonical snapshot payload for agreement versioning.
    */
-  private createSnapshotPayload(agreement: any) {
-    return {
-      title: agreement.title,
-      description: agreement.description || null,
-      categoryId: agreement.categoryId,
-      signingOrder: agreement.signingOrder,
-      effectiveDate: agreement.effectiveDate
-        ? (typeof agreement.effectiveDate === 'string'
-            ? agreement.effectiveDate
-            : agreement.effectiveDate.toISOString().split('T')[0])
-        : null,
-      expirationDate: agreement.expirationDate
-        ? (typeof agreement.expirationDate === 'string'
-            ? agreement.expirationDate
-            : agreement.expirationDate.toISOString().split('T')[0])
-        : null,
-      parties: (agreement.parties || []).map((p: any) => ({
-        name: p.name,
-        companyName: p.companyName || null,
-        email: p.email,
-        phone: p.phone || null,
-        role: p.role || 'SIGNER',
-        partyType: p.partyType || 'COUNTERPARTY',
-        signingSequence: p.signingSequence || 1,
-      })),
-      clauses: (agreement.clauses || []).map((c: any) => ({
-        sectionNumber: c.sectionNumber || '1.0',
-        title: c.title,
-        content: c.content,
-        isStandardClause: c.isStandardClause ?? true,
-        isMandatory: c.isMandatory ?? true,
-        displayOrder: c.displayOrder,
-      })),
-      paymentTerms: agreement.paymentTerms
-        ? {
-            totalAmount: agreement.paymentTerms.totalAmount != null ? Number(agreement.paymentTerms.totalAmount) : null,
-            currency: agreement.paymentTerms.currency || 'USD',
-            paymentSchedule: agreement.paymentTerms.paymentSchedule || 'MILESTONE',
-            billingNotes: agreement.paymentTerms.billingNotes || null,
-            milestones: agreement.paymentTerms.milestones || [],
-          }
-        : null,
-    };
+  private createSnapshotPayload(
+    agreement: any,
+    canonicalVersion: number = 1,
+    attachments: SnapshotAttachmentManifestEntry[] = [],
+  ) {
+    return buildVersionSnapshotPayload(agreement, canonicalVersion, attachments);
   }
 
   /**
@@ -84,8 +124,23 @@ export class AgreementService {
     snapshotData: any,
     changeSummary: string = 'Version snapshot'
   ) {
-    const payload = this.createSnapshotPayload(snapshotData);
-    const contentHash = crypto.createHash('sha256').update(canonicalStringify(payload)).digest('hex');
+    const activeAttachments = await tx.agreementAttachment.findMany({
+      where: { agreementId, deletedAt: null },
+      select: { id: true, sanitizedFilename: true, sha256: true, fileSizeBytes: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    const canonicalVersion = activeAttachments.length > 0 ? 2 : 1;
+    const payload = this.createSnapshotPayload(
+      snapshotData,
+      canonicalVersion,
+      activeAttachments.map((a) => ({
+        id: a.id,
+        sanitizedFilename: a.sanitizedFilename,
+        sha256: a.sha256,
+        fileSizeBytes: Number(a.fileSizeBytes),
+      })),
+    );
+    const contentHash = computeVersionSnapshotHash(payload);
 
     // Get next version number
     const lastVersion = await tx.agreementVersion.findFirst({
@@ -99,6 +154,7 @@ export class AgreementService {
       data: {
         agreementId,
         versionNumber,
+        canonicalVersion,
         content: payload,
         contentHash,
         createdBy: userId,
@@ -144,21 +200,98 @@ export class AgreementService {
     if (rawSearch) {
       // Escape SQL LIKE/ILIKE wildcards: %, _, \
       const escapedTerm = rawSearch.replace(/[%_\\]/g, '\\$&');
-      where.OR = [
-        { title: { contains: escapedTerm, mode: 'insensitive' } },
-        { referenceNumber: { contains: escapedTerm, mode: 'insensitive' } },
-        {
-          parties: {
-            some: {
-              OR: [
-                { name: { contains: escapedTerm, mode: 'insensitive' } },
-                { companyName: { contains: escapedTerm, mode: 'insensitive' } },
-                { email: { contains: escapedTerm, mode: 'insensitive' } },
-              ],
+      const ilikePattern = `%${escapedTerm}%`;
+
+      if (rawSearch.length >= 3) {
+        // Decompose cross-table OR into GIN-indexed UNION branches so pg_trgm indexes on agreements & parties are used
+        const candidateRows = await prisma.$queryRaw<Array<{ id: string }>>`
+          SELECT id FROM (
+            SELECT a2.id
+            FROM agreements a2
+            WHERE a2.organization_id = ${organizationId}::uuid
+              AND a2.deleted_at IS NULL
+              AND a2.is_archived = false
+              AND (
+                a2.title ILIKE ${ilikePattern} ESCAPE '\'
+                OR a2.reference_number ILIKE ${ilikePattern} ESCAPE '\'
+              )
+            UNION
+            SELECT p.agreement_id AS id
+            FROM agreement_parties p
+            INNER JOIN agreements ax ON ax.id = p.agreement_id
+            WHERE ax.organization_id = ${organizationId}::uuid
+              AND ax.deleted_at IS NULL
+              AND ax.is_archived = false
+              AND p.name ILIKE ${ilikePattern} ESCAPE '\'
+            UNION
+            SELECT p.agreement_id AS id
+            FROM agreement_parties p
+            INNER JOIN agreements ax ON ax.id = p.agreement_id
+            WHERE ax.organization_id = ${organizationId}::uuid
+              AND ax.deleted_at IS NULL
+              AND ax.is_archived = false
+              AND p.company_name ILIKE ${ilikePattern} ESCAPE '\'
+            UNION
+            SELECT p.agreement_id AS id
+            FROM agreement_parties p
+            INNER JOIN agreements ax ON ax.id = p.agreement_id
+            WHERE ax.organization_id = ${organizationId}::uuid
+              AND ax.deleted_at IS NULL
+              AND ax.is_archived = false
+              AND p.email ILIKE ${ilikePattern} ESCAPE '\'
+          ) AS matched_ids
+          LIMIT 5001
+        `;
+
+        if (candidateRows.length === 0) {
+          return {
+            data: [],
+            pagination: {
+              page,
+              limit,
+              total: 0,
+              totalPages: 1,
+            },
+          };
+        }
+
+        if (candidateRows.length <= 5000) {
+          where.id = { in: candidateRows.map((r) => r.id) };
+        } else {
+          where.OR = [
+            { title: { contains: escapedTerm, mode: 'insensitive' } },
+            { referenceNumber: { contains: escapedTerm, mode: 'insensitive' } },
+            {
+              parties: {
+                some: {
+                  OR: [
+                    { name: { contains: escapedTerm, mode: 'insensitive' } },
+                    { companyName: { contains: escapedTerm, mode: 'insensitive' } },
+                    { email: { contains: escapedTerm, mode: 'insensitive' } },
+                  ],
+                },
+              },
+            },
+          ];
+        }
+      } else {
+        // Terms < 3 chars have zero internal 3-char trigrams in pg_trgm; filter directly within org scope
+        where.OR = [
+          { title: { contains: escapedTerm, mode: 'insensitive' } },
+          { referenceNumber: { contains: escapedTerm, mode: 'insensitive' } },
+          {
+            parties: {
+              some: {
+                OR: [
+                  { name: { contains: escapedTerm, mode: 'insensitive' } },
+                  { companyName: { contains: escapedTerm, mode: 'insensitive' } },
+                  { email: { contains: escapedTerm, mode: 'insensitive' } },
+                ],
+              },
             },
           },
-        },
-      ];
+        ];
+      }
     }
 
     const orderBy: any = {};
@@ -968,6 +1101,10 @@ export class AgreementService {
       throw new NotFoundError('Agreement not found.');
     }
 
+    if (userRole === 'MEMBER' && agreement.creatorId !== userId) {
+      throw new ForbiddenError('Members can only change status on agreements they created.');
+    }
+
     // Lifecycle validation
     const validation = validatePhase5Transition(
       agreement.status as AgreementStatus,
@@ -1262,7 +1399,7 @@ export class AgreementService {
     agreementId: string,
     archive: boolean = true,
     ipAddress?: string,
-    userAgent?: string
+    _userAgent?: string
   ) {
     if (userRole === 'VIEWER') {
       throw new ForbiddenError(`Viewers do not have permission to ${archive ? 'archive' : 'unarchive'} agreements.`);
@@ -1273,6 +1410,10 @@ export class AgreementService {
 
     if (!agreement || agreement.organizationId !== organizationId || agreement.deletedAt !== null) {
       throw new NotFoundError('Agreement not found.');
+    }
+
+    if (userRole === 'MEMBER' && agreement.creatorId !== userId) {
+      throw new ForbiddenError(`Members can only ${archive ? 'archive' : 'unarchive'} their own agreements.`);
     }
 
     if (!canArchive(agreement.status as AgreementStatus)) {

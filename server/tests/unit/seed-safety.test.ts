@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
 import { main as runSeed } from '../../prisma/seed.js';
 
 describe('Seed Safety Environment Guard', () => {

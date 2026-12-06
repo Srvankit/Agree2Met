@@ -15,6 +15,8 @@ import {
   Search,
   Mail,
   Info,
+  Eye,
+  HardDrive,
 } from 'lucide-react';
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@/components/ui/tooltip';
 import { useWorkspace } from '../context/Workspace';
@@ -32,7 +34,9 @@ import {
   Skeleton,
 } from '../components/demo/ui';
 import { AgreementLink } from '../components/demo/Shell';
+import { AttachmentPreviewModal } from '../components/demo/AttachmentPreviewModal';
 import { ActivityChart, CategoryBars, StatusDonut } from '../components/demo/Charts';
+import { attachmentsService } from '../services/attachmentsService';
 import { stats, download, documentText, dateLabel } from '../services/mock';
 import { canManage } from '../domain/lifecycle';
 import { organizationsService } from '../services/organizationsService';
@@ -88,6 +92,11 @@ export function Supporting({ page }) {
   const [loadingDocuments, setLoadingDocuments] = useState(false);
   const [docPage, setDocPage] = useState(1);
   const [docTotalPages, setDocTotalPages] = useState(1);
+  const [docKind, setDocKind] = useState('ALL');
+  const [storageUsage, setStorageUsage] = useState(null);
+  const [libPreviewOpen, setLibPreviewOpen] = useState(false);
+  const [libPreviewAtt, setLibPreviewAtt] = useState(null);
+  const [libPreviewUrl, setLibPreviewUrl] = useState('');
 
   const rows = data.agreements.filter((a) => a.org === data.org && !a.archived);
 
@@ -183,12 +192,30 @@ export function Supporting({ page }) {
     if (!isDocumentsReal) return;
     setLoadingDocuments(true);
     try {
-      const res = await documentsService.listOrganizationDocuments(
-        { page: docPage, limit: 12, search: search.trim() || undefined },
-        data.org
-      );
-      setRealDocuments(res.documents || []);
-      setDocTotalPages(res.pagination?.totalPages || 1);
+      if (attachmentsService.isLibraryReal()) {
+        const [libRes, usageRes] = await Promise.all([
+          attachmentsService.listUnifiedLibrary(
+            {
+              page: docPage,
+              limit: 12,
+              kind: docKind,
+              search: search.trim() || undefined,
+            },
+            data.org
+          ),
+          attachmentsService.getStorageUsage(data.org).catch(() => null),
+        ]);
+        setRealDocuments(libRes.items || []);
+        setDocTotalPages(libRes.pagination?.totalPages || 1);
+        if (usageRes) setStorageUsage(usageRes);
+      } else {
+        const res = await documentsService.listOrganizationDocuments(
+          { page: docPage, limit: 12, search: search.trim() || undefined },
+          data.org
+        );
+        setRealDocuments(res.documents || []);
+        setDocTotalPages(res.pagination?.totalPages || 1);
+      }
     } catch (e) {
       console.warn('Failed to load org documents:', e);
     } finally {
@@ -215,7 +242,7 @@ export function Supporting({ page }) {
     } else if (page === 'notifications' && isNotificationsReal) {
       loadNotificationsData(null, false);
     }
-  }, [page, isOrgReal, isAnalyticsReal, isDashboardReal, isDocumentsReal, isNotificationsReal, isRemindersReal, docPage, search, data.org, tab, notifFilterEvent, month, year]);
+  }, [page, isOrgReal, isAnalyticsReal, isDashboardReal, isDocumentsReal, isNotificationsReal, isRemindersReal, docPage, docKind, search, data.org, tab, notifFilterEvent, month, year]);
 
   async function exportCSV() {
     if (isAnalyticsReal) {
@@ -423,69 +450,188 @@ export function Supporting({ page }) {
                 placeholder="Search documents…"
                 aria-label="Search documents"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setDocPage(1);
+                }}
               />
             </div>
+            {isDocumentsReal && attachmentsService.isLibraryReal() && (
+              <Select
+                label="Type"
+                aria-label="Filter document type"
+                value={docKind}
+                onChange={(e) => {
+                  setDocKind(e.target.value);
+                  setDocPage(1);
+                }}
+                options={[
+                  { value: 'ALL', label: 'All files' },
+                  { value: 'PDF', label: 'Generated PDFs' },
+                  { value: 'ATTACHMENT', label: 'Attachments' },
+                ]}
+              />
+            )}
           </div>
+          {isDocumentsReal && storageUsage && (
+            <div className={s.panel} style={{ marginBottom: 16 }}>
+              <div className={s.between}>
+                <strong>
+                  <HardDrive size={15} /> Storage Usage
+                </strong>
+                <span className={s.muted}>
+                  {Math.round(storageUsage.usedBytes / (1024 * 1024) * 10) / 10} MB of{' '}
+                  {Math.round(storageUsage.quotaBytes / (1024 * 1024))} MB ({storageUsage.percentUsed}%) ·{' '}
+                  {storageUsage.documentCount} PDFs · {storageUsage.attachmentCount} attachments
+                </span>
+              </div>
+              <div
+                style={{
+                  marginTop: 8,
+                  height: 8,
+                  borderRadius: 999,
+                  background: 'var(--bg-subtle, #e2e8f0)',
+                  overflow: 'hidden',
+                }}
+                role="progressbar"
+                aria-valuenow={storageUsage.percentUsed}
+                aria-valuemin={0}
+                aria-valuemax={100}
+              >
+                <div
+                  style={{
+                    width: `${Math.min(100, storageUsage.percentUsed)}%`,
+                    height: '100%',
+                    background: storageUsage.percentUsed > 85 ? 'var(--danger, #dc2626)' : 'var(--accent, #2563eb)',
+                  }}
+                />
+              </div>
+            </div>
+          )}
           {isDocumentsReal ? (
             loadingDocuments ? (
               <Skeleton />
             ) : realDocuments.length ? (
-              <div className={s.listCards}>
-                {realDocuments.map((doc) => (
-                  <article className={s.agreementCard} key={doc.id}>
-                    <FileText className={s.muted} />
-                    {doc.agreement?.id ? (
-                      <AgreementLink id={doc.agreement.id}>
-                        <h3>{doc.agreement.title || 'Agreement Document'}</h3>
-                      </AgreementLink>
-                    ) : (
-                      <h3>{doc.agreement?.title || 'Agreement Document'}</h3>
-                    )}
-                    <p>
-                      {doc.agreement?.referenceNumber || doc.agreementId} · v{doc.agreementVersion?.versionNumber || 1} · {doc.templateVersion || 'Standard'}
-                    </p>
-                    <div className={s.between}>
-                      <Badge
-                        status={
-                          doc.status === 'READY'
-                            ? 'Completed'
-                            : doc.status === 'FAILED'
-                              ? 'Rejected'
-                              : 'Pending Review'
+              <>
+                <div className={s.listCards}>
+                  {realDocuments.map((doc) => {
+                    const isAttachment = doc.kind === 'ATTACHMENT';
+                    const title = doc.agreementTitle || doc.agreement?.title || 'Agreement Document';
+                    const agId = doc.agreementId || doc.agreement?.id;
+                    const refNum = doc.referenceNumber || doc.agreement?.referenceNumber || agId;
+                    const filename = doc.filename || `${title}.pdf`;
+                    const sizeKb = doc.fileSizeBytes ? Math.max(1, Math.round(Number(doc.fileSizeBytes) / 1024)) : null;
+
+                    const handleOpenPreview = async () => {
+                      try {
+                        if (isAttachment) {
+                          const dl = await attachmentsService.getDownloadUrl(agId, doc.id, 'inline', data.org);
+                          setLibPreviewAtt({
+                            id: doc.id,
+                            originalFilename: dl.filename || filename,
+                            mimeType: dl.mimeType || doc.mimeType,
+                            fileSizeBytes: dl.fileSizeBytes ?? doc.fileSizeBytes,
+                            sha256: dl.sha256 || doc.sha256,
+                          });
+                          setLibPreviewUrl(dl.downloadUrl);
+                          setLibPreviewOpen(true);
+                        } else {
+                          const dl = await documentsService.downloadDocument(doc.id, data.org);
+                          setLibPreviewAtt({
+                            id: doc.id,
+                            originalFilename: dl.filename || filename,
+                            mimeType: 'application/pdf',
+                            fileSizeBytes: doc.fileSizeBytes,
+                            sha256: doc.sha256,
+                          });
+                          setLibPreviewUrl(dl.downloadUrl);
+                          setLibPreviewOpen(true);
                         }
-                      />
-                      <span className={s.muted}>
-                        {doc.pageCount ? `${doc.pageCount} p. · ` : ''}
-                        {doc.fileSizeBytes ? `${Math.round(Number(doc.fileSizeBytes) / 1024)} KB` : ''}
-                      </span>
-                    </div>
-                    {doc.status === 'READY' ? (
-                      <Button
-                        icon={Download}
-                        onClick={async () => {
-                          try {
-                            const dl = await documentsService.downloadDocument(doc.id, data.org);
-                            await documentsService.triggerBrowserDownload(dl.downloadUrl, dl.filename);
-                          } catch (err) {
-                            toast(err.message || 'Download failed');
-                          }
-                        }}
-                      >
-                        Download PDF
-                      </Button>
-                    ) : doc.status === 'FAILED' ? (
-                      <span className={s.error}>{doc.errorMessage || 'Generation failed'}</span>
-                    ) : (
-                      <Button disabled icon={Download}>
-                        Rendering…
-                      </Button>
-                    )}
-                  </article>
-                ))}
-              </div>
+                      } catch (err) {
+                        toast(err.message || 'Preview failed');
+                      }
+                    };
+
+                    const handleDownload = async () => {
+                      try {
+                        if (isAttachment) {
+                          const dl = await attachmentsService.getDownloadUrl(agId, doc.id, 'attachment', data.org);
+                          await documentsService.triggerBrowserDownload(dl.downloadUrl, dl.filename || filename);
+                        } else {
+                          const dl = await documentsService.downloadDocument(doc.id, data.org);
+                          await documentsService.triggerBrowserDownload(dl.downloadUrl, dl.filename || filename);
+                        }
+                      } catch (err) {
+                        toast(err.message || 'Download failed');
+                      }
+                    };
+
+                    return (
+                      <article className={s.agreementCard} key={`${doc.kind || 'PDF'}-${doc.id}`}>
+                        <FileText className={s.muted} />
+                        {agId ? (
+                          <AgreementLink id={agId}>
+                            <h3>{filename}</h3>
+                          </AgreementLink>
+                        ) : (
+                          <h3>{filename}</h3>
+                        )}
+                        <p>
+                          {title} · {refNum}
+                          {doc.versionNumber ? ` · v${doc.versionNumber}` : ''}
+                          {isAttachment ? ' · Attachment' : ' · Generated PDF'}
+                        </p>
+                        <div className={s.between}>
+                          <Badge
+                            status={
+                              doc.status === 'READY' || doc.status === 'CLEAN' || doc.status === 'SKIPPED'
+                                ? 'Completed'
+                                : doc.status === 'FAILED' || doc.status === 'INFECTED'
+                                  ? 'Rejected'
+                                  : 'Pending Review'
+                            }
+                          />
+                          <span className={s.muted}>
+                            {doc.pageCount ? `${doc.pageCount} p. · ` : ''}
+                            {sizeKb ? `${sizeKb} KB` : ''}
+                          </span>
+                        </div>
+                        {doc.status === 'READY' || isAttachment ? (
+                          <div className={s.rowActions}>
+                            <Button icon={Eye} onClick={handleOpenPreview}>
+                              Preview
+                            </Button>
+                            <Button icon={Download} onClick={handleDownload}>
+                              Download
+                            </Button>
+                          </div>
+                        ) : doc.status === 'FAILED' ? (
+                          <span className={s.error}>{doc.errorMessage || 'Generation failed'}</span>
+                        ) : (
+                          <Button disabled icon={Download}>
+                            Rendering…
+                          </Button>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+                {docTotalPages > 1 && (
+                  <div className={s.between} style={{ marginTop: 12 }}>
+                    <Button disabled={docPage <= 1} onClick={() => setDocPage((p) => Math.max(1, p - 1))}>
+                      Previous
+                    </Button>
+                    <span className={s.muted}>
+                      Page {docPage} of {docTotalPages}
+                    </span>
+                    <Button disabled={docPage >= docTotalPages} onClick={() => setDocPage((p) => p + 1)}>
+                      Next
+                    </Button>
+                  </div>
+                )}
+              </>
             ) : (
-              <EmptyState title="No documents found" text="Generate a PDF in any agreement detail view to populate your documents library." />
+              <EmptyState title="No documents found" text="Generate a PDF or upload supporting attachments inside any agreement to populate your documents library." />
             )
           ) : (
             <>
@@ -1095,6 +1241,28 @@ export function Supporting({ page }) {
           </Button>
         </form>
       </Modal>
+      <AttachmentPreviewModal
+        open={libPreviewOpen}
+        onClose={() => {
+          setLibPreviewOpen(false);
+          setLibPreviewUrl('');
+        }}
+        attachment={libPreviewAtt}
+        previewUrl={libPreviewUrl}
+        onDownload={async () => {
+          if (!libPreviewAtt) return;
+          try {
+            if (libPreviewAtt.mimeType === 'application/pdf' && docKind === 'PDF') {
+              const dl = await documentsService.downloadDocument(libPreviewAtt.id, data.org);
+              await documentsService.triggerBrowserDownload(dl.downloadUrl, dl.filename);
+            } else {
+              await documentsService.triggerBrowserDownload(libPreviewUrl, libPreviewAtt.originalFilename);
+            }
+          } catch (err) {
+            toast(err.message || 'Download failed');
+          }
+        }}
+      />
     </main>
   );
 }

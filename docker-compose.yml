@@ -76,6 +76,20 @@ services:
       timeout: 3s
       retries: 10
 
+  clamav:
+    image: clamav/clamav:stable
+    container_name: agree2met-clamav
+    profiles: ["scan"]
+    restart: unless-stopped
+    ports:
+      - "3310:3310"
+    healthcheck:
+      test: ["CMD-SHELL", "clamdcheck.sh || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+
 volumes:
   postgres_data:
     name: agree2met_postgres_data

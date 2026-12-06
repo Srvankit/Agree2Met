@@ -1,0 +1,286 @@
+name: Agree2Met CI
+
+on:
+  push:
+    branches: [main, 'phase/**']
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-typecheck-security:
+    name: Lint, Typecheck & Static Security
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository (full history for secret scan)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+            client/package-lock.json
+
+      - name: Install dependencies
+        run: |
+          npm ci --prefix server
+          npm ci --prefix client
+
+      - name: Server ESLint, E2E Sleep-Ban & Security SAST
+        run: |
+          npm --prefix server run lint
+          npm --prefix server run lint:e2e
+          npm --prefix server run lint:security
+
+      - name: Server Typecheck
+        run: npm --prefix server run typecheck
+
+      - name: Client ESLint & Typecheck
+        run: |
+          npm --prefix client run lint
+          npm --prefix client run typecheck
+
+      - name: Secret, Env & License Compliance Scan
+        run: npm --prefix server run security:scan
+
+      - name: Runtime Dependency Audit Gate
+        run: |
+          npm --prefix client audit --omit=dev --audit-level=high
+          npm --prefix server audit --omit=dev --audit-level=critical
+
+  client-unit-coverage:
+    name: Client Unit Tests, Coverage & Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - name: Install client dependencies
+        run: npm ci --prefix client
+
+      - name: Run client unit tests with v8 coverage
+        run: npm --prefix client run test:coverage
+
+      - name: Build client production bundle
+        run: npm --prefix client run build
+
+      - name: Upload client coverage artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-coverage
+          path: client/coverage
+
+  server-unit-integration-security:
+    name: Server Unit, Integration, AuthZ, Security & Coverage
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: agree2met
+          POSTGRES_PASSWORD: agree2met_dev_pass
+          POSTGRES_DB: agree2met_test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd="pg_isready -U agree2met -d agree2met_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
+
+      storage:
+        image: zenko/cloudserver:latest
+        env:
+          SCALITY_ACCESS_KEY_ID: minioadmin
+          SCALITY_SECRET_ACCESS_KEY: minioadmin
+          REMOTE_MANAGEMENT_DISABLE: '1'
+        ports:
+          - 9000:8000
+
+      mailpit:
+        image: axllent/mailpit:latest
+        env:
+          MP_SMTP_AUTH_ACCEPT_ANY: '1'
+          MP_SMTP_AUTH_ALLOW_INSECURE: '1'
+        ports:
+          - 1025:1025
+          - 8025:8025
+
+    env:
+      NODE_ENV: test
+      PORT: '5000'
+      CLIENT_URL: http://localhost:5173
+      DATABASE_URL: postgresql://agree2met:agree2met_dev_pass@localhost:5433/agree2met_test?schema=public
+      REDIS_URL: redis://localhost:6379/1
+      REDIS_KEY_PREFIX: agree2met_test
+      STORAGE_ENDPOINT: localhost
+      STORAGE_PORT: '9000'
+      STORAGE_USE_SSL: 'false'
+      STORAGE_ACCESS_KEY: minioadmin
+      STORAGE_SECRET_KEY: minioadmin
+      STORAGE_BUCKET: agree2met-test
+      STORAGE_REGION: us-east-1
+      SMTP_HOST: localhost
+      SMTP_PORT: '1025'
+      SMTP_SECURE: 'false'
+      JWT_ACCESS_SECRET: agree2met_ci_test_only_access_secret_minimum_32_characters
+      JWT_REFRESH_SECRET: agree2met_ci_test_only_refresh_secret_minimum_32_characters
+      AI_PROVIDER: fake
+      AI_MODEL: fake-ci-model
+      SCANNER_MODE: skipped
+      PDF_ALLOW_NO_SANDBOX: 'true'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install server dependencies
+        run: npm ci --prefix server
+
+      - name: Generate Prisma client & prepare isolated test environment
+        run: |
+          npm --prefix server run prisma:generate
+          npm --prefix server run test:prepare
+
+      - name: Run server unit, integration, authz & security suites with v8 coverage
+        run: npm --prefix server run test:coverage
+
+      - name: Build server TypeScript output
+        run: npm --prefix server run build
+
+      - name: Upload server coverage artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-coverage
+          path: server/coverage
+
+  e2e-playwright:
+    name: Playwright Real-Browser E2E
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: agree2met
+          POSTGRES_PASSWORD: agree2met_dev_pass
+          POSTGRES_DB: agree2met_test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd="pg_isready -U agree2met -d agree2met_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
+
+      storage:
+        image: zenko/cloudserver:latest
+        env:
+          SCALITY_ACCESS_KEY_ID: minioadmin
+          SCALITY_SECRET_ACCESS_KEY: minioadmin
+          REMOTE_MANAGEMENT_DISABLE: '1'
+        ports:
+          - 9000:8000
+
+      mailpit:
+        image: axllent/mailpit:latest
+        env:
+          MP_SMTP_AUTH_ACCEPT_ANY: '1'
+          MP_SMTP_AUTH_ALLOW_INSECURE: '1'
+        ports:
+          - 1025:1025
+          - 8025:8025
+
+    env:
+      NODE_ENV: test
+      PORT: '5000'
+      CLIENT_URL: http://localhost:5173
+      DATABASE_URL: postgresql://agree2met:agree2met_dev_pass@localhost:5433/agree2met_test?schema=public
+      REDIS_URL: redis://localhost:6379/1
+      REDIS_KEY_PREFIX: agree2met_test
+      STORAGE_ENDPOINT: localhost
+      STORAGE_PORT: '9000'
+      STORAGE_USE_SSL: 'false'
+      STORAGE_ACCESS_KEY: minioadmin
+      STORAGE_SECRET_KEY: minioadmin
+      STORAGE_BUCKET: agree2met-test
+      STORAGE_REGION: us-east-1
+      SMTP_HOST: localhost
+      SMTP_PORT: '1025'
+      SMTP_SECURE: 'false'
+      JWT_ACCESS_SECRET: agree2met_ci_test_only_access_secret_minimum_32_characters
+      JWT_REFRESH_SECRET: agree2met_ci_test_only_refresh_secret_minimum_32_characters
+      AI_PROVIDER: fake
+      AI_MODEL: fake-ci-model
+      SCANNER_MODE: skipped
+      PDF_ALLOW_NO_SANDBOX: 'true'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+            client/package-lock.json
+
+      - name: Install workspace, server, client dependencies & Playwright Chromium
+        run: |
+          npm ci
+          npm ci --prefix server
+          npm ci --prefix client
+          npm --prefix server run prisma:generate
+          npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E tests
+        run: npm run test:e2e
+
+      - name: Upload Playwright failure traces & HTML report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-artifacts
+          path: e2e/artifacts

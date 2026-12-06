@@ -1,10 +1,10 @@
 import { Response, CookieOptions } from 'express';
 import { env } from '../config/env.js';
 
-const isProd = env.NODE_ENV === 'production';
 const cookieDomain = env.COOKIE_DOMAIN ? env.COOKIE_DOMAIN : undefined;
 
 export function getBaseCookieOptions(): CookieOptions {
+  const isProd = process.env.NODE_ENV === 'production' || env.NODE_ENV === 'production';
   return {
     secure: isProd,
     sameSite: 'strict',

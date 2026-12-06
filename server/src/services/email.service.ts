@@ -1,6 +1,11 @@
 import nodemailer, { Transporter, SentMessageInfo } from 'nodemailer';
 import { env } from '../config/env.js';
 import { logger } from '../utils/logger.js';
+import { escapeHtml } from '../utils/html.js';
+
+function stripHeaderCrlf(value: string): string {
+  return value.replace(/[\r\n]+/g, ' ').trim();
+}
 
 export interface EmailOptions {
   to: string | string[];
@@ -33,12 +38,16 @@ export class EmailService {
   }
 
   public async sendEmail(options: EmailOptions): Promise<SentMessageInfo> {
-    const from = options.from || env.SMTP_FROM;
+    const from = stripHeaderCrlf(options.from || env.SMTP_FROM);
+    const to = Array.isArray(options.to)
+      ? options.to.map(stripHeaderCrlf)
+      : stripHeaderCrlf(options.to);
+    const subject = stripHeaderCrlf(options.subject);
     try {
       const info = await this.transporter.sendMail({
         from,
-        to: options.to,
-        subject: options.subject,
+        to,
+        subject,
         html: options.html,
         text: options.text,
       });
@@ -57,7 +66,7 @@ export class EmailService {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${title}</title>
+  <title>${escapeHtml(title)}</title>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; line-height: 1.6; color: #1e293b; background-color: #f8fafc; margin: 0; padding: 24px; }
     .container { max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 8px; border: 1px solid #e2e8f0; padding: 32px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }

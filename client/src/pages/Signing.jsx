@@ -28,7 +28,8 @@ const DEFAULT_RECORD_NOTICE =
 const GENERIC_INVALID_LINK_MSG =
   'This link is no longer valid. Check your latest email from Agree2Met or ask the sender to resend.';
 
-export function Signing({ token: propToken }) {
+/** @param {{ token?: string | null | undefined }} props */
+export function Signing({ token: propToken = null }) {
   // Token extraction: check prop or URL hash fragment
   const [token, setToken] = useState(() => {
     if (propToken) return propToken;
@@ -561,6 +562,37 @@ export function Signing({ token: propToken }) {
           </div>
 
           {displayAgreement && <Document agreement={displayAgreement} />}
+
+          {session.attachments?.length > 0 && (
+            <div className={s.panel} style={{ padding: 16, marginTop: 16 }}>
+              <h3 style={{ marginBottom: 8 }}>Supporting Attachments ({session.attachments.length})</h3>
+              <div className={s.stack}>
+                {session.attachments.map((att) => (
+                  <div className={s.between} key={att.id} style={{ borderBottom: '1px solid var(--border)', paddingBottom: 8 }}>
+                    <div>
+                      <b>{att.sanitizedFilename}</b>
+                      <p className={s.muted} style={{ fontSize: 11 }}>
+                        {att.mimeType} · {Math.max(1, Math.round(Number(att.fileSizeBytes || 0) / 1024))} KB · SHA-256 {String(att.sha256 || '').slice(0, 12)}…
+                      </p>
+                    </div>
+                    <Button
+                      icon={Download}
+                      onClick={async () => {
+                        try {
+                          const dl = await signingService.downloadAttachment(token, att.id, 'attachment');
+                          window.open(dl.downloadUrl, '_blank', 'noopener,noreferrer');
+                        } catch (err) {
+                          setError(err?.message || 'Failed to download attachment.');
+                        }
+                      }}
+                    >
+                      Download
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className={s.signActions}>
             <Button variant="danger" onClick={() => setDeclineOpen(true)}>

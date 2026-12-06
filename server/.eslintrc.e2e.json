@@ -1,0 +1,33 @@
+{
+  "root": true,
+  "parser": "@typescript-eslint/parser",
+  "parserOptions": {
+    "ecmaVersion": "latest",
+    "sourceType": "module"
+  },
+  "plugins": ["@typescript-eslint"],
+  "extends": [
+    "eslint:recommended",
+    "plugin:@typescript-eslint/recommended"
+  ],
+  "rules": {
+    "@typescript-eslint/no-explicit-any": "off",
+    "@typescript-eslint/no-unused-vars": ["error", { "argsIgnorePattern": "^_" }],
+    "no-restricted-syntax": [
+      "error",
+      {
+        "selector": "CallExpression[callee.property.name='waitForTimeout']",
+        "message": "Fixed page.waitForTimeout() sleeps are banned in Playwright E2E tests. Wait on deterministic UI state or network responses."
+      },
+      {
+        "selector": "CallExpression[callee.name='setTimeout']",
+        "message": "Arbitrary setTimeout sleeps are banned in Playwright E2E specs. Use e2e/helpers/mailpit.ts or web-first expect() assertions."
+      }
+    ]
+  },
+  "env": {
+    "node": true,
+    "browser": true,
+    "es2022": true
+  }
+}

@@ -5,6 +5,9 @@ import { logger } from './utils/logger.js';
 import { prisma } from './config/db.js';
 import { redis } from './config/redis.js';
 import { closeQueues } from './queues/index.js';
+import { assertScannerConfigurationSafe } from './services/scanner.service.js';
+
+assertScannerConfigurationSafe();
 
 const server = app.listen(env.PORT, () => {
   logger.info(`Agree2Met Server running in [${env.NODE_ENV}] mode on http://localhost:${env.PORT}`);

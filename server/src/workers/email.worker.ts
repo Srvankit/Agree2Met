@@ -1,6 +1,6 @@
 import { Worker, Job } from 'bullmq';
 import { redis } from '../config/redis.js';
-import { TRANSACTIONAL_EMAIL_QUEUE } from '../queues/index.js';
+import { TRANSACTIONAL_EMAIL_QUEUE, getBullmqPrefixOption } from '../queues/index.js';
 import { emailService, EmailOptions } from '../services/email.service.js';
 import { notificationService } from '../services/notification.service.js';
 import { logger } from '../utils/logger.js';
@@ -17,6 +17,7 @@ export function createEmailWorker(): Worker<EmailOptions> {
     },
     {
       connection: redis,
+      ...getBullmqPrefixOption(),
       concurrency: 5,
     },
   );

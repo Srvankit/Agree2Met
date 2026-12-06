@@ -1,0 +1,12 @@
+# Agree2Met Code Owners
+# Require maintainer review for core security, schema, signing, and CI configurations.
+
+* @AnkitAccess
+/.github/ @AnkitAccess
+/server/prisma/ @AnkitAccess
+/server/src/api/middlewares/ @AnkitAccess
+/server/src/services/auth.service.ts @AnkitAccess
+/server/src/services/signing.service.ts @AnkitAccess
+/server/src/utils/crypto.util.ts @AnkitAccess
+/server/src/utils/file-validator.ts @AnkitAccess
+/server/src/workers/pdf.worker.ts @AnkitAccess

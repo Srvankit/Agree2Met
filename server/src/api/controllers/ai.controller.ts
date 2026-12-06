@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { prisma } from '../../config/db.js';
-import { ForbiddenError } from '../../errors/app-error.js';
+import { ForbiddenError, NotFoundError } from '../../errors/app-error.js';
 import { sendSuccess } from '../../utils/response.js';
 import { aiService } from '../../services/ai/ai.service.js';
 import {
@@ -235,7 +235,7 @@ export class AiController {
         where: { uq_org_user: { organizationId: targetOrgId, userId: req.user!.id } },
       });
       if (!membership || !membership.isActive) {
-        throw new ForbiddenError('You do not have active membership in this organization.');
+        throw new NotFoundError('Organization not found.');
       }
       const data = await aiService.getOrgAiSettings(targetOrgId);
       sendSuccess(res, data);
@@ -251,7 +251,10 @@ export class AiController {
         where: { uq_org_user: { organizationId: targetOrgId, userId: req.user!.id } },
       });
       if (!membership || !membership.isActive) {
-        throw new ForbiddenError('You do not have active membership in this organization.');
+        throw new NotFoundError('Organization not found.');
+      }
+      if (!['OWNER', 'ADMIN'].includes(membership.role)) {
+        throw new ForbiddenError('Only Organization Owners and Admins can update AI settings.');
       }
       const parsed = updateOrgAiSettingsSchema.parse(req.body);
       const data = await aiService.updateOrgAiSettings(

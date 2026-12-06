@@ -56,8 +56,8 @@ export const authService = {
       const state = load();
       const user: UserSession = {
         id: 'usr-demo-01',
-        name: email === 'alex@agree2met.com' ? 'Alex Morgan' : email.split('@')[0],
-        display_name: email === 'alex@agree2met.com' ? 'Alex Morgan' : email.split('@')[0],
+        name: email === 'alex@agree2met.com' ? 'Alex Morgan' : (email.split('@')[0] || 'user'),
+        display_name: email === 'alex@agree2met.com' ? 'Alex Morgan' : (email.split('@')[0] || 'user'),
         email,
         role: state.demoRole || 'Owner',
       };

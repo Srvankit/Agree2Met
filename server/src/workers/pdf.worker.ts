@@ -16,7 +16,7 @@ import { env } from '../config/env.js';
 import { storageService } from '../services/storage.service.js';
 import { auditService } from '../services/audit.service.js';
 import { notificationService } from '../services/notification.service.js';
-import { PDF_GENERATION_QUEUE, pdfGenerationQueue } from '../queues/index.js';
+import { PDF_GENERATION_QUEUE, getBullmqPrefixOption, pdfGenerationQueue } from '../queues/index.js';
 import { generateAgreementPdfHtml } from '../templates/agreement-pdf.template.js';
 import { logger } from '../utils/logger.js';
 import { escapeHtml } from '../utils/html.js';
@@ -471,6 +471,7 @@ export function createPdfWorker(): Worker<PdfGenerationJobData> {
     },
     {
       connection: redis,
+      ...getBullmqPrefixOption(),
       concurrency: 2, // Concurrency limit 2 to prevent memory spikes
     }
   );

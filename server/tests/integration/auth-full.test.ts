@@ -11,7 +11,6 @@ describe('Phase 3 — Authentication & User Management Full Integration Tests', 
   const validPassword = 'StrongPassword!2026';
   const newPassword = 'NewStrongPassword#2026';
 
-  let testUser1: any;
   let testUser2: any;
   let testOrg1: any;
   let testOrg2: any;
@@ -34,7 +33,8 @@ describe('Phase 3 — Authentication & User Management Full Integration Tests', 
 
   // Helper to extract cookies from response
   function extractCookies(res: request.Response) {
-    const rawCookies: string[] = res.headers['set-cookie'] || [];
+    const rawHeader = res.headers['set-cookie'];
+    const rawCookies: string[] = Array.isArray(rawHeader) ? rawHeader : rawHeader ? [rawHeader] : [];
     const cookieMap: Record<string, string> = {};
     const cookieHeaderParts: string[] = [];
 
@@ -90,7 +90,6 @@ describe('Phase 3 — Authentication & User Management Full Integration Tests', 
     expect(user?.memberships[0].role).toBe('OWNER');
     expect(user?.memberships[0].organization.name).toBe('Jane Legal LLC');
 
-    testUser1 = user;
     testOrg1 = user?.memberships[0].organization;
   });
 
@@ -620,7 +619,7 @@ describe('Phase 3 — Authentication & User Management Full Integration Tests', 
     const viewerEmail = `${testEmailPrefix}-rbac-viewer@agree2met.test`;
     const adminEmail = `${testEmailPrefix}-rbac-admin@agree2met.test`;
 
-    const [memberUser, viewerUser, adminUser] = await Promise.all([
+    await Promise.all([
       prisma.user.create({
         data: {
           email: memberEmail,

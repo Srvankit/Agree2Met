@@ -4,6 +4,15 @@ import { signingRateLimiter, signingTokenRateLimiter } from '../middlewares/rate
 
 export const signingRouter = Router();
 
+// Enforce anti-caching and strict Referrer-Policy on all signing portal responses (including errors)
+signingRouter.use((_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  next();
+});
+
 // Rate limiting across all unauthenticated signing actions (per IP and per token hash)
 signingRouter.use(signingRateLimiter);
 signingRouter.use(signingTokenRateLimiter);
@@ -25,3 +34,8 @@ signingRouter.post('/review', (req, res, next) => signingController.submitReview
 
 // 6. Download executed document
 signingRouter.post('/download', (req, res, next) => signingController.downloadDocument(req, res, next));
+
+// 7. Download / preview agreement attachment for invited participant
+signingRouter.post('/attachments/:attachmentId/download', (req, res, next) =>
+  signingController.downloadAttachment(req, res, next),
+);

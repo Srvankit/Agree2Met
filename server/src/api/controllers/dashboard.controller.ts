@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { dashboardService } from '../../services/dashboard.service.js';
-import { sendSuccess, sendError } from '../../utils/response.js';
+import { sendSuccess } from '../../utils/response.js';
 import {
   dashboardActivityQuerySchema,
   dashboardDeadlinesQuerySchema,

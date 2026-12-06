@@ -10,7 +10,8 @@ import {
   updateOrgReminderDefaultsSchema,
 } from '../validators/notification.validator.js';
 import { prisma } from '../../config/db.js';
-import { ForbiddenError } from '../../errors/app-error.js';
+import { ForbiddenError, NotFoundError } from '../../errors/app-error.js';
+import { getAgreementParamsSchema } from '../../validators/agreement.validator.js';
 
 export class NotificationController {
   public async listNotifications(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -198,12 +199,12 @@ export class NotificationController {
 
   public async getOrgReminderDefaults(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const targetOrgId = req.params.id;
+      const { id: targetOrgId } = getAgreementParamsSchema.parse(req.params);
       const membership = await prisma.organizationMember.findUnique({
         where: { uq_org_user: { organizationId: targetOrgId, userId: req.user!.id } },
       });
       if (!membership || !membership.isActive) {
-        throw new ForbiddenError('You do not have active membership in this organization.');
+        throw new NotFoundError('Organization not found.');
       }
       const data = await reminderService.getOrgReminderDefaults(targetOrgId);
       sendSuccess(res, data);
@@ -214,12 +215,15 @@ export class NotificationController {
 
   public async updateOrgReminderDefaults(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const targetOrgId = req.params.id;
+      const { id: targetOrgId } = getAgreementParamsSchema.parse(req.params);
       const membership = await prisma.organizationMember.findUnique({
         where: { uq_org_user: { organizationId: targetOrgId, userId: req.user!.id } },
       });
       if (!membership || !membership.isActive) {
-        throw new ForbiddenError('You do not have active membership in this organization.');
+        throw new NotFoundError('Organization not found.');
+      }
+      if (!['OWNER', 'ADMIN'].includes(membership.role)) {
+        throw new ForbiddenError('Only Owners and Admins can update organization reminder defaults.');
       }
       const parsed = updateOrgReminderDefaultsSchema.parse(req.body);
       const data = await reminderService.updateOrgReminderDefaults(

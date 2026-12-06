@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import jwt, { SignOptions } from 'jsonwebtoken';
+import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
 
 export interface AccessTokenPayload {
@@ -30,18 +30,28 @@ export function generateCsrfToken(): string {
   return crypto.randomBytes(32).toString('hex');
 }
 
+const JWT_ISSUER = 'agree2met-auth';
+const JWT_AUDIENCE = 'agree2met-api';
+
 /**
  * Signs a short-lived JWT access token (15 min default).
  */
 export function signAccessToken(payload: AccessTokenPayload): string {
   return jwt.sign(payload, env.JWT_ACCESS_SECRET, {
+    algorithm: 'HS256',
+    issuer: JWT_ISSUER,
+    audience: JWT_AUDIENCE,
     expiresIn: env.JWT_ACCESS_EXPIRATION as any,
   });
 }
 
 /**
- * Verifies a JWT access token.
+ * Verifies a JWT access token with pinned algorithm, issuer, and audience.
  */
 export function verifyAccessToken(token: string): AccessTokenPayload {
-  return jwt.verify(token, env.JWT_ACCESS_SECRET) as AccessTokenPayload;
+  return jwt.verify(token, env.JWT_ACCESS_SECRET, {
+    algorithms: ['HS256'],
+    issuer: JWT_ISSUER,
+    audience: JWT_AUDIENCE,
+  }) as AccessTokenPayload;
 }

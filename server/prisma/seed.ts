@@ -9,7 +9,8 @@
 import { PrismaClient } from '@prisma/client';
 import argon2 from 'argon2';
 import crypto from 'crypto';
-import { auditService } from '../src/services/audit.service.js';
+import { auditService, canonicalStringify } from '../src/services/audit.service.js';
+import { storageService } from '../src/services/storage.service.js';
 import { DEFAULT_CATEGORY_CHECKLISTS } from '../src/constants/ai-checklists.js';
 
 const prisma = new PrismaClient();
@@ -279,6 +280,12 @@ export async function main() {
   await prisma.signatureRequest.deleteMany({
     where: { organizationId: { in: orgIds } },
   });
+  await prisma.integrityCheck.deleteMany({
+    where: { organizationId: { in: orgIds } },
+  });
+  await prisma.agreementAttachment.deleteMany({
+    where: { organizationId: { in: orgIds } },
+  });
   await prisma.agreementDocument.deleteMany({
     where: { organizationId: { in: orgIds } },
   });
@@ -521,7 +528,7 @@ export async function main() {
         ],
         paymentTerms: amount ? { totalAmount: amount, currency: 'USD', paymentSchedule: 'MILESTONE', billingNotes: 'Standard invoicing terms.' } : null,
       };
-      const contentHash = crypto.createHash('sha256').update(JSON.stringify(snapshotPayload)).digest('hex');
+      const contentHash = crypto.createHash('sha256').update(canonicalStringify(snapshotPayload)).digest('hex');
 
       await prisma.agreementVersion.create({
         data: {
@@ -701,7 +708,7 @@ export async function main() {
       parties: [{ name: 'Hank Scorpio', email: 'hank@globex.com', role: 'SIGNER', partyType: 'INTERNAL', signingSequence: 1 }],
       clauses: [{ sectionNumber: '1.0', title: 'Scope of Project Vulcan', content: 'Secret project terms.', isMandatory: true, displayOrder: 1 }],
     };
-    const glxContentHash = crypto.createHash('sha256').update(JSON.stringify(glxPayload)).digest('hex');
+    const glxContentHash = crypto.createHash('sha256').update(canonicalStringify(glxPayload)).digest('hex');
     await prisma.agreementVersion.create({
       data: {
         agreementId: glxAgreement.id,
@@ -953,6 +960,84 @@ export async function main() {
         organizationId: org.id,
         aiEnabled: false,
         dataNoticeVersion: 'v1',
+      },
+    });
+  }
+
+  // Phase 10: Default Organization Storage Settings (1 GiB quota, 30d purge retention, 10 MiB max upload)
+  for (const org of [acmeOrg, globexOrg]) {
+    await prisma.organizationStorageSetting.upsert({
+      where: { organizationId: org.id },
+      update: {},
+      create: {
+        organizationId: org.id,
+        storageQuotaBytes: BigInt(1073741824),
+        purgeRetentionDays: 30,
+        maxUploadBytes: 10485760,
+        updatedBy: org.id === acmeOrg.id ? acmeUser.id : globexUser.id,
+      },
+    });
+  }
+
+  // Phase 10: Sample Attachment (uploaded to Zenko S3) & Integrity Check on primary Acme agreement
+  const acmeSampleAgreement = await prisma.agreement.findFirst({
+    where: { organizationId: acmeOrg.id, deletedAt: null },
+    orderBy: { createdAt: 'asc' },
+    include: { versions: { orderBy: { versionNumber: 'asc' }, take: 1 } },
+  });
+  if (acmeSampleAgreement) {
+    const samplePdfContent = Buffer.from(
+      '%PDF-1.4\n1 0 obj<<>>endobj\n2 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n',
+      'utf8',
+    );
+    const sampleSha256 = crypto.createHash('sha256').update(samplePdfContent).digest('hex');
+    const sampleStorageKey = `attachments/${acmeOrg.id}/${acmeSampleAgreement.id}/seed-exhibit-a.pdf`;
+    try {
+      await storageService.putObject(sampleStorageKey, samplePdfContent, 'application/pdf');
+    } catch (err) {
+      console.warn('Warning: could not upload seed attachment object to S3 (storage unavailable):', (err as Error).message);
+    }
+
+    const attachmentRecord = await prisma.agreementAttachment.create({
+      data: {
+        organizationId: acmeOrg.id,
+        agreementId: acmeSampleAgreement.id,
+        agreementVersionId: acmeSampleAgreement.versions[0]?.id || null,
+        uploadedBy: acmeUser.id,
+        originalFilename: 'Exhibit_A_Statement_of_Work.pdf',
+        sanitizedFilename: 'Exhibit_A_Statement_of_Work.pdf',
+        mimeType: 'application/pdf',
+        fileSizeBytes: BigInt(samplePdfContent.length),
+        sha256: sampleSha256,
+        storageKey: sampleStorageKey,
+        scanStatus: 'SKIPPED',
+        scannedAt: now,
+      },
+    });
+
+    await prisma.integrityCheck.create({
+      data: {
+        organizationId: acmeOrg.id,
+        agreementId: acmeSampleAgreement.id,
+        requestedBy: acmeUser.id,
+        triggerSource: 'MANUAL',
+        status: 'OK',
+        overallResult: 'OK',
+        auditChainValid: true,
+        versionHashesValid: true,
+        results: [
+          {
+            targetType: 'ATTACHMENT',
+            targetId: attachmentRecord.id,
+            label: attachmentRecord.sanitizedFilename,
+            expectedSha256: sampleSha256,
+            actualSha256: sampleSha256,
+            status: 'OK',
+            detail: 'SHA-256 verified against private object storage',
+          },
+        ] as any,
+        startedAt: now,
+        completedAt: now,
       },
     });
   }
