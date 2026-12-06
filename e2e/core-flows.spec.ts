@@ -160,6 +160,7 @@ test.describe.serial('Phase 9 Close-Out Core Real-Browser E2E Flows', () => {
 
     // (c) Notification bell shows creator notification and mark read works
     await page.reload();
+    await page.waitForLoadState('networkidle');
     await page.getByRole('button', { name: 'Open notifications' }).click();
     await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
     const markReadBtns = page.getByRole('button', { name: 'Mark read' });
