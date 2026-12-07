@@ -279,7 +279,9 @@ export function Shell({ children }) {
             <ArrowUpRight size={12} />
           </Link>
           <div className={s.user}>
-            <Avatar name={name} />
+            <span className={s.topbarAvatar}>
+              <Avatar name={name} />
+            </span>
             <div>
               <strong>{name}</strong>
               <small>{user?.email ?? 'alex@agree2met.com'}</small>
@@ -307,8 +309,9 @@ export function Shell({ children }) {
             <IconButton
               icon={PanelLeft}
               label="Toggle sidebar"
+              aria-expanded={mobile}
               onClick={() => {
-                if (matchMedia('(max-width:760px)').matches) setMobile((v) => !v);
+                if (matchMedia('(max-width:900px)').matches) setMobile((v) => !v);
                 else setCollapsed((v) => !v);
               }}
             />
@@ -326,14 +329,18 @@ export function Shell({ children }) {
               variant="ghost"
               className={s.searchButton}
               onClick={() => setCommand(true)}
-              aria-label="Search workspace"
             >
               <Search />
               <span>Search anything…</span>
-              <kbd>⌘ K</kbd>
+              <kbd aria-hidden="true">⌘ K</kbd>
             </Button>
-            <Button variant="primary" icon={Plus} onClick={() => navigate({ to: '/app/new' })}>
-              New Agreement
+            <Button
+              variant="primary"
+              icon={Plus}
+              aria-label="New Agreement"
+              onClick={() => navigate({ to: '/app/new' })}
+            >
+              New<span className={s.hideMobile}> Agreement</span>
             </Button>
             <div className={s.topDivider} />
             <IconButton icon={Sparkles} label="Open AI assistant" onClick={() => setAi(true)} />
@@ -364,7 +371,9 @@ export function Shell({ children }) {
               label="Toggle theme"
               onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
             />
-            <Avatar name={name} />
+            <span className={s.topbarAvatar}>
+              <Avatar name={name} />
+            </span>
           </div>
         </header>
         <div className={s.demoBanner}>

@@ -38,13 +38,28 @@ export function Agreements({ archive = false }) {
     if (!isReal) return;
     setLoading(true);
     try {
+      const tabStatusMap = {
+        Drafts: 'DRAFT',
+        Completed: 'COMPLETED',
+        'Needs action': 'PENDING_REVIEW,AWAITING_SIGNATURES,PARTIALLY_SIGNED',
+      };
+      const effectiveStatus =
+        status !== 'All statuses'
+          ? status.toUpperCase().replace(/\s+/g, '_')
+          : tabStatusMap[tab] || undefined;
+      const selectedCategoryId =
+        category !== 'All categories'
+          ? realCategories.find((c) => c.name === category)?.id
+          : undefined;
+
       const [agreementsRes, categoriesRes] = await Promise.all([
         agreementsService.getAgreements(
           {
             page,
             limit: 8,
             search: search.trim() || undefined,
-            status: status !== 'All statuses' ? status.toUpperCase().replace(/\s+/g, '_') : undefined,
+            status: effectiveStatus,
+            categoryId: selectedCategoryId,
             sortBy: sort === 'Name A–Z' ? 'title' : 'createdAt',
             sortOrder: sort === 'Name A–Z' ? 'asc' : 'desc',
           },
@@ -53,13 +68,25 @@ export function Agreements({ archive = false }) {
         agreementsService.getCategories(data.org),
       ]);
 
+      const statusLabelMap = {
+        COMPLETED: 'Completed',
+        DRAFT: 'Draft',
+        PENDING_REVIEW: 'Pending Review',
+        AWAITING_SIGNATURES: 'Awaiting Signatures',
+        PARTIALLY_SIGNED: 'Partially Signed',
+        REJECTED: 'Rejected',
+        CANCELLED: 'Cancelled',
+        EXPIRED: 'Expired',
+        SENT: 'Sent',
+      };
+
       const mapped = agreementsRes.data.map((a) => ({
         id: a.id,
         referenceNumber: a.referenceNumber,
         title: a.title,
         client: a.parties?.[0]?.companyName || a.parties?.[0]?.name || 'Counterparty',
         category: a.category?.name || 'General',
-        status: a.status === 'COMPLETED' ? 'Completed' : a.status === 'DRAFT' ? 'Draft' : a.status === 'AWAITING_SIGNATURES' ? 'Awaiting Signatures' : a.status === 'PARTIALLY_SIGNED' ? 'Partially Signed' : a.status === 'EXPIRED' ? 'Expired' : 'Sent',
+        status: statusLabelMap[a.status] || a.status || 'Sent',
         value: a.paymentTerms?.totalAmount ? Number(a.paymentTerms.totalAmount) : 25000,
         deadline: a.expirationDate ? String(a.expirationDate).split('T')[0] : '2026-12-31',
         created: String(a.createdAt).split('T')[0],
@@ -74,7 +101,7 @@ export function Agreements({ archive = false }) {
     } finally {
       setLoading(false);
     }
-  }, [isReal, page, search, status, sort, data.org]);
+  }, [isReal, page, search, status, tab, category, sort, data.org]);
 
   useEffect(() => {
     loadRealAgreements();

@@ -34,13 +34,17 @@ export function Signing({ token: propToken = null }) {
   const [token, setToken] = useState(() => {
     if (propToken) return propToken;
     if (typeof window !== 'undefined' && window.location.hash) {
-      const hashToken = window.location.hash.replace(/^#/, '');
-      // Immediately strip hash fragment to prevent leakage via history or referrer
-      window.history.replaceState(null, '', window.location.pathname);
-      return hashToken;
+      return window.location.hash.replace(/^#/, '');
     }
     return '';
   });
+
+  useEffect(() => {
+    // Strip hash fragment after mount to prevent router setState-in-render warnings and referrer leakage
+    if (!propToken && typeof window !== 'undefined' && window.location.hash) {
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+  }, [propToken]);
 
   // Session & portal state
   const [session, setSession] = useState(null);
@@ -650,7 +654,7 @@ export function Signing({ token: propToken = null }) {
           />
 
           {mode === 'Draw' && (
-            <div className={s.stack}>
+            <div className={s.stack} role="tabpanel" aria-label="Draw signature">
               <canvas
                 ref={canvasRef}
                 width="700"
@@ -662,7 +666,20 @@ export function Signing({ token: propToken = null }) {
                 onPointerUp={handlePointerUp}
                 onPointerCancel={handlePointerUp}
               />
-              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <div className={s.between} style={{ flexWrap: 'wrap' }}>
+                <p className={s.muted} style={{ fontSize: 12 }}>
+                  Using keyboard or screen reader?{' '}
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      setMode('Type');
+                      setSignature('');
+                      setError('');
+                    }}
+                  >
+                    Switch to typed signature
+                  </Button>
+                </p>
                 <Button icon={Trash2} onClick={clearCanvas}>
                   Clear canvas
                 </Button>
@@ -671,7 +688,7 @@ export function Signing({ token: propToken = null }) {
           )}
 
           {mode === 'Type' && (
-            <div className={s.stack}>
+            <div className={s.stack} role="tabpanel" aria-label="Type signature">
               <Input
                 label="Type your full name"
                 value={typed}
@@ -683,7 +700,7 @@ export function Signing({ token: propToken = null }) {
           )}
 
           {mode === 'Upload' && (
-            <div className={s.stack}>
+            <div className={s.stack} role="tabpanel" aria-label="Upload signature image">
               <Input
                 label="Upload signature image (PNG/JPEG, max 300 KB)"
                 type="file"

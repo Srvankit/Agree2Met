@@ -897,7 +897,7 @@ export function Detail({ id }) {
             </div>
             <div className={s.panelBody}>
               {a.finalizingDocument && (
-                <div className={s.notice} style={{ marginBottom: 14 }}>
+                <div className={s.notice} role="status" aria-live="polite" style={{ marginBottom: 14 }}>
                   Finalizing document — executed PDF with Certificate of Completion is currently being compiled.
                 </div>
               )}

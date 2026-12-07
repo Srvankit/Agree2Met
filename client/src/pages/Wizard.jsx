@@ -130,6 +130,20 @@ export function Wizard({ edit = null }) {
 
   const draftRef = useRef(draft);
   draftRef.current = draft;
+  const formRef = useRef(null);
+
+  const focusFirstInvalidField = () => {
+    requestAnimationFrame(() => {
+      const container = formRef.current;
+      if (!container) return;
+      const inputs = Array.from(container.querySelectorAll('input, textarea, select'));
+      const firstEmptyOrInvalid =
+        inputs.find((el) => !el.checkValidity?.() || (el.hasAttribute('required') && !String(el.value || '').trim())) ||
+        inputs.find((el) => !String(el.value || '').trim()) ||
+        inputs[0];
+      firstEmptyOrInvalid?.focus?.();
+    });
+  };
 
   // Insert AI-suggested clause into unsaved draft state only (never auto-persists without user save)
   useEffect(() => {
@@ -377,6 +391,7 @@ export function Wizard({ edit = null }) {
     const message = validate(step);
     if (message) {
       setError(message);
+      focusFirstInvalidField();
       return;
     }
     setStep((v) => Math.min(5, v + 1));
@@ -693,6 +708,8 @@ export function Wizard({ edit = null }) {
           </div>
 
           <form
+            ref={formRef}
+            noValidate
             className={`${s.panelBody} ${s.stack}`}
             onSubmit={(e) => {
               e.preventDefault();
@@ -704,7 +721,7 @@ export function Wizard({ edit = null }) {
             }}
           >
             {error && (
-              <div role="alert" className={s.error}>
+              <div id="wizard-form-error" role="alert" className={s.error}>
                 {error}
               </div>
             )}
@@ -716,6 +733,8 @@ export function Wizard({ edit = null }) {
                   label="Agreement name"
                   placeholder="e.g. Master Services Agreement"
                   value={draft.title}
+                  aria-invalid={Boolean(error && !draft.title.trim()) || undefined}
+                  aria-describedby={error ? 'wizard-form-error' : undefined}
                   onChange={(e) => change('title', e.target.value)}
                   required
                 />

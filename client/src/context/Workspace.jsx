@@ -241,7 +241,7 @@ export function WorkspaceProvider({ children }) {
     >
       {children}
       {toast && (
-        <div role="status" className={uiStyles.toast}>
+        <div role="status" aria-live="polite" aria-atomic="true" className={uiStyles.toast}>
           <CheckCircle2 size={18} />
           {toast}
           <IconButton icon={X} label="Dismiss" onClick={() => setToast('')} />

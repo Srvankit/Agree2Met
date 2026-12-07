@@ -242,10 +242,13 @@ export function Dashboard() {
                           background: 'none',
                           border: 'none',
                           padding: 0,
+                          minWidth: 24,
+                          minHeight: 24,
                           cursor: 'pointer',
                           display: 'inline-flex',
                           alignItems: 'center',
-                          color: 'var(--muted-foreground, #64748b)',
+                          justifyContent: 'center',
+                          color: 'var(--muted)',
                         }}
                       >
                         <Info size={13} />
@@ -303,7 +306,7 @@ export function Dashboard() {
               <h2>Agreement status</h2>
               <p>A snapshot of your workspace</p>
             </div>
-            <AppLink page="analytics" className={s.textLink}>
+            <AppLink page="analytics" className={s.textLink} aria-label="View agreement status analytics">
               <ArrowUpRight size={16} />
             </AppLink>
           </div>
@@ -419,7 +422,7 @@ export function Dashboard() {
         <section className={s.panel}>
           <div className={s.panelHead}>
             <h2>Agreements by category</h2>
-            <AppLink page="analytics" className={s.textLink}>
+            <AppLink page="analytics" className={s.textLink} aria-label="View category analytics">
               <ArrowUpRight size={15} />
             </AppLink>
           </div>
