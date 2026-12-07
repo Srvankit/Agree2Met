@@ -1,0 +1,1057 @@
+{
+  "generatedAt": "2026-12-06T13:50:22.420Z",
+  "results": [
+    {
+      "page": "landing",
+      "url": "http://localhost:5173/landing",
+      "formFactor": "desktop",
+      "score": 100,
+      "lcpMs": 420,
+      "cls": 0,
+      "tbtMs": 14,
+      "fcpMs": 420,
+      "jsTransferKB": 154.2,
+      "jsResourceKB": 456.5,
+      "scriptCount": 15,
+      "scripts": [
+        {
+          "url": "/assets/index-AVlx04C_.js",
+          "transferKB": 101.4
+        },
+        {
+          "url": "/assets/useRouter-jReI_Skg.js",
+          "transferKB": 3.6
+        },
+        {
+          "url": "/assets/matchContext-BUgdqeNJ.js",
+          "transferKB": 20.7
+        },
+        {
+          "url": "/assets/triangle-alert-Bvgj6-eS.js",
+          "transferKB": 2.6
+        },
+        {
+          "url": "/assets/page-head-aSuridth.js",
+          "transferKB": 1.8
+        },
+        {
+          "url": "/assets/useSelector-Dv9Blu5h.js",
+          "transferKB": 1.2
+        },
+        {
+          "url": "/assets/agreementsService-Bjt0bWPV.js",
+          "transferKB": 3.7
+        },
+        {
+          "url": "/assets/Workspace-CJvENQ8A.js",
+          "transferKB": 6.9
+        },
+        {
+          "url": "/assets/pages.module-DQKgfMUv.js",
+          "transferKB": 5.5
+        },
+        {
+          "url": "/assets/preload-helper-Czpn1I53.js",
+          "transferKB": 1
+        },
+        {
+          "url": "/assets/landing-BFOz7ZzC.js",
+          "transferKB": 0.4
+        },
+        {
+          "url": "/assets/Landing-AlrWkAG2.js",
+          "transferKB": 2.6
+        },
+        {
+          "url": "/assets/Charts-BRPTjGM4.js",
+          "transferKB": 1.7
+        },
+        {
+          "url": "/assets/arrow-right-BAaD1Yn-.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/shield-check-CnfciXeg.js",
+          "transferKB": 0.6
+        }
+      ]
+    },
+    {
+      "page": "landing",
+      "url": "http://localhost:5173/landing",
+      "formFactor": "mobile",
+      "score": 100,
+      "lcpMs": 1061,
+      "cls": 0,
+      "tbtMs": 19,
+      "fcpMs": 1061,
+      "jsTransferKB": 2.6,
+      "jsResourceKB": 456.5,
+      "scriptCount": 15,
+      "scripts": [
+        {
+          "url": "/assets/index-AVlx04C_.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/useRouter-jReI_Skg.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/matchContext-BUgdqeNJ.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/triangle-alert-Bvgj6-eS.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/page-head-aSuridth.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/useSelector-Dv9Blu5h.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/agreementsService-Bjt0bWPV.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/Workspace-CJvENQ8A.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/pages.module-DQKgfMUv.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/preload-helper-Czpn1I53.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/landing-BFOz7ZzC.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/Landing-AlrWkAG2.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/Charts-BRPTjGM4.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/arrow-right-BAaD1Yn-.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/shield-check-CnfciXeg.js",
+          "transferKB": 0.2
+        }
+      ]
+    },
+    {
+      "page": "login",
+      "url": "http://localhost:5173/login",
+      "formFactor": "desktop",
+      "score": 100,
+      "lcpMs": 258,
+      "cls": 0,
+      "tbtMs": 0,
+      "fcpMs": 258,
+      "jsTransferKB": 6.7,
+      "jsResourceKB": 454.3,
+      "scriptCount": 15,
+      "scripts": [
+        {
+          "url": "/assets/index-AVlx04C_.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/useRouter-jReI_Skg.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/matchContext-BUgdqeNJ.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/triangle-alert-Bvgj6-eS.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/page-head-aSuridth.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/useSelector-Dv9Blu5h.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/agreementsService-Bjt0bWPV.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/Workspace-CJvENQ8A.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/pages.module-DQKgfMUv.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/preload-helper-Czpn1I53.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/login-HkWno8J2.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/Auth-DFhQMyDZ.js",
+          "transferKB": 3.3
+        },
+        {
+          "url": "/assets/arrow-right-BAaD1Yn-.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/eye-D52FcFqW.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/mail-BIcvV6_W.js",
+          "transferKB": 0.5
+        }
+      ]
+    },
+    {
+      "page": "login",
+      "url": "http://localhost:5173/login",
+      "formFactor": "mobile",
+      "score": 100,
+      "lcpMs": 912,
+      "cls": 0,
+      "tbtMs": 0,
+      "fcpMs": 912,
+      "jsTransferKB": 2.6,
+      "jsResourceKB": 454.3,
+      "scriptCount": 15,
+      "scripts": [
+        {
+          "url": "/assets/index-AVlx04C_.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/useRouter-jReI_Skg.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/matchContext-BUgdqeNJ.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/triangle-alert-Bvgj6-eS.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/page-head-aSuridth.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/useSelector-Dv9Blu5h.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/agreementsService-Bjt0bWPV.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/Workspace-CJvENQ8A.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/pages.module-DQKgfMUv.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/preload-helper-Czpn1I53.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/login-HkWno8J2.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/Auth-DFhQMyDZ.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/arrow-right-BAaD1Yn-.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/eye-D52FcFqW.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/mail-BIcvV6_W.js",
+          "transferKB": 0.2
+        }
+      ]
+    },
+    {
+      "page": "dashboard",
+      "url": "http://localhost:5173/app",
+      "formFactor": "desktop",
+      "score": 100,
+      "lcpMs": 604,
+      "cls": 0.0012,
+      "tbtMs": 31,
+      "fcpMs": 296,
+      "jsTransferKB": 57.2,
+      "jsResourceKB": 614.4,
+      "scriptCount": 22,
+      "scripts": [
+        {
+          "url": "/assets/index-AVlx04C_.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/useRouter-jReI_Skg.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/matchContext-BUgdqeNJ.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/triangle-alert-Bvgj6-eS.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/page-head-aSuridth.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/useSelector-Dv9Blu5h.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/agreementsService-Bjt0bWPV.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/Workspace-CJvENQ8A.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/pages.module-DQKgfMUv.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/preload-helper-Czpn1I53.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/app-CYxailVV.js",
+          "transferKB": 0.4
+        },
+        {
+          "url": "/assets/app.index-D-F00Lfa.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/WorkspacePage-BXHtGKNc.js",
+          "transferKB": 45.2
+        },
+        {
+          "url": "/assets/Charts-BRPTjGM4.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/remindersService-DnXIUqha.js",
+          "transferKB": 6.2
+        },
+        {
+          "url": "/assets/download-DGc0SZWS.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/eye-D52FcFqW.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/shield-check-CnfciXeg.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/arrow-right-BAaD1Yn-.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/save-CBFfsQxi.js",
+          "transferKB": 0.7
+        },
+        {
+          "url": "/assets/clock-Xl3hznxo.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/hard-drive-DXwWt4Vo.js",
+          "transferKB": 0.7
+        }
+      ]
+    },
+    {
+      "page": "dashboard",
+      "url": "http://localhost:5173/app",
+      "formFactor": "mobile",
+      "score": 97,
+      "lcpMs": 1578,
+      "cls": 0,
+      "tbtMs": 176,
+      "fcpMs": 1062,
+      "jsTransferKB": 3.8,
+      "jsResourceKB": 614.4,
+      "scriptCount": 22,
+      "scripts": [
+        {
+          "url": "/assets/index-AVlx04C_.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/useRouter-jReI_Skg.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/matchContext-BUgdqeNJ.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/triangle-alert-Bvgj6-eS.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/page-head-aSuridth.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/useSelector-Dv9Blu5h.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/agreementsService-Bjt0bWPV.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/Workspace-CJvENQ8A.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/pages.module-DQKgfMUv.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/preload-helper-Czpn1I53.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/app-CYxailVV.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/app.index-D-F00Lfa.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/WorkspacePage-BXHtGKNc.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/Charts-BRPTjGM4.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/remindersService-DnXIUqha.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/download-DGc0SZWS.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/eye-D52FcFqW.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/shield-check-CnfciXeg.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/arrow-right-BAaD1Yn-.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/save-CBFfsQxi.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/clock-Xl3hznxo.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/hard-drive-DXwWt4Vo.js",
+          "transferKB": 0.2
+        }
+      ]
+    },
+    {
+      "page": "agreements_list",
+      "url": "http://localhost:5173/app/agreements",
+      "formFactor": "desktop",
+      "score": 100,
+      "lcpMs": 501,
+      "cls": 0.0302,
+      "tbtMs": 0,
+      "fcpMs": 295,
+      "jsTransferKB": 4.2,
+      "jsResourceKB": 614.5,
+      "scriptCount": 22,
+      "scripts": [
+        {
+          "url": "/assets/index-AVlx04C_.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/useRouter-jReI_Skg.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/matchContext-BUgdqeNJ.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/triangle-alert-Bvgj6-eS.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/page-head-aSuridth.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/useSelector-Dv9Blu5h.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/agreementsService-Bjt0bWPV.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/Workspace-CJvENQ8A.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/pages.module-DQKgfMUv.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/preload-helper-Czpn1I53.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/app-CYxailVV.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/app._page-Dp5hdHvw.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/WorkspacePage-BXHtGKNc.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/Charts-BRPTjGM4.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/remindersService-DnXIUqha.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/download-DGc0SZWS.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/eye-D52FcFqW.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/shield-check-CnfciXeg.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/arrow-right-BAaD1Yn-.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/save-CBFfsQxi.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/clock-Xl3hznxo.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/hard-drive-DXwWt4Vo.js",
+          "transferKB": 0.2
+        }
+      ]
+    },
+    {
+      "page": "agreements_list",
+      "url": "http://localhost:5173/app/agreements",
+      "formFactor": "mobile",
+      "score": 100,
+      "lcpMs": 1757,
+      "cls": 0.0365,
+      "tbtMs": 42,
+      "fcpMs": 1060,
+      "jsTransferKB": 3.8,
+      "jsResourceKB": 614.5,
+      "scriptCount": 22,
+      "scripts": [
+        {
+          "url": "/assets/index-AVlx04C_.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/useRouter-jReI_Skg.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/matchContext-BUgdqeNJ.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/triangle-alert-Bvgj6-eS.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/page-head-aSuridth.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/useSelector-Dv9Blu5h.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/agreementsService-Bjt0bWPV.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/Workspace-CJvENQ8A.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/pages.module-DQKgfMUv.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/preload-helper-Czpn1I53.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/app-CYxailVV.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/app._page-Dp5hdHvw.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/WorkspacePage-BXHtGKNc.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/Charts-BRPTjGM4.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/remindersService-DnXIUqha.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/download-DGc0SZWS.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/eye-D52FcFqW.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/shield-check-CnfciXeg.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/arrow-right-BAaD1Yn-.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/save-CBFfsQxi.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/clock-Xl3hznxo.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/hard-drive-DXwWt4Vo.js",
+          "transferKB": 0.2
+        }
+      ]
+    },
+    {
+      "page": "agreement_detail",
+      "url": "http://localhost:5173/app/agreements/undefined",
+      "formFactor": "desktop",
+      "score": 100,
+      "lcpMs": 599,
+      "cls": 0.0002,
+      "tbtMs": 0,
+      "fcpMs": 302,
+      "jsTransferKB": 17.6,
+      "jsResourceKB": 513.4,
+      "scriptCount": 18,
+      "scripts": [
+        {
+          "url": "/assets/index-AVlx04C_.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/useRouter-jReI_Skg.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/matchContext-BUgdqeNJ.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/triangle-alert-Bvgj6-eS.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/page-head-aSuridth.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/useSelector-Dv9Blu5h.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/agreementsService-Bjt0bWPV.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/Workspace-CJvENQ8A.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/pages.module-DQKgfMUv.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/preload-helper-Czpn1I53.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/app-CYxailVV.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/app.agreements._id-LxuhcF-D.js",
+          "transferKB": 13.4
+        },
+        {
+          "url": "/assets/remindersService-DnXIUqha.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/download-DGc0SZWS.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/eye-D52FcFqW.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/lock-keyhole-D9_tS9DB.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/shield-check-CnfciXeg.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/Document-CHv9pLiu.js",
+          "transferKB": 1
+        }
+      ]
+    },
+    {
+      "page": "agreement_detail",
+      "url": "http://localhost:5173/app/agreements/undefined",
+      "formFactor": "mobile",
+      "score": 98,
+      "lcpMs": 2216,
+      "cls": 0,
+      "tbtMs": 60,
+      "fcpMs": 1088,
+      "jsTransferKB": 3.1,
+      "jsResourceKB": 513.4,
+      "scriptCount": 18,
+      "scripts": [
+        {
+          "url": "/assets/index-AVlx04C_.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/useRouter-jReI_Skg.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/matchContext-BUgdqeNJ.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/triangle-alert-Bvgj6-eS.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/page-head-aSuridth.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/useSelector-Dv9Blu5h.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/agreementsService-Bjt0bWPV.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/Workspace-CJvENQ8A.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/pages.module-DQKgfMUv.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/preload-helper-Czpn1I53.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/app-CYxailVV.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/app.agreements._id-LxuhcF-D.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/remindersService-DnXIUqha.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/download-DGc0SZWS.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/eye-D52FcFqW.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/lock-keyhole-D9_tS9DB.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/shield-check-CnfciXeg.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/Document-CHv9pLiu.js",
+          "transferKB": 0.2
+        }
+      ]
+    },
+    {
+      "page": "signing_portal",
+      "url": "http://localhost:5173/sign#lh-invalid-check-token",
+      "formFactor": "desktop",
+      "score": 90,
+      "lcpMs": 478,
+      "cls": 0.2037,
+      "tbtMs": 0,
+      "fcpMs": 250,
+      "jsTransferKB": 10.3,
+      "jsResourceKB": 470.9,
+      "scriptCount": 17,
+      "scripts": [
+        {
+          "url": "/assets/index-AVlx04C_.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/useRouter-jReI_Skg.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/matchContext-BUgdqeNJ.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/triangle-alert-Bvgj6-eS.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/page-head-aSuridth.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/useSelector-Dv9Blu5h.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/agreementsService-Bjt0bWPV.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/Workspace-CJvENQ8A.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/pages.module-DQKgfMUv.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/preload-helper-Czpn1I53.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/sign.index-DJVYSDje.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/Signing-q01Nvv6_.js",
+          "transferKB": 7.2
+        },
+        {
+          "url": "/assets/clock-Xl3hznxo.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/download-DGc0SZWS.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/lock-keyhole-D9_tS9DB.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/shield-check-CnfciXeg.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/Document-CHv9pLiu.js",
+          "transferKB": 0.2
+        }
+      ]
+    },
+    {
+      "page": "signing_portal",
+      "url": "http://localhost:5173/sign#lh-invalid-check-token",
+      "formFactor": "mobile",
+      "score": 100,
+      "lcpMs": 1595,
+      "cls": 0,
+      "tbtMs": 23,
+      "fcpMs": 911,
+      "jsTransferKB": 3,
+      "jsResourceKB": 470.9,
+      "scriptCount": 17,
+      "scripts": [
+        {
+          "url": "/assets/index-AVlx04C_.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/useRouter-jReI_Skg.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/matchContext-BUgdqeNJ.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/triangle-alert-Bvgj6-eS.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/page-head-aSuridth.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/useSelector-Dv9Blu5h.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/agreementsService-Bjt0bWPV.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/Workspace-CJvENQ8A.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/pages.module-DQKgfMUv.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/preload-helper-Czpn1I53.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/sign.index-DJVYSDje.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/Signing-q01Nvv6_.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/clock-Xl3hznxo.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/download-DGc0SZWS.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/lock-keyhole-D9_tS9DB.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/shield-check-CnfciXeg.js",
+          "transferKB": 0.2
+        },
+        {
+          "url": "/assets/Document-CHv9pLiu.js",
+          "transferKB": 0.2
+        }
+      ]
+    }
+  ]
+}

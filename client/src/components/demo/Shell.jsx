@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { Link, useRouterState, useNavigate } from '@tanstack/react-router';
 import {
   LayoutDashboard,
@@ -25,10 +25,14 @@ import {
 } from 'lucide-react';
 import { useWorkspace } from '../../context/Workspace';
 import { Button, IconButton, Modal, Input, Avatar, Menu, EmptyState } from './ui';
-import { AI } from '../../pages/AI';
 import { notificationsService } from '../../services/notificationsService';
 import { aiService } from '../../services/aiService';
+import { Logo } from './Logo';
 import s from './Shell.module.css';
+
+export { Logo };
+
+const LazyAI = lazy(() => import('../../pages/AI').then((m) => ({ default: m.AI })));
 
 export const navItems = [
   ['Dashboard', 'dashboard', LayoutDashboard],
@@ -60,14 +64,6 @@ export function AgreementLink({ id, children, ...props }) {
     <Link to="/app/agreements/$id" params={{ id }} {...props}>
       {children}
     </Link>
-  );
-}
-
-export function Logo() {
-  return (
-    <div className={s.logo}>
-      <FileText size={21} strokeWidth={1.7} />
-    </div>
   );
 }
 
@@ -417,7 +413,11 @@ export function Shell({ children }) {
       </Modal>
 
       <Modal drawer open={ai} onClose={() => setAi(false)} title="Agree2Met AI">
-        <AI compact onCloseDrawer={() => setAi(false)} />
+        {ai && (
+          <Suspense fallback={<p className={s.muted}>Loading AI Assistant…</p>}>
+            <LazyAI compact onCloseDrawer={() => setAi(false)} />
+          </Suspense>
+        )}
       </Modal>
 
       <Modal open={notificationsOpen} onClose={() => setNotificationsOpen(false)} title="Notifications">

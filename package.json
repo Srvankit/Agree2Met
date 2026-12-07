@@ -25,6 +25,8 @@
   "author": "Agree2Met Engineering Team",
   "license": "UNLICENSED",
   "devDependencies": {
-    "@playwright/test": "^1.65.2"
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.2",
+    "lighthouse": "^13.7.0"
   }
 }

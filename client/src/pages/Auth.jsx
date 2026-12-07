@@ -5,7 +5,7 @@ import { useWorkspace } from '../context/Workspace';
 import { authService } from '../services/authService';
 import { isFullDemoMode } from '../services/serviceMode';
 import { Button, Input, IconButton } from '../components/demo/ui';
-import { Logo } from '../components/demo/Shell';
+import { Logo } from '../components/demo/Logo';
 import s from './pages.module.css';
 
 export function passwordStrength(password) {

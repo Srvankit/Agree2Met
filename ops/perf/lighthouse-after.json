@@ -1,0 +1,1337 @@
+{
+  "generatedAt": "2026-12-06T14:03:31.080Z",
+  "results": [
+    {
+      "page": "landing",
+      "url": "http://localhost:5173/landing",
+      "formFactor": "desktop",
+      "score": 100,
+      "lcpMs": 308,
+      "cls": 0,
+      "tbtMs": 0,
+      "fcpMs": 308,
+      "jsTransferKB": 147.1,
+      "jsResourceKB": 426.9,
+      "scriptCount": 18,
+      "scripts": [
+        {
+          "url": "/assets/index-fWsqDiae.js",
+          "transferKB": 95.8
+        },
+        {
+          "url": "/assets/useRouter-jReI_Skg.js",
+          "transferKB": 3.6
+        },
+        {
+          "url": "/assets/matchContext-BUgdqeNJ.js",
+          "transferKB": 20.7
+        },
+        {
+          "url": "/assets/link-DgqvdTF8.js",
+          "transferKB": 2.4
+        },
+        {
+          "url": "/assets/page-head-Di2xzoXd.js",
+          "transferKB": 1.8
+        },
+        {
+          "url": "/assets/useSelector-Dv9Blu5h.js",
+          "transferKB": 1.2
+        },
+        {
+          "url": "/assets/useMatch-BpZLqWrJ.js",
+          "transferKB": 0.8
+        },
+        {
+          "url": "/assets/useNavigate-BVkZFSGs.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/Workspace-QuqHhNlk.js",
+          "transferKB": 4.1
+        },
+        {
+          "url": "/assets/pages.module-DQKgfMUv.js",
+          "transferKB": 5.5
+        },
+        {
+          "url": "/assets/preload-helper-Czpn1I53.js",
+          "transferKB": 1
+        },
+        {
+          "url": "/assets/landing-y3UbXe1p.js",
+          "transferKB": 0.4
+        },
+        {
+          "url": "/assets/Landing-rL45BYcv.js",
+          "transferKB": 2.5
+        },
+        {
+          "url": "/assets/serviceMode-Dm5Wg0No.js",
+          "transferKB": 3.5
+        },
+        {
+          "url": "/assets/activity-DeQEWyr8.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/arrow-right-BAaD1Yn-.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/shield-check-CnfciXeg.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/Charts-D5m2qRwl.js",
+          "transferKB": 1.6
+        }
+      ]
+    },
+    {
+      "page": "landing",
+      "url": "http://localhost:5173/landing",
+      "formFactor": "mobile",
+      "score": 100,
+      "lcpMs": 1071,
+      "cls": 0,
+      "tbtMs": 74,
+      "fcpMs": 1071,
+      "jsTransferKB": 147.1,
+      "jsResourceKB": 426.9,
+      "scriptCount": 18,
+      "scripts": [
+        {
+          "url": "/assets/index-fWsqDiae.js",
+          "transferKB": 95.8
+        },
+        {
+          "url": "/assets/useRouter-jReI_Skg.js",
+          "transferKB": 3.6
+        },
+        {
+          "url": "/assets/matchContext-BUgdqeNJ.js",
+          "transferKB": 20.7
+        },
+        {
+          "url": "/assets/link-DgqvdTF8.js",
+          "transferKB": 2.4
+        },
+        {
+          "url": "/assets/page-head-Di2xzoXd.js",
+          "transferKB": 1.8
+        },
+        {
+          "url": "/assets/useSelector-Dv9Blu5h.js",
+          "transferKB": 1.2
+        },
+        {
+          "url": "/assets/useMatch-BpZLqWrJ.js",
+          "transferKB": 0.8
+        },
+        {
+          "url": "/assets/useNavigate-BVkZFSGs.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/Workspace-QuqHhNlk.js",
+          "transferKB": 4.1
+        },
+        {
+          "url": "/assets/pages.module-DQKgfMUv.js",
+          "transferKB": 5.5
+        },
+        {
+          "url": "/assets/preload-helper-Czpn1I53.js",
+          "transferKB": 1
+        },
+        {
+          "url": "/assets/landing-y3UbXe1p.js",
+          "transferKB": 0.4
+        },
+        {
+          "url": "/assets/Landing-rL45BYcv.js",
+          "transferKB": 2.5
+        },
+        {
+          "url": "/assets/serviceMode-Dm5Wg0No.js",
+          "transferKB": 3.5
+        },
+        {
+          "url": "/assets/activity-DeQEWyr8.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/arrow-right-BAaD1Yn-.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/shield-check-CnfciXeg.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/Charts-D5m2qRwl.js",
+          "transferKB": 1.6
+        }
+      ]
+    },
+    {
+      "page": "login",
+      "url": "http://localhost:5173/login",
+      "formFactor": "desktop",
+      "score": 100,
+      "lcpMs": 260,
+      "cls": 0,
+      "tbtMs": 0,
+      "fcpMs": 260,
+      "jsTransferKB": 146.3,
+      "jsResourceKB": 424.7,
+      "scriptCount": 17,
+      "scripts": [
+        {
+          "url": "/assets/index-fWsqDiae.js",
+          "transferKB": 95.8
+        },
+        {
+          "url": "/assets/useRouter-jReI_Skg.js",
+          "transferKB": 3.6
+        },
+        {
+          "url": "/assets/matchContext-BUgdqeNJ.js",
+          "transferKB": 20.7
+        },
+        {
+          "url": "/assets/link-DgqvdTF8.js",
+          "transferKB": 2.4
+        },
+        {
+          "url": "/assets/page-head-Di2xzoXd.js",
+          "transferKB": 1.8
+        },
+        {
+          "url": "/assets/useSelector-Dv9Blu5h.js",
+          "transferKB": 1.2
+        },
+        {
+          "url": "/assets/useMatch-BpZLqWrJ.js",
+          "transferKB": 0.8
+        },
+        {
+          "url": "/assets/useNavigate-BVkZFSGs.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/Workspace-QuqHhNlk.js",
+          "transferKB": 4.1
+        },
+        {
+          "url": "/assets/pages.module-DQKgfMUv.js",
+          "transferKB": 5.5
+        },
+        {
+          "url": "/assets/preload-helper-Czpn1I53.js",
+          "transferKB": 1
+        },
+        {
+          "url": "/assets/login-gwH_Q7hl.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/Auth-CLi3VFZ9.js",
+          "transferKB": 3.3
+        },
+        {
+          "url": "/assets/serviceMode-Dm5Wg0No.js",
+          "transferKB": 3.5
+        },
+        {
+          "url": "/assets/arrow-right-BAaD1Yn-.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/eye-D52FcFqW.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/mail-BIcvV6_W.js",
+          "transferKB": 0.5
+        }
+      ]
+    },
+    {
+      "page": "login",
+      "url": "http://localhost:5173/login",
+      "formFactor": "mobile",
+      "score": 100,
+      "lcpMs": 923,
+      "cls": 0,
+      "tbtMs": 24,
+      "fcpMs": 923,
+      "jsTransferKB": 146.3,
+      "jsResourceKB": 424.7,
+      "scriptCount": 17,
+      "scripts": [
+        {
+          "url": "/assets/index-fWsqDiae.js",
+          "transferKB": 95.8
+        },
+        {
+          "url": "/assets/useRouter-jReI_Skg.js",
+          "transferKB": 3.6
+        },
+        {
+          "url": "/assets/matchContext-BUgdqeNJ.js",
+          "transferKB": 20.7
+        },
+        {
+          "url": "/assets/link-DgqvdTF8.js",
+          "transferKB": 2.4
+        },
+        {
+          "url": "/assets/page-head-Di2xzoXd.js",
+          "transferKB": 1.8
+        },
+        {
+          "url": "/assets/useSelector-Dv9Blu5h.js",
+          "transferKB": 1.2
+        },
+        {
+          "url": "/assets/useMatch-BpZLqWrJ.js",
+          "transferKB": 0.8
+        },
+        {
+          "url": "/assets/useNavigate-BVkZFSGs.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/Workspace-QuqHhNlk.js",
+          "transferKB": 4.1
+        },
+        {
+          "url": "/assets/pages.module-DQKgfMUv.js",
+          "transferKB": 5.5
+        },
+        {
+          "url": "/assets/preload-helper-Czpn1I53.js",
+          "transferKB": 1
+        },
+        {
+          "url": "/assets/login-gwH_Q7hl.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/Auth-CLi3VFZ9.js",
+          "transferKB": 3.3
+        },
+        {
+          "url": "/assets/serviceMode-Dm5Wg0No.js",
+          "transferKB": 3.5
+        },
+        {
+          "url": "/assets/arrow-right-BAaD1Yn-.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/eye-D52FcFqW.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/mail-BIcvV6_W.js",
+          "transferKB": 0.5
+        }
+      ]
+    },
+    {
+      "page": "dashboard",
+      "url": "http://localhost:5173/app",
+      "formFactor": "desktop",
+      "score": 99,
+      "lcpMs": 866,
+      "cls": 0.0009,
+      "tbtMs": 0,
+      "fcpMs": 298,
+      "jsTransferKB": 199.3,
+      "jsResourceKB": 560.2,
+      "scriptCount": 34,
+      "scripts": [
+        {
+          "url": "/assets/index-fWsqDiae.js",
+          "transferKB": 95.8
+        },
+        {
+          "url": "/assets/useRouter-jReI_Skg.js",
+          "transferKB": 3.6
+        },
+        {
+          "url": "/assets/matchContext-BUgdqeNJ.js",
+          "transferKB": 20.7
+        },
+        {
+          "url": "/assets/link-DgqvdTF8.js",
+          "transferKB": 2.4
+        },
+        {
+          "url": "/assets/page-head-Di2xzoXd.js",
+          "transferKB": 1.8
+        },
+        {
+          "url": "/assets/useSelector-Dv9Blu5h.js",
+          "transferKB": 1.2
+        },
+        {
+          "url": "/assets/useMatch-BpZLqWrJ.js",
+          "transferKB": 0.8
+        },
+        {
+          "url": "/assets/useNavigate-BVkZFSGs.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/Workspace-QuqHhNlk.js",
+          "transferKB": 4.1
+        },
+        {
+          "url": "/assets/pages.module-DQKgfMUv.js",
+          "transferKB": 5.5
+        },
+        {
+          "url": "/assets/preload-helper-Czpn1I53.js",
+          "transferKB": 1
+        },
+        {
+          "url": "/assets/app-AYz8kMNr.js",
+          "transferKB": 0.4
+        },
+        {
+          "url": "/assets/app.index-mR2DjwKB.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/WorkspacePage-DJPoLYjW.js",
+          "transferKB": 1.8
+        },
+        {
+          "url": "/assets/serviceMode-Dm5Wg0No.js",
+          "transferKB": 3.5
+        },
+        {
+          "url": "/assets/Dashboard-BUGfXuEV.js",
+          "transferKB": 4
+        },
+        {
+          "url": "/assets/activity-DeQEWyr8.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/AgreementTable-CQPCV7Te.js",
+          "transferKB": 2.4
+        },
+        {
+          "url": "/assets/copy-pSmMhHg1.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/download-DGc0SZWS.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/eye-D52FcFqW.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/trash-2-DRRETL4L.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/agreementsService-DPFM75M7.js",
+          "transferKB": 3.2
+        },
+        {
+          "url": "/assets/documentsService-B0w2gziR.js",
+          "transferKB": 1.6
+        },
+        {
+          "url": "/assets/arrow-right-BAaD1Yn-.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/chevron-down-DP4fKLKe.js",
+          "transferKB": 0.4
+        },
+        {
+          "url": "/assets/info-CTMlJUsj.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/AI-BhXi0yjI.js",
+          "transferKB": 7.1
+        },
+        {
+          "url": "/assets/refresh-cw-CCGhWnh5.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/shield-alert-DNRlj1XL.js",
+          "transferKB": 0.7
+        },
+        {
+          "url": "/assets/triangle-alert-BdINbwju.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/analyticsService-CqbKHet3.js",
+          "transferKB": 1.5
+        },
+        {
+          "url": "/assets/dashboardService-DF8xFIqE.js",
+          "transferKB": 28.1
+        },
+        {
+          "url": "/assets/Charts-D5m2qRwl.js",
+          "transferKB": 1.6
+        }
+      ]
+    },
+    {
+      "page": "dashboard",
+      "url": "http://localhost:5173/app",
+      "formFactor": "mobile",
+      "score": 86,
+      "lcpMs": 3921,
+      "cls": 0,
+      "tbtMs": 140,
+      "fcpMs": 1070,
+      "jsTransferKB": 199.3,
+      "jsResourceKB": 560.2,
+      "scriptCount": 34,
+      "scripts": [
+        {
+          "url": "/assets/index-fWsqDiae.js",
+          "transferKB": 95.8
+        },
+        {
+          "url": "/assets/useRouter-jReI_Skg.js",
+          "transferKB": 3.6
+        },
+        {
+          "url": "/assets/matchContext-BUgdqeNJ.js",
+          "transferKB": 20.7
+        },
+        {
+          "url": "/assets/link-DgqvdTF8.js",
+          "transferKB": 2.4
+        },
+        {
+          "url": "/assets/page-head-Di2xzoXd.js",
+          "transferKB": 1.8
+        },
+        {
+          "url": "/assets/useSelector-Dv9Blu5h.js",
+          "transferKB": 1.2
+        },
+        {
+          "url": "/assets/useMatch-BpZLqWrJ.js",
+          "transferKB": 0.8
+        },
+        {
+          "url": "/assets/useNavigate-BVkZFSGs.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/Workspace-QuqHhNlk.js",
+          "transferKB": 4.1
+        },
+        {
+          "url": "/assets/pages.module-DQKgfMUv.js",
+          "transferKB": 5.5
+        },
+        {
+          "url": "/assets/preload-helper-Czpn1I53.js",
+          "transferKB": 1
+        },
+        {
+          "url": "/assets/app-AYz8kMNr.js",
+          "transferKB": 0.4
+        },
+        {
+          "url": "/assets/app.index-mR2DjwKB.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/WorkspacePage-DJPoLYjW.js",
+          "transferKB": 1.8
+        },
+        {
+          "url": "/assets/serviceMode-Dm5Wg0No.js",
+          "transferKB": 3.5
+        },
+        {
+          "url": "/assets/Dashboard-BUGfXuEV.js",
+          "transferKB": 4
+        },
+        {
+          "url": "/assets/activity-DeQEWyr8.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/AgreementTable-CQPCV7Te.js",
+          "transferKB": 2.4
+        },
+        {
+          "url": "/assets/copy-pSmMhHg1.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/download-DGc0SZWS.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/eye-D52FcFqW.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/trash-2-DRRETL4L.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/agreementsService-DPFM75M7.js",
+          "transferKB": 3.2
+        },
+        {
+          "url": "/assets/documentsService-B0w2gziR.js",
+          "transferKB": 1.6
+        },
+        {
+          "url": "/assets/arrow-right-BAaD1Yn-.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/chevron-down-DP4fKLKe.js",
+          "transferKB": 0.4
+        },
+        {
+          "url": "/assets/info-CTMlJUsj.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/AI-BhXi0yjI.js",
+          "transferKB": 7.1
+        },
+        {
+          "url": "/assets/refresh-cw-CCGhWnh5.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/shield-alert-DNRlj1XL.js",
+          "transferKB": 0.7
+        },
+        {
+          "url": "/assets/triangle-alert-BdINbwju.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/analyticsService-CqbKHet3.js",
+          "transferKB": 1.5
+        },
+        {
+          "url": "/assets/dashboardService-DF8xFIqE.js",
+          "transferKB": 28.1
+        },
+        {
+          "url": "/assets/Charts-D5m2qRwl.js",
+          "transferKB": 1.6
+        }
+      ]
+    },
+    {
+      "page": "agreements_list",
+      "url": "http://localhost:5173/app/agreements",
+      "formFactor": "desktop",
+      "score": 100,
+      "lcpMs": 778,
+      "cls": 0.0295,
+      "tbtMs": 0,
+      "fcpMs": 296,
+      "jsTransferKB": 159.2,
+      "jsResourceKB": 450.2,
+      "scriptCount": 26,
+      "scripts": [
+        {
+          "url": "/assets/index-fWsqDiae.js",
+          "transferKB": 95.8
+        },
+        {
+          "url": "/assets/useRouter-jReI_Skg.js",
+          "transferKB": 3.6
+        },
+        {
+          "url": "/assets/matchContext-BUgdqeNJ.js",
+          "transferKB": 20.7
+        },
+        {
+          "url": "/assets/link-DgqvdTF8.js",
+          "transferKB": 2.4
+        },
+        {
+          "url": "/assets/page-head-Di2xzoXd.js",
+          "transferKB": 1.8
+        },
+        {
+          "url": "/assets/useSelector-Dv9Blu5h.js",
+          "transferKB": 1.2
+        },
+        {
+          "url": "/assets/useMatch-BpZLqWrJ.js",
+          "transferKB": 0.8
+        },
+        {
+          "url": "/assets/useNavigate-BVkZFSGs.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/Workspace-QuqHhNlk.js",
+          "transferKB": 4.1
+        },
+        {
+          "url": "/assets/pages.module-DQKgfMUv.js",
+          "transferKB": 5.5
+        },
+        {
+          "url": "/assets/preload-helper-Czpn1I53.js",
+          "transferKB": 1
+        },
+        {
+          "url": "/assets/app-AYz8kMNr.js",
+          "transferKB": 0.4
+        },
+        {
+          "url": "/assets/app._page-B-MdavOf.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/WorkspacePage-DJPoLYjW.js",
+          "transferKB": 1.8
+        },
+        {
+          "url": "/assets/serviceMode-Dm5Wg0No.js",
+          "transferKB": 3.5
+        },
+        {
+          "url": "/assets/Agreements-6Zi7trGh.js",
+          "transferKB": 3.3
+        },
+        {
+          "url": "/assets/AgreementTable-CQPCV7Te.js",
+          "transferKB": 2.4
+        },
+        {
+          "url": "/assets/copy-pSmMhHg1.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/download-DGc0SZWS.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/eye-D52FcFqW.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/trash-2-DRRETL4L.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/agreementsService-DPFM75M7.js",
+          "transferKB": 3.2
+        },
+        {
+          "url": "/assets/documentsService-B0w2gziR.js",
+          "transferKB": 1.6
+        },
+        {
+          "url": "/assets/chevron-left-csashLp6.js",
+          "transferKB": 0.4
+        },
+        {
+          "url": "/assets/list-ChjwKmDd.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/analyticsService-CqbKHet3.js",
+          "transferKB": 1.5
+        }
+      ]
+    },
+    {
+      "page": "agreements_list",
+      "url": "http://localhost:5173/app/agreements",
+      "formFactor": "mobile",
+      "score": 94,
+      "lcpMs": 3122,
+      "cls": 0.0365,
+      "tbtMs": 19,
+      "fcpMs": 1063,
+      "jsTransferKB": 159.2,
+      "jsResourceKB": 450.2,
+      "scriptCount": 26,
+      "scripts": [
+        {
+          "url": "/assets/index-fWsqDiae.js",
+          "transferKB": 95.8
+        },
+        {
+          "url": "/assets/useRouter-jReI_Skg.js",
+          "transferKB": 3.6
+        },
+        {
+          "url": "/assets/matchContext-BUgdqeNJ.js",
+          "transferKB": 20.7
+        },
+        {
+          "url": "/assets/link-DgqvdTF8.js",
+          "transferKB": 2.4
+        },
+        {
+          "url": "/assets/page-head-Di2xzoXd.js",
+          "transferKB": 1.8
+        },
+        {
+          "url": "/assets/useSelector-Dv9Blu5h.js",
+          "transferKB": 1.2
+        },
+        {
+          "url": "/assets/useMatch-BpZLqWrJ.js",
+          "transferKB": 0.8
+        },
+        {
+          "url": "/assets/useNavigate-BVkZFSGs.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/Workspace-QuqHhNlk.js",
+          "transferKB": 4.1
+        },
+        {
+          "url": "/assets/pages.module-DQKgfMUv.js",
+          "transferKB": 5.5
+        },
+        {
+          "url": "/assets/preload-helper-Czpn1I53.js",
+          "transferKB": 1
+        },
+        {
+          "url": "/assets/app-AYz8kMNr.js",
+          "transferKB": 0.4
+        },
+        {
+          "url": "/assets/app._page-B-MdavOf.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/WorkspacePage-DJPoLYjW.js",
+          "transferKB": 1.8
+        },
+        {
+          "url": "/assets/serviceMode-Dm5Wg0No.js",
+          "transferKB": 3.5
+        },
+        {
+          "url": "/assets/Agreements-6Zi7trGh.js",
+          "transferKB": 3.3
+        },
+        {
+          "url": "/assets/AgreementTable-CQPCV7Te.js",
+          "transferKB": 2.4
+        },
+        {
+          "url": "/assets/copy-pSmMhHg1.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/download-DGc0SZWS.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/eye-D52FcFqW.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/trash-2-DRRETL4L.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/agreementsService-DPFM75M7.js",
+          "transferKB": 3.2
+        },
+        {
+          "url": "/assets/documentsService-B0w2gziR.js",
+          "transferKB": 1.6
+        },
+        {
+          "url": "/assets/chevron-left-csashLp6.js",
+          "transferKB": 0.4
+        },
+        {
+          "url": "/assets/list-ChjwKmDd.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/analyticsService-CqbKHet3.js",
+          "transferKB": 1.5
+        }
+      ]
+    },
+    {
+      "page": "agreement_detail",
+      "url": "http://localhost:5173/app/agreements/undefined",
+      "formFactor": "desktop",
+      "score": 99,
+      "lcpMs": 827,
+      "cls": 0.0002,
+      "tbtMs": 0,
+      "fcpMs": 292,
+      "jsTransferKB": 171.3,
+      "jsResourceKB": 494.9,
+      "scriptCount": 27,
+      "scripts": [
+        {
+          "url": "/assets/index-fWsqDiae.js",
+          "transferKB": 95.8
+        },
+        {
+          "url": "/assets/useRouter-jReI_Skg.js",
+          "transferKB": 3.6
+        },
+        {
+          "url": "/assets/matchContext-BUgdqeNJ.js",
+          "transferKB": 20.7
+        },
+        {
+          "url": "/assets/link-DgqvdTF8.js",
+          "transferKB": 2.4
+        },
+        {
+          "url": "/assets/page-head-Di2xzoXd.js",
+          "transferKB": 1.8
+        },
+        {
+          "url": "/assets/useSelector-Dv9Blu5h.js",
+          "transferKB": 1.2
+        },
+        {
+          "url": "/assets/useMatch-BpZLqWrJ.js",
+          "transferKB": 0.8
+        },
+        {
+          "url": "/assets/useNavigate-BVkZFSGs.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/Workspace-QuqHhNlk.js",
+          "transferKB": 4.1
+        },
+        {
+          "url": "/assets/pages.module-DQKgfMUv.js",
+          "transferKB": 5.5
+        },
+        {
+          "url": "/assets/preload-helper-Czpn1I53.js",
+          "transferKB": 1
+        },
+        {
+          "url": "/assets/app-AYz8kMNr.js",
+          "transferKB": 0.4
+        },
+        {
+          "url": "/assets/app.agreements._id-COtIqNya.js",
+          "transferKB": 13.5
+        },
+        {
+          "url": "/assets/serviceMode-Dm5Wg0No.js",
+          "transferKB": 3.5
+        },
+        {
+          "url": "/assets/AgreementTable-CQPCV7Te.js",
+          "transferKB": 2.4
+        },
+        {
+          "url": "/assets/copy-pSmMhHg1.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/download-DGc0SZWS.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/eye-D52FcFqW.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/lock-keyhole-D9_tS9DB.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/shield-check-CnfciXeg.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/trash-2-DRRETL4L.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/agreementsService-DPFM75M7.js",
+          "transferKB": 3.2
+        },
+        {
+          "url": "/assets/documentsService-B0w2gziR.js",
+          "transferKB": 1.6
+        },
+        {
+          "url": "/assets/attachmentsService-Ck4DxtQr.js",
+          "transferKB": 2.3
+        },
+        {
+          "url": "/assets/AttachmentPreviewModal-BM70WXFp.js",
+          "transferKB": 2.1
+        },
+        {
+          "url": "/assets/Document-DDHjROQ5.js",
+          "transferKB": 1
+        },
+        {
+          "url": "/assets/chevron-left-csashLp6.js",
+          "transferKB": 0.4
+        }
+      ]
+    },
+    {
+      "page": "agreement_detail",
+      "url": "http://localhost:5173/app/agreements/undefined",
+      "formFactor": "mobile",
+      "score": 92,
+      "lcpMs": 3323,
+      "cls": 0,
+      "tbtMs": 39,
+      "fcpMs": 1072,
+      "jsTransferKB": 171.3,
+      "jsResourceKB": 494.9,
+      "scriptCount": 27,
+      "scripts": [
+        {
+          "url": "/assets/index-fWsqDiae.js",
+          "transferKB": 95.8
+        },
+        {
+          "url": "/assets/useRouter-jReI_Skg.js",
+          "transferKB": 3.6
+        },
+        {
+          "url": "/assets/matchContext-BUgdqeNJ.js",
+          "transferKB": 20.7
+        },
+        {
+          "url": "/assets/link-DgqvdTF8.js",
+          "transferKB": 2.4
+        },
+        {
+          "url": "/assets/page-head-Di2xzoXd.js",
+          "transferKB": 1.8
+        },
+        {
+          "url": "/assets/useSelector-Dv9Blu5h.js",
+          "transferKB": 1.2
+        },
+        {
+          "url": "/assets/useMatch-BpZLqWrJ.js",
+          "transferKB": 0.8
+        },
+        {
+          "url": "/assets/useNavigate-BVkZFSGs.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/Workspace-QuqHhNlk.js",
+          "transferKB": 4.1
+        },
+        {
+          "url": "/assets/pages.module-DQKgfMUv.js",
+          "transferKB": 5.5
+        },
+        {
+          "url": "/assets/preload-helper-Czpn1I53.js",
+          "transferKB": 1
+        },
+        {
+          "url": "/assets/app-AYz8kMNr.js",
+          "transferKB": 0.4
+        },
+        {
+          "url": "/assets/app.agreements._id-COtIqNya.js",
+          "transferKB": 13.5
+        },
+        {
+          "url": "/assets/serviceMode-Dm5Wg0No.js",
+          "transferKB": 3.5
+        },
+        {
+          "url": "/assets/AgreementTable-CQPCV7Te.js",
+          "transferKB": 2.4
+        },
+        {
+          "url": "/assets/copy-pSmMhHg1.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/download-DGc0SZWS.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/eye-D52FcFqW.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/lock-keyhole-D9_tS9DB.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/shield-check-CnfciXeg.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/trash-2-DRRETL4L.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/agreementsService-DPFM75M7.js",
+          "transferKB": 3.2
+        },
+        {
+          "url": "/assets/documentsService-B0w2gziR.js",
+          "transferKB": 1.6
+        },
+        {
+          "url": "/assets/attachmentsService-Ck4DxtQr.js",
+          "transferKB": 2.3
+        },
+        {
+          "url": "/assets/AttachmentPreviewModal-BM70WXFp.js",
+          "transferKB": 2.1
+        },
+        {
+          "url": "/assets/Document-DDHjROQ5.js",
+          "transferKB": 1
+        },
+        {
+          "url": "/assets/chevron-left-csashLp6.js",
+          "transferKB": 0.4
+        }
+      ]
+    },
+    {
+      "page": "signing_portal",
+      "url": "http://localhost:5173/sign#lh-invalid-check-token",
+      "formFactor": "desktop",
+      "score": 100,
+      "lcpMs": 640,
+      "cls": 0,
+      "tbtMs": 0,
+      "fcpMs": 251,
+      "jsTransferKB": 153.7,
+      "jsResourceKB": 442.8,
+      "scriptCount": 22,
+      "scripts": [
+        {
+          "url": "/assets/index-fWsqDiae.js",
+          "transferKB": 95.8
+        },
+        {
+          "url": "/assets/useRouter-jReI_Skg.js",
+          "transferKB": 3.6
+        },
+        {
+          "url": "/assets/matchContext-BUgdqeNJ.js",
+          "transferKB": 20.7
+        },
+        {
+          "url": "/assets/link-DgqvdTF8.js",
+          "transferKB": 2.4
+        },
+        {
+          "url": "/assets/page-head-Di2xzoXd.js",
+          "transferKB": 1.8
+        },
+        {
+          "url": "/assets/useSelector-Dv9Blu5h.js",
+          "transferKB": 1.2
+        },
+        {
+          "url": "/assets/useMatch-BpZLqWrJ.js",
+          "transferKB": 0.8
+        },
+        {
+          "url": "/assets/useNavigate-BVkZFSGs.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/Workspace-QuqHhNlk.js",
+          "transferKB": 4.1
+        },
+        {
+          "url": "/assets/pages.module-DQKgfMUv.js",
+          "transferKB": 5.5
+        },
+        {
+          "url": "/assets/preload-helper-Czpn1I53.js",
+          "transferKB": 1
+        },
+        {
+          "url": "/assets/sign.index-D-vb0FJE.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/Signing-CWNjC8En.js",
+          "transferKB": 7.3
+        },
+        {
+          "url": "/assets/serviceMode-Dm5Wg0No.js",
+          "transferKB": 3.5
+        },
+        {
+          "url": "/assets/clock-Xl3hznxo.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/download-DGc0SZWS.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/lock-keyhole-D9_tS9DB.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/refresh-cw-CCGhWnh5.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/shield-check-CnfciXeg.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/trash-2-DRRETL4L.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/triangle-alert-BdINbwju.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/Document-DDHjROQ5.js",
+          "transferKB": 1
+        }
+      ]
+    },
+    {
+      "page": "signing_portal",
+      "url": "http://localhost:5173/sign#lh-invalid-check-token",
+      "formFactor": "mobile",
+      "score": 95,
+      "lcpMs": 2796,
+      "cls": 0,
+      "tbtMs": 87,
+      "fcpMs": 915,
+      "jsTransferKB": 153.7,
+      "jsResourceKB": 442.8,
+      "scriptCount": 22,
+      "scripts": [
+        {
+          "url": "/assets/index-fWsqDiae.js",
+          "transferKB": 95.8
+        },
+        {
+          "url": "/assets/useRouter-jReI_Skg.js",
+          "transferKB": 3.6
+        },
+        {
+          "url": "/assets/matchContext-BUgdqeNJ.js",
+          "transferKB": 20.7
+        },
+        {
+          "url": "/assets/link-DgqvdTF8.js",
+          "transferKB": 2.4
+        },
+        {
+          "url": "/assets/page-head-Di2xzoXd.js",
+          "transferKB": 1.8
+        },
+        {
+          "url": "/assets/useSelector-Dv9Blu5h.js",
+          "transferKB": 1.2
+        },
+        {
+          "url": "/assets/useMatch-BpZLqWrJ.js",
+          "transferKB": 0.8
+        },
+        {
+          "url": "/assets/useNavigate-BVkZFSGs.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/Workspace-QuqHhNlk.js",
+          "transferKB": 4.1
+        },
+        {
+          "url": "/assets/pages.module-DQKgfMUv.js",
+          "transferKB": 5.5
+        },
+        {
+          "url": "/assets/preload-helper-Czpn1I53.js",
+          "transferKB": 1
+        },
+        {
+          "url": "/assets/sign.index-D-vb0FJE.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/Signing-CWNjC8En.js",
+          "transferKB": 7.3
+        },
+        {
+          "url": "/assets/serviceMode-Dm5Wg0No.js",
+          "transferKB": 3.5
+        },
+        {
+          "url": "/assets/clock-Xl3hznxo.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/download-DGc0SZWS.js",
+          "transferKB": 0.5
+        },
+        {
+          "url": "/assets/lock-keyhole-D9_tS9DB.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/refresh-cw-CCGhWnh5.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/shield-check-CnfciXeg.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/trash-2-DRRETL4L.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/triangle-alert-BdINbwju.js",
+          "transferKB": 0.6
+        },
+        {
+          "url": "/assets/Document-DDHjROQ5.js",
+          "transferKB": 1
+        }
+      ]
+    }
+  ]
+}

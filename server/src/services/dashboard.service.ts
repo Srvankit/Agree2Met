@@ -1,4 +1,5 @@
 import { prisma } from '../config/db.js';
+import { singleFlight } from '../utils/single-flight.js';
 
 export interface DashboardStats {
   total: number;
@@ -36,22 +37,14 @@ export class DashboardService {
    * Compares current month vs prior month for percentage deltas.
    */
   public async getStats(organizationId: string): Promise<DashboardStats> {
+    return singleFlight(`dashboard:stats:${organizationId}`, async () => {
     const rawResults: any[] = await prisma.$queryRaw`
-      WITH current_month AS (
+      WITH bounds AS (
         SELECT
-          COUNT(*) FILTER (WHERE is_archived = false) AS total,
-          COUNT(*) FILTER (WHERE is_archived = false AND status = 'COMPLETED') AS completed,
-          COUNT(*) FILTER (WHERE is_archived = false AND status IN ('SENT', 'AWAITING_SIGNATURES', 'PARTIALLY_SIGNED')) AS running,
-          COUNT(*) FILTER (WHERE is_archived = false AND status = 'AWAITING_SIGNATURES') AS pending_signatures,
-          COUNT(*) FILTER (WHERE is_archived = false AND status = 'EXPIRED') AS expired,
-          COUNT(*) FILTER (WHERE is_archived = false AND status = 'REJECTED') AS rejected,
-          COUNT(*) FILTER (WHERE is_archived = false AND status = 'CANCELLED') AS cancelled,
-          ROUND(AVG(EXTRACT(EPOCH FROM (completed_at - created_at)) / 3600.0) FILTER (WHERE is_archived = false AND status = 'COMPLETED' AND completed_at IS NOT NULL), 1) AS avg_turnaround
-        FROM agreements
-        WHERE organization_id = ${organizationId}::uuid
-          AND created_at >= date_trunc('month', CURRENT_TIMESTAMP)
+          date_trunc('month', CURRENT_TIMESTAMP) AS cm_start,
+          date_trunc('month', CURRENT_TIMESTAMP - interval '1 month') AS pm_start
       ),
-      prior_month AS (
+      agg AS (
         SELECT
           COUNT(*) FILTER (WHERE is_archived = false) AS total,
           COUNT(*) FILTER (WHERE is_archived = false AND status = 'COMPLETED') AS completed,
@@ -60,51 +53,54 @@ export class DashboardService {
           COUNT(*) FILTER (WHERE is_archived = false AND status = 'EXPIRED') AS expired,
           COUNT(*) FILTER (WHERE is_archived = false AND status = 'REJECTED') AS rejected,
           COUNT(*) FILTER (WHERE is_archived = false AND status = 'CANCELLED') AS cancelled,
-          ROUND(AVG(EXTRACT(EPOCH FROM (completed_at - created_at)) / 3600.0) FILTER (WHERE is_archived = false AND status = 'COMPLETED' AND completed_at IS NOT NULL), 1) AS avg_turnaround
+          ROUND(AVG(EXTRACT(EPOCH FROM (completed_at - created_at)) / 3600.0) FILTER (WHERE is_archived = false AND status = 'COMPLETED' AND completed_at IS NOT NULL), 1) AS avg_turnaround,
+          COUNT(*) FILTER (WHERE is_archived = false AND created_at >= b.cm_start) AS cm_total,
+          COUNT(*) FILTER (WHERE is_archived = false AND status = 'COMPLETED' AND created_at >= b.cm_start) AS cm_completed,
+          COUNT(*) FILTER (WHERE is_archived = false AND status IN ('SENT', 'AWAITING_SIGNATURES', 'PARTIALLY_SIGNED') AND created_at >= b.cm_start) AS cm_running,
+          COUNT(*) FILTER (WHERE is_archived = false AND status = 'AWAITING_SIGNATURES' AND created_at >= b.cm_start) AS cm_pending,
+          COUNT(*) FILTER (WHERE is_archived = false AND status = 'EXPIRED' AND created_at >= b.cm_start) AS cm_expired,
+          COUNT(*) FILTER (WHERE is_archived = false AND status = 'REJECTED' AND created_at >= b.cm_start) AS cm_rejected,
+          COUNT(*) FILTER (WHERE is_archived = false AND status = 'CANCELLED' AND created_at >= b.cm_start) AS cm_cancelled,
+          ROUND(AVG(EXTRACT(EPOCH FROM (completed_at - created_at)) / 3600.0) FILTER (WHERE is_archived = false AND status = 'COMPLETED' AND completed_at IS NOT NULL AND created_at >= b.cm_start), 1) AS cm_avg_turnaround,
+          COUNT(*) FILTER (WHERE is_archived = false AND created_at >= b.pm_start AND created_at < b.cm_start) AS pm_total,
+          COUNT(*) FILTER (WHERE is_archived = false AND status = 'COMPLETED' AND created_at >= b.pm_start AND created_at < b.cm_start) AS pm_completed,
+          COUNT(*) FILTER (WHERE is_archived = false AND status IN ('SENT', 'AWAITING_SIGNATURES', 'PARTIALLY_SIGNED') AND created_at >= b.pm_start AND created_at < b.cm_start) AS pm_running,
+          COUNT(*) FILTER (WHERE is_archived = false AND status = 'AWAITING_SIGNATURES' AND created_at >= b.pm_start AND created_at < b.cm_start) AS pm_pending,
+          COUNT(*) FILTER (WHERE is_archived = false AND status = 'EXPIRED' AND created_at >= b.pm_start AND created_at < b.cm_start) AS pm_expired,
+          COUNT(*) FILTER (WHERE is_archived = false AND status = 'REJECTED' AND created_at >= b.pm_start AND created_at < b.cm_start) AS pm_rejected,
+          COUNT(*) FILTER (WHERE is_archived = false AND status = 'CANCELLED' AND created_at >= b.pm_start AND created_at < b.cm_start) AS pm_cancelled,
+          ROUND(AVG(EXTRACT(EPOCH FROM (completed_at - created_at)) / 3600.0) FILTER (WHERE is_archived = false AND status = 'COMPLETED' AND completed_at IS NOT NULL AND created_at >= b.pm_start AND created_at < b.cm_start), 1) AS pm_avg_turnaround
         FROM agreements
+        CROSS JOIN bounds b
         WHERE organization_id = ${organizationId}::uuid
-          AND created_at >= date_trunc('month', CURRENT_TIMESTAMP - interval '1 month')
-          AND created_at < date_trunc('month', CURRENT_TIMESTAMP)
-      ),
-      all_time AS (
-        SELECT
-          COUNT(*) FILTER (WHERE is_archived = false) AS total,
-          COUNT(*) FILTER (WHERE is_archived = false AND status = 'COMPLETED') AS completed,
-          COUNT(*) FILTER (WHERE is_archived = false AND status IN ('SENT', 'AWAITING_SIGNATURES', 'PARTIALLY_SIGNED')) AS running,
-          COUNT(*) FILTER (WHERE is_archived = false AND status = 'AWAITING_SIGNATURES') AS pending_signatures,
-          COUNT(*) FILTER (WHERE is_archived = false AND status = 'EXPIRED') AS expired,
-          COUNT(*) FILTER (WHERE is_archived = false AND status = 'REJECTED') AS rejected,
-          COUNT(*) FILTER (WHERE is_archived = false AND status = 'CANCELLED') AS cancelled,
-          ROUND(AVG(EXTRACT(EPOCH FROM (completed_at - created_at)) / 3600.0) FILTER (WHERE is_archived = false AND status = 'COMPLETED' AND completed_at IS NOT NULL), 1) AS avg_turnaround
-        FROM agreements
-        WHERE organization_id = ${organizationId}::uuid
+          AND deleted_at IS NULL
       )
       SELECT
-        COALESCE(a.total, 0)::int AS total,
-        COALESCE(a.completed, 0)::int AS completed,
-        COALESCE(a.running, 0)::int AS running,
-        COALESCE(a.pending_signatures, 0)::int AS "pendingSignatures",
-        COALESCE(a.expired, 0)::int AS expired,
-        COALESCE(a.rejected, 0)::int AS rejected,
-        COALESCE(a.cancelled, 0)::int AS cancelled,
-        COALESCE(a.avg_turnaround::float, 0) AS "avgTurnaroundHours",
-        COALESCE(cm.total, 0)::int AS cm_total,
-        COALESCE(cm.completed, 0)::int AS cm_completed,
-        COALESCE(cm.running, 0)::int AS cm_running,
-        COALESCE(cm.pending_signatures, 0)::int AS cm_pending,
-        COALESCE(cm.expired, 0)::int AS cm_expired,
-        COALESCE(cm.rejected, 0)::int AS cm_rejected,
-        COALESCE(cm.cancelled, 0)::int AS cm_cancelled,
-        COALESCE(cm.avg_turnaround::float, 0) AS cm_avg_turnaround,
-        COALESCE(pm.total, 0)::int AS pm_total,
-        COALESCE(pm.completed, 0)::int AS pm_completed,
-        COALESCE(pm.running, 0)::int AS pm_running,
-        COALESCE(pm.pending_signatures, 0)::int AS pm_pending,
-        COALESCE(pm.expired, 0)::int AS pm_expired,
-        COALESCE(pm.rejected, 0)::int AS pm_rejected,
-        COALESCE(pm.cancelled, 0)::int AS pm_cancelled,
-        COALESCE(pm.avg_turnaround::float, 0) AS pm_avg_turnaround
-      FROM all_time a, current_month cm, prior_month pm;
+        COALESCE(total, 0)::int AS total,
+        COALESCE(completed, 0)::int AS completed,
+        COALESCE(running, 0)::int AS running,
+        COALESCE(pending_signatures, 0)::int AS "pendingSignatures",
+        COALESCE(expired, 0)::int AS expired,
+        COALESCE(rejected, 0)::int AS rejected,
+        COALESCE(cancelled, 0)::int AS cancelled,
+        COALESCE(avg_turnaround::float, 0) AS "avgTurnaroundHours",
+        COALESCE(cm_total, 0)::int AS cm_total,
+        COALESCE(cm_completed, 0)::int AS cm_completed,
+        COALESCE(cm_running, 0)::int AS cm_running,
+        COALESCE(cm_pending, 0)::int AS cm_pending,
+        COALESCE(cm_expired, 0)::int AS cm_expired,
+        COALESCE(cm_rejected, 0)::int AS cm_rejected,
+        COALESCE(cm_cancelled, 0)::int AS cm_cancelled,
+        COALESCE(cm_avg_turnaround::float, 0) AS cm_avg_turnaround,
+        COALESCE(pm_total, 0)::int AS pm_total,
+        COALESCE(pm_completed, 0)::int AS pm_completed,
+        COALESCE(pm_running, 0)::int AS pm_running,
+        COALESCE(pm_pending, 0)::int AS pm_pending,
+        COALESCE(pm_expired, 0)::int AS pm_expired,
+        COALESCE(pm_rejected, 0)::int AS pm_rejected,
+        COALESCE(pm_cancelled, 0)::int AS pm_cancelled,
+        COALESCE(pm_avg_turnaround::float, 0) AS pm_avg_turnaround
+      FROM agg;
     `;
 
     const row = rawResults[0] || {
@@ -177,6 +173,7 @@ export class DashboardService {
         avgTurnaroundHours: calculateDelta(row.cm_avg_turnaround, row.pm_avg_turnaround),
       },
     };
+    });
   }
 
   /**

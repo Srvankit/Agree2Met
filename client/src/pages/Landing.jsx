@@ -9,7 +9,7 @@ import {
   Activity,
 } from 'lucide-react';
 import { Button } from '../components/demo/ui';
-import { Logo } from '../components/demo/Shell';
+import { Logo } from '../components/demo/Logo';
 import { ActivityChart, StatusDonut } from '../components/demo/Charts';
 import { useWorkspace } from '../context/Workspace';
 import { aiDisclaimer } from '../domain/lifecycle';

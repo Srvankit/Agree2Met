@@ -187,9 +187,9 @@ export class VersionOpsService {
     const clausesInput = Array.isArray(snap.clauses) ? snap.clauses : [];
     const paymentTermsInput = snap.paymentTerms || null;
 
-    const created = await prisma.$transaction(async (tx) => {
-      const referenceNumber = await referenceNumberService.getNextReferenceNumber(organizationId, tx);
+    const referenceNumber = await referenceNumberService.getNextReferenceNumber(organizationId);
 
+    const created = await prisma.$transaction(async (tx) => {
       const newAgreement = await tx.agreement.create({
         data: {
           referenceNumber,

@@ -1,9 +1,69 @@
-import {useWorkspace} from '../context/Workspace';
-import {Dashboard} from './Dashboard';
-import {Agreements} from './Agreements';
-import {Supporting} from './Supporting';
-import {Settings} from './Settings';
-import {AI} from './AI';
-import {Button,EmptyState,Skeleton} from '../components/demo/ui';
+import { lazy, Suspense } from 'react';
+import { useWorkspace } from '../context/Workspace';
+import { Button, EmptyState, Skeleton } from '../components/demo/ui';
 import s from './pages.module.css';
-export function WorkspacePage({page='dashboard'}){const {error,reset,ready}=useWorkspace();if(error)return <main className={s.page}><div className={s.error} role="alert">{error}</div><Button onClick={reset}>Reset demo</Button></main>;if(!ready)return <main className={s.page}><Skeleton/></main>;if(page==='dashboard')return <Dashboard/>;if(page==='agreements'||page==='archive')return <Agreements archive={page==='archive'}/>;if(page==='settings')return <Settings/>;if(page==='ai')return <main className={s.page}><div className={s.heading}><div><h1>AI Assistant</h1><p>A thoughtful second look at your agreements.</p></div></div><AI/></main>;if(['documents','templates','deadlines','notifications','analytics','team'].includes(page))return <Supporting page={page}/>;return <main className={s.page}><EmptyState title="Page not found" text="This workspace page does not exist."/></main>}
+
+const Dashboard = lazy(() => import('./Dashboard').then((m) => ({ default: m.Dashboard })));
+const Agreements = lazy(() => import('./Agreements').then((m) => ({ default: m.Agreements })));
+const Supporting = lazy(() => import('./Supporting').then((m) => ({ default: m.Supporting })));
+const Settings = lazy(() => import('./Settings').then((m) => ({ default: m.Settings })));
+const AI = lazy(() => import('./AI').then((m) => ({ default: m.AI })));
+
+export function WorkspacePage({ page = 'dashboard' }) {
+  const { error, reset, ready } = useWorkspace();
+  if (error) {
+    return (
+      <main className={s.page}>
+        <div className={s.error} role="alert">
+          {error}
+        </div>
+        <Button onClick={reset}>Reset demo</Button>
+      </main>
+    );
+  }
+  if (!ready) {
+    return (
+      <main className={s.page}>
+        <Skeleton />
+      </main>
+    );
+  }
+
+  let view = null;
+  if (page === 'dashboard') view = <Dashboard />;
+  else if (page === 'agreements' || page === 'archive') view = <Agreements archive={page === 'archive'} />;
+  else if (page === 'settings') view = <Settings />;
+  else if (page === 'ai') {
+    view = (
+      <main className={s.page}>
+        <div className={s.heading}>
+          <div>
+            <h1>AI Assistant</h1>
+            <p>A thoughtful second look at your agreements.</p>
+          </div>
+        </div>
+        <AI />
+      </main>
+    );
+  } else if (['documents', 'templates', 'deadlines', 'notifications', 'analytics', 'team'].includes(page)) {
+    view = <Supporting page={page} />;
+  } else {
+    return (
+      <main className={s.page}>
+        <EmptyState title="Page not found" text="This workspace page does not exist." />
+      </main>
+    );
+  }
+
+  return (
+    <Suspense
+      fallback={
+        <main className={s.page}>
+          <Skeleton />
+        </main>
+      }
+    >
+      {view}
+    </Suspense>
+  );
+}

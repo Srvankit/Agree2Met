@@ -7,13 +7,36 @@ declare global {
   var __prismaClient: PrismaClient | undefined;
 }
 
+export function getPooledDatabaseUrl(rawUrl: string | undefined): string | undefined {
+  if (!rawUrl) return rawUrl;
+  try {
+    const parsed = new URL(rawUrl);
+    if (!parsed.searchParams.has('connection_limit')) {
+      parsed.searchParams.set('connection_limit', '25');
+    }
+    if (!parsed.searchParams.has('pool_timeout')) {
+      parsed.searchParams.set('pool_timeout', '15');
+    }
+    return parsed.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
 export function createPrismaClient(): PrismaClient {
+  const pooledUrl = getPooledDatabaseUrl(process.env.DATABASE_URL);
+  const datasourceFields = pooledUrl ? { datasources: { db: { url: pooledUrl } } } : undefined;
+
   if (process.env.NODE_ENV === 'production') {
-    return new PrismaClient();
+    return new PrismaClient(datasourceFields);
   }
   if (!global.__prismaClient) {
     global.__prismaClient = new PrismaClient({
-      log: ['error', 'warn'],
+      ...datasourceFields,
+      log:
+        process.env.NODE_ENV === 'test' && process.env.PRISMA_LOG_QUERIES !== 'false'
+          ? [{ emit: 'event', level: 'query' }, 'error', 'warn']
+          : ['error', 'warn'],
     });
   }
   return global.__prismaClient;

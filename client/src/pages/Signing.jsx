@@ -14,7 +14,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { Button, Input, Tabs, Textarea, EmptyState } from '../components/demo/ui';
-import { Logo } from '../components/demo/Shell';
+import { Logo } from '../components/demo/Logo';
 import { Document } from '../components/demo/Document';
 import { signingService } from '../services/signingService';
 import s from './pages.module.css';
@@ -344,7 +344,16 @@ export function Signing({ token: propToken = null }) {
   if (loading) {
     return (
       <main className={s.signPage}>
-        <div style={{ textAlign: 'center', padding: '60px 0' }}>
+        <header className={s.signHeader}>
+          <Link to="/" className={s.flex}>
+            <Logo />
+            <b>Agree2Met</b>
+          </Link>
+          <span className={s.muted}>
+            <LockKeyhole size={12} /> Encrypted Signing Session
+          </span>
+        </header>
+        <div style={{ textAlign: 'center', padding: '60px 0', minHeight: '360px' }}>
           <p className={s.muted}>Loading signing portal…</p>
         </div>
       </main>
@@ -487,8 +496,19 @@ export function Signing({ token: propToken = null }) {
 
   if (portalState === 'invalid' || !token || !session) {
     return (
-      <main className={s.auth}>
-        <EmptyState title="Link unavailable" text={GENERIC_INVALID_LINK_MSG} />
+      <main className={s.signPage}>
+        <header className={s.signHeader}>
+          <Link to="/" className={s.flex}>
+            <Logo />
+            <b>Agree2Met</b>
+          </Link>
+          <span className={s.muted}>
+            <LockKeyhole size={12} /> Encrypted Signing Session
+          </span>
+        </header>
+        <div style={{ padding: '40px 0' }}>
+          <EmptyState title="Link unavailable" text={GENERIC_INVALID_LINK_MSG} />
+        </div>
       </main>
     );
   }

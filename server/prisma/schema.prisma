@@ -877,3 +877,4 @@ model OrganizationStorageSetting {
 
   @@map("organization_storage_settings")
 }
+

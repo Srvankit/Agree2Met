@@ -74,16 +74,26 @@ export class AttachmentService {
       where: { organizationId },
     });
     if (!settings) {
-      settings = await prisma.organizationStorageSetting.upsert({
-        where: { organizationId },
-        update: {},
-        create: {
-          organizationId,
-          storageQuotaBytes: BigInt(DEFAULT_STORAGE_QUOTA_BYTES),
-          purgeRetentionDays: DEFAULT_PURGE_RETENTION_DAYS,
-          maxUploadBytes: DEFAULT_MAX_UPLOAD_BYTES,
-        },
-      });
+      try {
+        settings = await prisma.organizationStorageSetting.upsert({
+          where: { organizationId },
+          update: {},
+          create: {
+            organizationId,
+            storageQuotaBytes: BigInt(DEFAULT_STORAGE_QUOTA_BYTES),
+            purgeRetentionDays: DEFAULT_PURGE_RETENTION_DAYS,
+            maxUploadBytes: DEFAULT_MAX_UPLOAD_BYTES,
+          },
+        });
+      } catch (err: any) {
+        if (err?.code === 'P2002') {
+          settings = await prisma.organizationStorageSetting.findUniqueOrThrow({
+            where: { organizationId },
+          });
+        } else {
+          throw err;
+        }
+      }
     }
     return {
       organizationId: settings.organizationId,
@@ -556,8 +566,11 @@ export class AttachmentService {
         uploadAbort.signal,
       );
 
-      // 5. Transactionally verify invariants + persist record + audit chain
+      // 5. Transactionally lock parent agreement row first (prevents FK ShareLock -> FOR UPDATE deadlock),
+      // verify invariants, persist record, and append audit chain
       const created = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM agreements WHERE id = ${params.agreementId}::uuid FOR UPDATE`;
+
         const freshAgreement = await tx.agreement.findUnique({
           where: { id: params.agreementId },
           select: { status: true, deletedAt: true },
@@ -617,7 +630,7 @@ export class AttachmentService {
         );
 
         return row;
-      });
+      }, { timeout: 15000 });
 
       s3KeyCreated = null; // committed cleanly, do not delete
       logger.info(
