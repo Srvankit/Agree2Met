@@ -175,10 +175,11 @@ export class AgreementService {
     const limit = query.limit || 10;
     const skip = (page - 1) * limit;
 
+    const showArchived = Boolean((query as any).archived);
     const where: any = {
       organizationId,
       deletedAt: null,
-      isArchived: false,
+      isArchived: showArchived,
     };
 
     if (query.status) {
@@ -210,7 +211,7 @@ export class AgreementService {
             FROM agreements a2
             WHERE a2.organization_id = ${organizationId}::uuid
               AND a2.deleted_at IS NULL
-              AND a2.is_archived = false
+              AND a2.is_archived = ${showArchived}
               AND (
                 a2.title ILIKE ${ilikePattern} ESCAPE '\'
                 OR a2.reference_number ILIKE ${ilikePattern} ESCAPE '\'
@@ -227,7 +228,7 @@ export class AgreementService {
             INNER JOIN agreements ax ON ax.id = pm.agreement_id
             WHERE ax.organization_id = ${organizationId}::uuid
               AND ax.deleted_at IS NULL
-              AND ax.is_archived = false
+              AND ax.is_archived = ${showArchived}
           ) AS matched_ids
           LIMIT 5001
         `;

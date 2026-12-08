@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { Search, LayoutGrid, List, Plus, Download, Archive, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Search, LayoutGrid, List, Plus, Download, Archive, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useWorkspace } from '../context/Workspace';
 import { Button, IconButton, Input, Select, Badge, Tabs, EmptyState, Skeleton } from '../components/demo/ui';
 import { AgreementTable, AgreementActions } from '../components/demo/AgreementTable';
@@ -17,15 +17,37 @@ export function Agreements({ archive = false }) {
   const navigate = useNavigate();
   const isReal = isServiceReal('agreements') || isServiceReal('agreements-read');
 
-  const [search, setSearch] = useState('');
-  const [status, setStatus] = useState('All statuses');
-  const [category, setCategory] = useState('All categories');
-  const [sort, setSort] = useState('Newest first');
-  const [period, setPeriod] = useState('All dates');
-  const [view, setView] = useState('table');
-  const [page, setPage] = useState(1);
+  const initParam = (k, fallback) => {
+    if (typeof window === 'undefined') return fallback;
+    return new URLSearchParams(window.location.search).get(k) || fallback;
+  };
+
+  const [search, setSearch] = useState(() => initParam('search', ''));
+  const [status, setStatus] = useState(() => initParam('status', 'All statuses'));
+  const [category, setCategory] = useState(() => initParam('category', 'All categories'));
+  const [sort, setSort] = useState(() => initParam('sort', 'Newest first'));
+  const [period, setPeriod] = useState(() => initParam('period', 'All dates'));
+  const [view, setView] = useState(() => initParam('view', 'table'));
+  const [page, setPage] = useState(() => Math.max(1, Number(initParam('page', '1')) || 1));
   const [selected, setSelected] = useState([]);
-  const [tab, setTab] = useState('All agreements');
+  const [tab, setTab] = useState(() => initParam('tab', 'All agreements'));
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const sp = new URLSearchParams();
+    if (search.trim()) sp.set('search', search.trim());
+    if (status !== 'All statuses') sp.set('status', status);
+    if (category !== 'All categories') sp.set('category', category);
+    if (sort !== 'Newest first') sp.set('sort', sort);
+    if (period !== 'All dates') sp.set('period', period);
+    if (tab !== 'All agreements') sp.set('tab', tab);
+    if (page > 1) sp.set('page', String(page));
+    const qs = sp.toString();
+    const targetUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+    if (window.location.pathname + window.location.search !== targetUrl) {
+      window.history.replaceState(null, '', targetUrl);
+    }
+  }, [search, status, category, sort, period, tab, page]);
 
   // Real backend state
   const [realAgreements, setRealAgreements] = useState([]);
@@ -33,10 +55,12 @@ export function Agreements({ archive = false }) {
   const [realTotal, setRealTotal] = useState(0);
   const [realTotalPages, setRealTotalPages] = useState(1);
   const [loading, setLoading] = useState(isReal);
+  const [fetchError, setFetchError] = useState('');
 
   const loadRealAgreements = useCallback(async () => {
     if (!isReal) return;
     setLoading(true);
+    setFetchError('');
     try {
       const tabStatusMap = {
         Drafts: 'DRAFT',
@@ -60,6 +84,7 @@ export function Agreements({ archive = false }) {
             search: search.trim() || undefined,
             status: effectiveStatus,
             categoryId: selectedCategoryId,
+            archived: archive ? true : undefined,
             sortBy: sort === 'Name A–Z' ? 'title' : 'createdAt',
             sortOrder: sort === 'Name A–Z' ? 'asc' : 'desc',
           },
@@ -87,6 +112,7 @@ export function Agreements({ archive = false }) {
         client: a.parties?.[0]?.companyName || a.parties?.[0]?.name || 'Counterparty',
         category: a.category?.name || 'General',
         status: statusLabelMap[a.status] || a.status || 'Sent',
+        archived: Boolean(a.isArchived),
         value: a.paymentTerms?.totalAmount ? Number(a.paymentTerms.totalAmount) : 25000,
         deadline: a.expirationDate ? String(a.expirationDate).split('T')[0] : '2026-12-31',
         created: String(a.createdAt).split('T')[0],
@@ -98,10 +124,11 @@ export function Agreements({ archive = false }) {
       setRealCategories(categoriesRes);
     } catch (err) {
       console.warn('Failed to load real agreements:', err);
+      setFetchError(err?.message || 'Unable to load agreements.');
     } finally {
       setLoading(false);
     }
-  }, [isReal, page, search, status, tab, category, sort, data.org]);
+  }, [isReal, page, search, status, tab, category, archive, sort, data.org]);
 
   useEffect(() => {
     loadRealAgreements();
@@ -179,9 +206,21 @@ export function Agreements({ archive = false }) {
     navigate({ to: '/app/new' });
   };
 
-  const handleArchiveSelected = () => {
+  const handleArchiveSelected = async () => {
     if (isReal) {
-      toast('Available in an upcoming release');
+      try {
+        const res = await agreementsService.bulkAction(archive ? 'unarchive' : 'archive', selected, data.org);
+        setSelected([]);
+        await loadRealAgreements();
+        if (res.failureCount > 0) {
+          const reason = res.failed?.[0]?.reason || 'One or more items cannot be modified';
+          toast(`${res.successCount} updated, ${res.failureCount} failed: ${reason}`);
+        } else {
+          toast(archive ? `${res.successCount} agreement(s) restored` : `${res.successCount} agreement(s) archived`);
+        }
+      } catch (err) {
+        toast(err?.message || 'Bulk archive failed');
+      }
     } else {
       update((d) => ({
         ...d,
@@ -191,6 +230,31 @@ export function Agreements({ archive = false }) {
       }));
       setSelected([]);
       toast(archive ? 'Agreements restored' : 'Agreements archived');
+    }
+  };
+
+  const handleBulkDeleteDrafts = async () => {
+    if (!isReal) {
+      update((d) => ({
+        ...d,
+        agreements: d.agreements.filter((a) => !selected.includes(a.id) || a.status !== 'Draft'),
+      }));
+      setSelected([]);
+      toast('Drafts deleted');
+      return;
+    }
+    try {
+      const res = await agreementsService.bulkAction('delete-draft', selected, data.org);
+      setSelected([]);
+      await loadRealAgreements();
+      if (res.failureCount > 0) {
+        const reason = res.failed?.[0]?.reason || 'Only Draft agreements can be deleted';
+        toast(`${res.successCount} deleted, ${res.failureCount} failed: ${reason}`);
+      } else {
+        toast(`${res.successCount} draft(s) deleted`);
+      }
+    } catch (err) {
+      toast(err?.message || 'Bulk delete failed');
     }
   };
 
@@ -292,14 +356,30 @@ export function Agreements({ archive = false }) {
             Export selected
           </Button>
           {canWrite(data.demoRole) && (
-            <Button icon={Archive} onClick={handleArchiveSelected}>
-              {archive ? 'Restore selected' : 'Archive selected'}
-            </Button>
+            <>
+              <Button icon={Archive} onClick={handleArchiveSelected}>
+                {archive ? 'Restore selected' : 'Archive selected'}
+              </Button>
+              {!archive && (
+                <Button variant="danger" icon={Trash2} onClick={handleBulkDeleteDrafts}>
+                  Delete selected drafts
+                </Button>
+              )}
+            </>
           )}
         </div>
       )}
 
-      {loading ? (
+      {fetchError ? (
+        <section className={s.panel}>
+          <div className={s.panelBody}>
+            <div className={s.error} role="alert" style={{ marginBottom: 12 }}>
+              {fetchError}
+            </div>
+            <Button onClick={loadRealAgreements}>Retry</Button>
+          </div>
+        </section>
+      ) : loading ? (
         <Skeleton />
       ) : view === 'table' ? (
         <section className={s.panel}>

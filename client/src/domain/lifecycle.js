@@ -13,5 +13,5 @@ export const canEdit = status => ['Draft', 'Pending Review', 'DRAFT', 'PENDING_R
 export const canDelete = status => ['Draft', 'Cancelled', 'Rejected', 'Expired', 'DRAFT', 'CANCELLED', 'REJECTED', 'EXPIRED'].includes(status);
 export const consentText = 'I consent to transact electronically and to apply my electronic signature to this document.';
 export const aiDisclaimer = 'Agree2Met AI provides informational assistance only and does not constitute legal advice. Consult a qualified legal professional.';
-export const canManage = role => ['Owner', 'Admin'].includes(role);
-export const canWrite = role => role !== 'Viewer';
+export const canManage = role => ['OWNER', 'ADMIN'].includes(String(role || '').toUpperCase());
+export const canWrite = role => String(role || '').toUpperCase() !== 'VIEWER';

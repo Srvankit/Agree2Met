@@ -7,6 +7,7 @@ export const listAgreementsQuerySchema = z.object({
   q: z.string().trim().max(200).optional(),
   status: z.string().trim().max(200).optional(),
   categoryId: z.string().uuid().optional(),
+  archived: z.preprocess((v) => (v === 'true' || v === true ? true : v === 'false' || v === false ? false : undefined), z.boolean().optional()),
   from: z.string().datetime({ offset: true }).optional(),
   to: z.string().datetime({ offset: true }).optional(),
   sortBy: z.enum(['createdAt', 'title', 'status', 'expirationDate', 'referenceNumber', 'relevance']).default('createdAt'),

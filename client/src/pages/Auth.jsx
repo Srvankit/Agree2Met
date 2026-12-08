@@ -37,14 +37,20 @@ export function Auth({ mode = 'login' }) {
   const forgot = mode === 'forgot-password';
   const verify = mode === 'verify-email';
 
-  // Get token from URL query parameter
+  // Avoid reading window.location during SSR initial render to prevent hydration mismatch
   const getTokenFromUrl = () => {
     if (typeof window === 'undefined') return '';
     const params = new URLSearchParams(window.location.search);
     return params.get('token') || '';
   };
 
-  const [token, setToken] = useState(getTokenFromUrl);
+  const getSafeRedirect = () => {
+    if (typeof window === 'undefined') return '/';
+    const redir = new URLSearchParams(window.location.search).get('redirect') || '';
+    return redir.startsWith('/') && !redir.startsWith('//') ? redir : '/';
+  };
+
+  const [token, setToken] = useState('');
 
   useEffect(() => {
     setError('');
@@ -167,7 +173,12 @@ export function Auth({ mode = 'login' }) {
         try {
           await login(email.trim(), password);
           toast('Signed in to Agree2Met');
-          navigate({ to: '/' });
+          const nextDest = getSafeRedirect();
+          if (nextDest !== '/' && typeof window !== 'undefined') {
+            window.location.assign(nextDest);
+          } else {
+            navigate({ to: '/' });
+          }
         } catch (loginErr) {
           if (loginErr?.code === 'EMAIL_NOT_VERIFIED') {
             setShowResendBtn(true);

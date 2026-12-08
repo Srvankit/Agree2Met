@@ -673,4 +673,36 @@ describe('Phase 10 Integration — Uploads, Scanner, Portal, Restore/Diff, Integ
     expect(libRes.status).toBe(200);
     expect(Array.isArray(libRes.body.data.items)).toBe(true);
   });
+
+  it('11F Regression: early-rejected multipart uploads (e.g. .exe) do not crash Busboy stream or block subsequent uploads', async () => {
+    const ag = await createDraft('Busboy Stream Resilience');
+
+    const badUpload = await request(app)
+      .post(`/api/v1/agreements/${ag.id}/attachments`)
+      .set('Cookie', ownerCookies.header)
+      .set('X-CSRF-Token', ownerCookies.csrfToken)
+      .set('X-Organization-Id', acmeOrgId)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .attach('file', Buffer.from('MZ\x90\x00spoofed-executable-binary-payload-padding'), {
+        filename: 'malware.exe',
+        contentType: 'application/x-msdownload',
+      });
+
+    expect(badUpload.status).toBe(415);
+
+    const followUp = await request(app)
+      .post(`/api/v1/agreements/${ag.id}/attachments`)
+      .set('Cookie', ownerCookies.header)
+      .set('X-CSRF-Token', ownerCookies.csrfToken)
+      .set('X-Organization-Id', acmeOrgId)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .attach('file', Buffer.from('Valid follow-up attachment text'), {
+        filename: 'valid-followup.txt',
+        contentType: 'text/plain',
+      });
+
+    expect(followUp.status).toBe(201);
+    const createdAtt = await prisma.agreementAttachment.findUniqueOrThrow({ where: { id: followUp.body.data.id } });
+    createdS3Keys.push(createdAtt.storageKey);
+  });
 });

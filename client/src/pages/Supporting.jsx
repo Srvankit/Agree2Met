@@ -56,7 +56,7 @@ export function Supporting({ page }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [role, setRole] = useState('Member');
+  const [role, setRole] = useState('MEMBER');
   const [editing, setEditing] = useState(null);
   const [tab, setTab] = useState('All');
   const [range, setRange] = useState('This month');
@@ -1117,11 +1117,13 @@ export function Supporting({ page }) {
               <>
                 {realMembers.map((member) => {
                   const mName =
+                    member.name ||
                     member.user?.profile?.displayName ||
                     `${member.user?.profile?.firstName || ''} ${member.user?.profile?.lastName || ''}`.trim() ||
+                    member.email ||
                     member.user?.email ||
                     'Team Member';
-                  const mEmail = member.user?.email || '';
+                  const mEmail = member.email || member.user?.email || '';
                   const mRole = member.role;
                   const isOwner = mRole === 'OWNER';
 

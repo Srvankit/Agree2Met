@@ -73,9 +73,8 @@ export const userService = {
       return { message: 'Account deleted (demo).' };
     }
     const res = await apiClient.delete('/users/account', {
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ confirmation, password }),
-    } as any);
+      body: { confirmation, password },
+    });
     return res.data;
   },
 };

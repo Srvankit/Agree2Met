@@ -8,6 +8,7 @@ import { preferencesService } from '../services/preferencesService';
 import { remindersService } from '../services/remindersService';
 import { aiService } from '../services/aiService';
 import { attachmentsService } from '../services/attachmentsService';
+import { userService } from '../services/userService';
 import { isServiceReal } from '../services/serviceMode';
 import s from './pages.module.css';
 
@@ -826,23 +827,50 @@ export function Settings() {
 
           {tab === 'Data & account' && (
             <div className={s.stack}>
-              <h3>Demo data</h3>
-              <p className={s.muted}>Export or reset the agreements stored in this browser.</p>
-              <Button
-                icon={Download}
-                onClick={() =>
-                  download('agree2met-demo-export.json', JSON.stringify(data, null, 2), 'application/json')
-                }
-              >
-                Export all demo data
-              </Button>
-              <Button variant="danger" icon={Trash2} onClick={() => setConfirmDelete(true)}>
-                Reset demo data
-              </Button>
-              {user && (
-                <Link to="/account" className={s.textLink}>
-                  Manage or delete your real account →
-                </Link>
+              {user && isServiceReal('users') ? (
+                <>
+                  <h3>Account data &amp; privacy</h3>
+                  <p className={s.muted}>
+                    Download a JSON archive of your Agree2Met profile, organizations, and agreement metadata.
+                  </p>
+                  <Button
+                    icon={Download}
+                    onClick={async () => {
+                      try {
+                        const exported = await userService.exportUserData();
+                        download(
+                          `agree2met-account-export-${new Date().toISOString().split('T')[0]}.json`,
+                          JSON.stringify(exported, null, 2),
+                          'application/json'
+                        );
+                        toast('Account data exported');
+                      } catch (err) {
+                        toast(err?.message || 'Failed to export account data');
+                      }
+                    }}
+                  >
+                    Export account data
+                  </Button>
+                  <Link to="/account" className={s.textLink}>
+                    Manage profile, sessions, or delete your account →
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <h3>Demo data</h3>
+                  <p className={s.muted}>Export or reset the agreements stored in this browser.</p>
+                  <Button
+                    icon={Download}
+                    onClick={() =>
+                      download('agree2met-demo-export.json', JSON.stringify(data, null, 2), 'application/json')
+                    }
+                  >
+                    Export all demo data
+                  </Button>
+                  <Button variant="danger" icon={Trash2} onClick={() => setConfirmDelete(true)}>
+                    Reset demo data
+                  </Button>
+                </>
               )}
             </div>
           )}

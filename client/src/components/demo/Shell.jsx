@@ -27,6 +27,7 @@ import { useWorkspace } from '../../context/Workspace';
 import { Button, IconButton, Modal, Input, Avatar, Menu, EmptyState } from './ui';
 import { notificationsService } from '../../services/notificationsService';
 import { aiService } from '../../services/aiService';
+import { canWrite } from '../../domain/lifecycle';
 import { Logo } from './Logo';
 import s from './Shell.module.css';
 
@@ -68,7 +69,7 @@ export function AgreementLink({ id, children, ...props }) {
 }
 
 export function Shell({ children }) {
-  const { data, update, theme, setTheme, user, profile, logout, aiDrawerOpen, setAiDrawerOpen } = useWorkspace();
+  const { data, update, theme, setTheme, user, profile, logout, switchOrg, aiDrawerOpen, setAiDrawerOpen } = useWorkspace();
   const path = useRouterState({ select: (r) => r.location.pathname });
   const navigate = useNavigate();
   const active = path === '/' || path === '/app' ? 'dashboard' : (path.split('/')[2] ?? 'dashboard');
@@ -182,6 +183,19 @@ export function Shell({ children }) {
     return () => window.removeEventListener('keydown', listener);
   }, []);
 
+  const [isOffline, setIsOffline] = useState(false);
+  useEffect(() => {
+    setIsOffline(typeof navigator !== 'undefined' && navigator.onLine === false);
+    const goOffline = () => setIsOffline(true);
+    const goOnline = () => setIsOffline(false);
+    window.addEventListener('offline', goOffline);
+    window.addEventListener('online', goOnline);
+    return () => {
+      window.removeEventListener('offline', goOffline);
+      window.removeEventListener('online', goOnline);
+    };
+  }, []);
+
   useEffect(() => setMobile(false), [path]);
 
   const handleMarkItemRead = async (item) => {
@@ -220,7 +234,13 @@ export function Shell({ children }) {
             <select
               aria-label="Workspace"
               value={data.org}
-              onChange={(e) => update((d) => ({ ...d, org: e.target.value }))}
+              onChange={(e) => {
+                if (typeof switchOrg === 'function') {
+                  switchOrg(e.target.value);
+                } else {
+                  update((d) => ({ ...d, org: e.target.value }));
+                }
+              }}
             >
               {Object.entries(data.organization).map(([key, orgLabel]) => (
                 <option key={key} value={key}>
@@ -338,6 +358,8 @@ export function Shell({ children }) {
               variant="primary"
               icon={Plus}
               aria-label="New Agreement"
+              disabled={!canWrite(user?.role || data.demoRole)}
+              title={!canWrite(user?.role || data.demoRole) ? 'Viewers have read-only workspace access' : 'Create a new agreement'}
               onClick={() => navigate({ to: '/app/new' })}
             >
               New<span className={s.hideMobile}> Agreement</span>
@@ -386,6 +408,23 @@ export function Shell({ children }) {
               </>
             )}
         </div>
+        {isOffline && (
+          <div
+            role="status"
+            aria-live="polite"
+            style={{
+              padding: '8px 20px',
+              background: 'var(--warning-bg)',
+              color: 'var(--warning)',
+              borderBottom: '1px solid var(--warning)',
+              fontSize: 12,
+              fontWeight: 550,
+              textAlign: 'center',
+            }}
+          >
+            You are currently offline — changes cannot be saved until your connection returns.
+          </div>
+        )}
         {children}
       </div>
 

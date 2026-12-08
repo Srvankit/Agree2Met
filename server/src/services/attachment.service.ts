@@ -342,6 +342,7 @@ export class AttachmentService {
           settled = true;
           try {
             req.unpipe(bb);
+            req.resume();
             bb.destroy();
           } catch {
             // Ignore stream cleanup failures
@@ -362,6 +363,12 @@ export class AttachmentService {
         let resultMeta: any = null;
 
         bb.on('file', (_fieldname, fileStream, info) => {
+          // Attach an error listener immediately so destroying Busboy on early validation
+          // rejection never emits an unhandled 'error' event from Busboy's Multipart FileStream.
+          fileStream.on('error', (streamErr: Error) => {
+            if (!settled) fail(streamErr);
+          });
+
           if (sawFile) {
             fileStream.resume();
             return fail(new BadRequestError('Only one file per upload request is allowed.'));

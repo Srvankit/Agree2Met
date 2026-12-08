@@ -40,10 +40,22 @@ export function Signing({ token: propToken = null }) {
   });
 
   useEffect(() => {
-    // Strip hash fragment after mount to prevent router setState-in-render warnings and referrer leakage
-    if (!propToken && typeof window !== 'undefined' && window.location.hash) {
-      window.history.replaceState(null, '', window.location.pathname);
+    if (propToken) {
+      setToken(propToken);
+      return;
     }
+    const syncHashToken = () => {
+      if (typeof window !== 'undefined' && window.location.hash) {
+        const nextTok = window.location.hash.replace(/^#/, '');
+        if (nextTok) {
+          setToken(nextTok);
+          window.history.replaceState(null, '', window.location.pathname);
+        }
+      }
+    };
+    syncHashToken();
+    window.addEventListener('hashchange', syncHashToken);
+    return () => window.removeEventListener('hashchange', syncHashToken);
   }, [propToken]);
 
   // Session & portal state
@@ -81,7 +93,7 @@ export function Signing({ token: propToken = null }) {
 
   // Load session
   const loadSession = useCallback(
-    async (codeToTry = accessCode) => {
+    async (codeToTry = '') => {
       if (!token) {
         setLoading(false);
         setPortalState('invalid');
@@ -140,11 +152,11 @@ export function Signing({ token: propToken = null }) {
         setLoading(false);
       }
     },
-    [token, accessCode]
+    [token]
   );
 
   useEffect(() => {
-    loadSession();
+    loadSession('');
   }, [loadSession]);
 
   // Canvas drawing helpers
