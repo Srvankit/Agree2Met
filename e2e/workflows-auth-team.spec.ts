@@ -70,7 +70,9 @@ test.describe('Section 11F.1 / 11F.2 / 11F.9 — Auth Lifecycle, Team & Tenancy,
 
     await auth.logoutFromSidebar();
     await page.goto('/login');
+    await page.waitForLoadState('networkidle');
     await page.getByLabel('Email address').fill(email);
+    await expect(page.getByLabel('Email address')).toHaveValue(email);
     await page.getByLabel('Password', { exact: true }).fill(pw1);
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page.getByRole('alert')).toContainText(/Invalid email or password/i);
@@ -127,7 +129,9 @@ test.describe('Section 11F.1 / 11F.2 / 11F.9 — Auth Lifecycle, Team & Tenancy,
     await auth.logoutFromSidebar();
     const unknownEmail = `nobody-${ts}@example.com`;
     await page.goto('/login');
+    await page.waitForLoadState('networkidle');
     await page.getByLabel('Email address').fill(unknownEmail);
+    await expect(page.getByLabel('Email address')).toHaveValue(unknownEmail);
     await page.getByLabel('Password', { exact: true }).fill('WrongPass!1234');
     await page.getByRole('button', { name: 'Sign in' }).click();
     const unknownErr = await page.getByRole('alert').textContent();
