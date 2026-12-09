@@ -84,7 +84,6 @@ const MINIMAL_XLSX = makeStoredZip([
 
 test.describe('Section 11F.3 & 11F.6 — Agreements Lifecycle, 3-Path Conflict & Document Management', () => {
   test('11F.3 Wizard validation, autosave, resume, 3-path conflict, duplicate, archive/unarchive, soft-delete, bulk per-item failure & URL filter sync', async ({
-    browser,
     page,
   }) => {
     const auth = new AuthPage(page);

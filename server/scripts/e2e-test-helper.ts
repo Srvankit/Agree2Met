@@ -6,9 +6,10 @@
 import 'dotenv/config';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import path from 'node:path';
 import { assertIsolatedTestEnvironment } from '../src/utils/test-guard.js';
 
-const require = createRequire(import.meta.url);
+const require = createRequire(path.join(process.cwd(), 'package.json'));
 
 // Fail closed before loading DB/Redis services if not targeting isolated test stack
 assertIsolatedTestEnvironment('e2e-test-helper', process.env);

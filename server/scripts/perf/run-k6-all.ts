@@ -102,7 +102,7 @@ async function main() {
   execSync('docker image inspect grafana/k6 >NUL 2>&1 || docker pull grafana/k6', { stdio: 'inherit' });
 
   console.log('[k6-runner] Building compiled TypeScript server & worker (dist/)...');
-  execSync('npm run build', { stdio: 'inherit', shell: true });
+  execSync('npm run build', { stdio: 'inherit' });
 
   console.log('[k6-runner] Starting isolated API (port 5000) and Worker processes...');
   const apiEnv = {

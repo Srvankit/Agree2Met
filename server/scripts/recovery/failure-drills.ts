@@ -710,7 +710,7 @@ async function main() {
         headers: { Connection: 'close' },
       }).then(async (r) => ({
         status: r.status,
-        body: await r.json(),
+        body: (await r.json()) as { drained?: boolean },
       }));
       await routeEntered;
 

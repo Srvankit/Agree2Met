@@ -236,8 +236,8 @@ export const apiClient = {
     if (optionsOrHeaders && ('body' in optionsOrHeaders || 'headers' in optionsOrHeaders)) {
       return request<T>(endpoint, {
         method: 'DELETE',
-        ...(optionsOrHeaders.body !== undefined ? { body: optionsOrHeaders.body } : {}),
-        ...(optionsOrHeaders.headers ? { headers: optionsOrHeaders.headers } : {}),
+        ...(optionsOrHeaders['body'] !== undefined ? { body: optionsOrHeaders['body'] } : {}),
+        ...(optionsOrHeaders['headers'] ? { headers: optionsOrHeaders['headers'] } : {}),
       });
     }
     return request<T>(endpoint, optionsOrHeaders ? { method: 'DELETE', headers: optionsOrHeaders } : { method: 'DELETE' });

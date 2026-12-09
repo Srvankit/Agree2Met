@@ -37,7 +37,6 @@ async function setTheme(page: Page, theme: 'light' | 'dark') {
     localStorage.setItem('agree2met-theme', t);
     document.documentElement.dataset.theme = t;
   }, theme);
-  await page.waitForTimeout(200);
 }
 
 async function runAxeCheck(page: Page, routeName: string, theme: 'light' | 'dark', width: number) {
@@ -184,7 +183,6 @@ test.describe('Section 11E — Accessibility & Responsive Audit', () => {
         await setTheme(page, theme);
         for (const width of RESPONSIVE_WIDTHS) {
           await page.setViewportSize({ width, height: 800 });
-          await page.waitForTimeout(80);
           const layout = await checkLayoutAndOverlap(page, width);
           if (layout.horizontalOverflow || layout.overflowElements.length > 0 || layout.overlaps.length > 0 || layout.tinyTargets.length > 0) {
             findings.push(`LAYOUT ${r.name} [${theme}@${width}]: ${JSON.stringify(layout)}`);
@@ -246,7 +244,6 @@ test.describe('Section 11E — Accessibility & Responsive Audit', () => {
         await setTheme(page, theme);
         for (const width of RESPONSIVE_WIDTHS) {
           await page.setViewportSize({ width, height: 820 });
-          await page.waitForTimeout(80);
           const layout = await checkLayoutAndOverlap(page, width);
           if (layout.horizontalOverflow || layout.overflowElements.length > 0 || layout.overlaps.length > 0 || layout.tinyTargets.length > 0) {
             findings.push(`LAYOUT ${r.name} [${theme}@${width}]: ${JSON.stringify(layout)}`);

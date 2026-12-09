@@ -47,8 +47,21 @@ describe('Section 11D.3 — Database Query-Count & Zero N+1 Assertions', () => {
       title: 'N+1 Small Agreement',
       categoryId: cat.id,
       signingOrder: 'PARALLEL',
-      clauses: [{ sectionNumber: '1.0', title: 'C1', content: '<p>C1</p>', displayOrder: 1 }],
-      parties: [{ name: 'P1', email: uniqueEmail('p1'), role: 'SIGNER', signingSequence: 1 }],
+      clauses: [{
+        sectionNumber: '1.0',
+        title: 'C1',
+        content: '<p>C1</p>',
+        isStandardClause: false,
+        isMandatory: false,
+        displayOrder: 1,
+      }],
+      parties: [{
+        name: 'P1',
+        email: uniqueEmail('p1'),
+        role: 'SIGNER',
+        partyType: 'COUNTERPARTY',
+        signingSequence: 1,
+      }],
     });
     smallAgId = (smallRes.agreement as any).id;
     createdAgIds.push(smallAgId);
@@ -62,12 +75,15 @@ describe('Section 11D.3 — Database Query-Count & Zero N+1 Assertions', () => {
         sectionNumber: `${i + 1}.0`,
         title: `Clause ${i + 1}`,
         content: `<p>Body ${i + 1}</p>`,
+        isStandardClause: false,
+        isMandatory: false,
         displayOrder: i + 1,
       })),
       parties: Array.from({ length: 10 }, (_, i) => ({
         name: `Party ${i + 1}`,
         email: uniqueEmail(`rich-p${i + 1}`),
         role: 'SIGNER',
+        partyType: 'COUNTERPARTY',
         signingSequence: 1,
       })),
     });
@@ -79,8 +95,21 @@ describe('Section 11D.3 — Database Query-Count & Zero N+1 Assertions', () => {
         title: `N+1 Extra Agreement ${i + 1}`,
         categoryId: cat.id,
         signingOrder: 'PARALLEL',
-        clauses: [{ sectionNumber: '1.0', title: 'Scope', content: '<p>Body</p>', displayOrder: 1 }],
-        parties: [{ name: `Extra ${i}`, email: uniqueEmail(`ex${i}`), role: 'SIGNER', signingSequence: 1 }],
+        clauses: [{
+          sectionNumber: '1.0',
+          title: 'Scope',
+          content: '<p>Body</p>',
+          isStandardClause: false,
+          isMandatory: false,
+          displayOrder: 1,
+        }],
+        parties: [{
+          name: `Extra ${i}`,
+          email: uniqueEmail(`ex${i}`),
+          role: 'SIGNER',
+          partyType: 'COUNTERPARTY',
+          signingSequence: 1,
+        }],
       });
       createdAgIds.push((extra.agreement as any).id);
     }

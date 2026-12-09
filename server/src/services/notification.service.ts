@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/db.js';
 import { env } from '../config/env.js';
-import { enqueueTransactionalEmail, transactionalEmailQueue } from '../queues/index.js';
+import { enqueueTransactionalEmail } from '../queues/index.js';
 import { emailService, EmailOptions } from './email.service.js';
 import { auditService } from './audit.service.js';
 import { escapeHtml } from '../utils/html.js';

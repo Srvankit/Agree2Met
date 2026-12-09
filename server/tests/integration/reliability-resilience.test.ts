@@ -174,7 +174,9 @@ describe('Section 11G.B2 — Reliability & Failure Handling Regression Tests', (
     }
 
     await expect(
-      documentService.requestPdfGeneration(agreement!.organizationId, user!.id, 'OWNER', agreement!.id, {}),
+      documentService.requestPdfGeneration(agreement!.organizationId, user!.id, 'OWNER', agreement!.id, {
+        templateVersion: 'v1',
+      }),
     ).rejects.toMatchObject({ statusCode: 503, code: 'SERVICE_UNAVAILABLE' });
 
     expect(addSpy).not.toHaveBeenCalled();
