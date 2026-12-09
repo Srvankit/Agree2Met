@@ -43,6 +43,9 @@
 - [ADR-039: Fail-Closed Test Environment Isolation, Deterministic Factories & Sleep-Ban Policy](#adr-039-fail-closed-test-environment-isolation-deterministic-factories--sleep-ban-policy)
 - [ADR-040: Programmatic Express Route-Policy Matrix & Cross-Tenant Anti-Enumeration](#adr-040-programmatic-express-route-policy-matrix--cross-tenant-anti-enumeration)
 - [ADR-041: Linear ReDoS-Free Sanitization, Pinned JWT Claims & Automated CI Security Gates](#adr-041-linear-redos-free-sanitization-pinned-jwt-claims--automated-ci-security-gates)
+- [ADR-042: Phase 11 Part 2 Verification Tooling, Load Targets & Visual Snapshot Policy](#adr-042-phase-11-part-2-verification-tooling-load-targets--visual-snapshot-policy)
+- [ADR-043: Separated Liveness/Readiness Probes, End-to-End RequestId Context & DB Outage 503 Semantics](#adr-043-separated-livenessreadiness-probes-end-to-end-requestid-context--db-outage-503-semantics)
+- [ADR-044: Guarded Recovery Drills, Fast-Fail Outbox Recovery & Proposed Phase 12 RPO/RTO Targets](#adr-044-guarded-recovery-drills-fast-fail-outbox-recovery--proposed-phase-12-rporto-targets)
 - [Shared Contracts Plan & API Synchronization](#shared-contracts-plan--api-synchronization)
 - [Frontend Service to Backend API Mapping](#frontend-service-to-backend-api-mapping)
 
@@ -774,3 +777,39 @@ The following table maps the frontend service layer (`client/src/services/`) to 
 | **integrityService.ts** | `triggerCheck()`, `listChecks()`, `pollUntilComplete()`, `computeFileSha256Browser()` | `POST`, `GET` | `/api/v1/agreements/:id/integrity-check`, `/api/v1/agreements/:id/integrity-checks` | Agreement ID / client `File` (`crypto.subtle`) | Queued & completed `IntegrityCheck` records + browser SHA-256 checksum | **Implemented (Phase 10)** |
 | **agreementsService.ts** | `compareVersions()`, `restoreVersion()` | `GET`, `POST` | `/api/v1/agreements/:id/versions/compare`, `/api/v1/agreements/:id/versions/:versionNumber/restore` | `?v1=&v2=` / `Idempotency-Key` | Structured clause word diff & new independent `DRAFT` agreement | **Implemented (Phase 10)** |
 | **signingService.ts** | `downloadAttachment()` | `POST` | `/api/v1/signing/attachments/:attachmentId/download` | `{ token }` | Presigned `<=300s` URL for signer attachment download | **Implemented (Phase 10)** |
+
+---
+
+## ADR-042: Phase 11 Part 2 Verification Tooling, Load Targets & Visual Snapshot Policy
+
+### Context
+Section 11D–11F requires reproducible performance baselines at 25,000 agreements, frontend Core Web Vitals budgets, WCAG 2.2 AA accessibility sweeps, and cross-browser E2E workflows.
+
+### Decision
+1. **Load Generation (`k6`):** Standardized on Grafana `k6` (Docker `grafana/k6` or local binary) orchestrated by `server/scripts/perf/run-k6-all.ts`, supplemented by Node scripts (`bench-scenarios.ts`) for BullMQ PDF concurrency, 10,000 due reminders, and 10 MB concurrent uploads where multi-step DB/queue instrumentation is required. Rate limits use dedicated bypass/separate keys during load benchmarks plus one explicit rate-limit enforcement verification pass.
+2. **Performance & Bundle Targets (Local Developer Baselines):** p95 `< 300 ms` reads, `< 500 ms` writes, `< 400 ms` public signing, `< 0.5%` errors at 50 VUs (`70/30` read/write); Lighthouse budgets: landing initial JS `<= 250 KB gzip` and `LCP <= 2.5 s` with route-level `React.lazy()` code splitting.
+3. **Accessibility & Visual Baselines:** Use `@axe-core/playwright` across Chromium + responsive geometry checks across `375/768/1024/1280/1440` px in light/dark themes, plus cross-browser smoke on Chromium, Firefox, and WebKit. Commit Playwright screenshot baselines selectively for 10 representative pages with bounded pixel tolerance (`ops/visual` / `e2e/a11y-responsive.spec.ts-snapshots/`), updated deliberately via `--update-snapshots`.
+
+---
+
+## ADR-043: Separated Liveness/Readiness Probes, End-to-End RequestId Context & DB Outage 503 Semantics
+
+### Context
+Container orchestrators and load balancers must distinguish a wedged event loop from transient backing-service outages (especially Redis or SMTP degradation), and operators must correlate slow/failed async jobs back to originating HTTP requests.
+
+### Decision
+1. **Probe Split:** Keep `/health` (`GET /api/v1/health`) as the full dependency check, and add `/health/live` (zero-I/O process alive response) and `/health/ready` (checks `database && redis && storage` with a `2500ms` timeout, treating `smtp` non-fatally as `200 ready_degraded_smtp`).
+2. **Request ID Context Propagation:** Bind `req.id` (`X-Request-Id`) via `AsyncLocalStorage` (`server/src/utils/request-context.ts`) mixed automatically into Pino JSON logs, attached to BullMQ job payloads (`enqueueTransactionalEmail`, `enqueuePdfGeneration`, `enqueueIntegrityCheck`), and restored in all 4 BullMQ workers via `runWithRequestId()`.
+3. **Availability vs Auth Error Separation:** `authenticate` must forward `isDatabaseAvailabilityError(err)` (`PrismaClientInitializationError`, `P1001`/`P1002`/`P1008`/`P1017`/`P2024`/`57P01`) to `errorHandlerMiddleware` (`503 SERVICE_UNAVAILABLE`) instead of masking database outages as `401 UNAUTHORIZED`.
+
+---
+
+## ADR-044: Guarded Recovery Drills, Fast-Fail Outbox Recovery & Proposed Phase 12 RPO/RTO Targets
+
+### Context
+Backup/restore, failure-injection, and historical schema upgrade scripts run destructive actions (`DROP DATABASE`, bucket purge, container stops) that must never reach non-test environments, and Redis outages must neither stall API writes nor silently orphan Postgres outbox rows.
+
+### Decision
+1. **Fail-Closed Ops Scripts (`ops/recovery/`):** All recovery drills validate `_test` / `-test` naming and non-zero Redis DB index in both PowerShell wrappers and `assertIsolatedTestEnvironment()`, refusing execution on non-test targets unless `-AllowNonTest` / `--allow-non-test` is explicitly supplied.
+2. **Fast-Fail Queueing & Outbox Catch-Up:** Bound BullMQ producer enqueue calls (`enqueueWithFastFail`, `2500ms` timeout + disconnected status check) so Redis outages commit notification outbox rows cleanly without stalling HTTP requests, while `sweepDueDeferredEmails()` recovers stale `PENDING` (`attemptCount: 0`) rows newest-first once Redis returns.
+3. **Phase 12 Recovery Targets:** Based on Section 11G drill timings (2m 23s full restore of 25k agreements + 5,467 objects), adopt **RPO <= 15 minutes** (continuous PostgreSQL WAL/PITR + object versioning) and **RTO <= 30 minutes** (infrastructure restore + smoke check), and track an admin dead-letter inspection UI as a Phase 12 operational deliverable.
