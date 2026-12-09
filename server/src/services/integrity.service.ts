@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { prisma } from '../config/db.js';
-import { integrityCheckQueue } from '../queues/index.js';
+import { enqueueIntegrityCheck } from '../queues/index.js';
 import { auditService, canonicalStringify } from './audit.service.js';
 import { notificationService, OutboxDispatchItem } from './notification.service.js';
 import { storageService } from './storage.service.js';
@@ -69,7 +69,7 @@ export class IntegrityService {
       },
     });
 
-    await integrityCheckQueue.add(
+    await enqueueIntegrityCheck(
       `integrity-check-${check.id}`,
       { checkId: check.id, organizationId, agreementId },
       { jobId: `integrity-${check.id}` },

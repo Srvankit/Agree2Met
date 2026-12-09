@@ -16,10 +16,11 @@ import { env } from '../config/env.js';
 import { storageService } from '../services/storage.service.js';
 import { auditService } from '../services/audit.service.js';
 import { notificationService } from '../services/notification.service.js';
-import { PDF_GENERATION_QUEUE, getBullmqPrefixOption, pdfGenerationQueue } from '../queues/index.js';
+import { PDF_GENERATION_QUEUE, getBullmqPrefixOption, enqueuePdfGeneration } from '../queues/index.js';
 import { generateAgreementPdfHtml } from '../templates/agreement-pdf.template.js';
 import { logger } from '../utils/logger.js';
 import { escapeHtml } from '../utils/html.js';
+import { runWithRequestId } from '../utils/request-context.js';
 
 export interface PdfGenerationJobData {
   documentId: string;
@@ -28,6 +29,7 @@ export interface PdfGenerationJobData {
   agreementVersionId: string;
   requestedBy: string;
   templateVersion?: string;
+  requestId?: string;
 }
 
 export class PdfGenerationService {
@@ -520,7 +522,7 @@ export class PdfGenerationService {
         data: { status: 'PENDING', errorCode: null, errorMessage: null },
       });
 
-      await pdfGenerationQueue.add(
+      await enqueuePdfGeneration(
         'generate-executed-pdf',
         {
           documentId: doc.id,
@@ -548,9 +550,8 @@ export const pdfGenerationService = new PdfGenerationService();
 export function createPdfWorker(): Worker<PdfGenerationJobData> {
   const worker = new Worker<PdfGenerationJobData>(
     PDF_GENERATION_QUEUE,
-    async (job: Job<PdfGenerationJobData>) => {
-      return pdfGenerationService.processJob(job);
-    },
+    async (job: Job<PdfGenerationJobData>) =>
+      runWithRequestId(job.data.requestId, async () => pdfGenerationService.processJob(job)),
       {
         connection: redis,
         ...getBullmqPrefixOption(),
@@ -559,11 +560,11 @@ export function createPdfWorker(): Worker<PdfGenerationJobData> {
   );
 
   worker.on('completed', (job: Job<PdfGenerationJobData>) => {
-    logger.info({ jobId: job.id, documentId: job.data.documentId }, 'PDF job completed');
+    logger.info({ jobId: job.id, documentId: job.data.documentId, requestId: job.data?.requestId }, 'PDF job completed');
   });
 
   worker.on('failed', (job: Job<PdfGenerationJobData> | undefined, error: Error) => {
-    logger.error({ jobId: job?.id, documentId: job?.data.documentId, error }, 'PDF job failed');
+    logger.error({ jobId: job?.id, documentId: job?.data.documentId, requestId: job?.data?.requestId, error }, 'PDF job failed');
   });
 
   worker.on('closed', () => {

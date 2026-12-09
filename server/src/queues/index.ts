@@ -1,7 +1,8 @@
-import { Queue } from 'bullmq';
+import { Queue, JobsOptions } from 'bullmq';
 import { redis } from '../config/redis.js';
 import { env } from '../config/env.js';
 import { logger } from '../utils/logger.js';
+import { getRequestId } from '../utils/request-context.js';
 import { EmailOptions } from '../services/email.service.js';
 
 export function getBullmqPrefixOption(): { prefix?: string } {
@@ -46,7 +47,12 @@ export const cronSchedulerQueue = new Queue(CRON_SCHEDULER_QUEUE, {
   },
 });
 
-export const integrityCheckQueue = new Queue<{ checkId: string; organizationId: string; agreementId: string }>(
+export const integrityCheckQueue = new Queue<{
+  checkId: string;
+  organizationId: string;
+  agreementId: string;
+  requestId?: string;
+}>(
   INTEGRITY_CHECK_QUEUE,
   {
     connection: redis,
@@ -60,12 +66,48 @@ export const integrityCheckQueue = new Queue<{ checkId: string; organizationId: 
   },
 );
 
+export function attachRequestId<T extends Record<string, any>>(payload: T): T & { requestId?: string } {
+  const requestId = payload.requestId ?? getRequestId();
+  return requestId ? { ...payload, requestId } : payload;
+}
+
 export async function enqueueTransactionalEmail(
   options: EmailOptions,
   jobName: string = 'send-transactional-email',
+  jobOpts?: JobsOptions,
 ) {
-  logger.info({ to: options.to, subject: options.subject }, 'Enqueuing transactional email');
-  return transactionalEmailQueue.add(jobName, options);
+  const enriched = attachRequestId(options);
+  logger.info(
+    { to: enriched.to, subject: enriched.subject, requestId: enriched.requestId },
+    'Enqueuing transactional email',
+  );
+  return transactionalEmailQueue.add(jobName, enriched, jobOpts);
+}
+
+export async function enqueuePdfGeneration<T extends Record<string, any>>(
+  jobName: string,
+  payload: T,
+  jobOpts?: JobsOptions,
+) {
+  const enriched = attachRequestId(payload);
+  logger.info(
+    { documentId: (enriched as any).documentId, agreementId: (enriched as any).agreementId, requestId: enriched.requestId },
+    'Enqueuing PDF generation job',
+  );
+  return pdfGenerationQueue.add(jobName, enriched, jobOpts);
+}
+
+export async function enqueueIntegrityCheck(
+  jobName: string,
+  payload: { checkId: string; organizationId: string; agreementId: string; requestId?: string },
+  jobOpts?: JobsOptions,
+) {
+  const enriched = attachRequestId(payload);
+  logger.info(
+    { checkId: enriched.checkId, agreementId: enriched.agreementId, requestId: enriched.requestId },
+    'Enqueuing integrity check job',
+  );
+  return integrityCheckQueue.add(jobName, enriched, jobOpts);
 }
 
 export async function closeQueues(): Promise<void> {

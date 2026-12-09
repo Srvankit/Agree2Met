@@ -6,7 +6,7 @@ import { attachmentService } from './attachment.service.js';
 import { auditService } from './audit.service.js';
 import { notificationService, OutboxDispatchItem } from './notification.service.js';
 import { reminderService } from './reminder.service.js';
-import { pdfGenerationQueue } from '../queues/index.js';
+import { enqueuePdfGeneration } from '../queues/index.js';
 import { AppError, BadRequestError, UnauthorizedError } from '../errors/app-error.js';
 import { logger } from '../utils/logger.js';
 import { escapeHtml } from '../utils/html.js';
@@ -942,7 +942,7 @@ export class SigningService {
           },
         });
 
-        await pdfGenerationQueue.add(
+        await enqueuePdfGeneration(
           'generate-executed-pdf',
           {
             documentId: executedDoc.id,

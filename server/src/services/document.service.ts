@@ -9,7 +9,7 @@ import crypto from 'crypto';
 import { prisma } from '../config/db.js';
 import { storageService } from './storage.service.js';
 import { auditService, canonicalStringify } from './audit.service.js';
-import { pdfGenerationQueue } from '../queues/index.js';
+import { enqueuePdfGeneration } from '../queues/index.js';
 import { AppError, NotFoundError, BadRequestError, ForbiddenError } from '../errors/app-error.js';
 import { GeneratePdfInput, ListDocumentsQuery } from '../validators/agreement.validator.js';
 
@@ -149,7 +149,7 @@ export class DocumentService {
     }
 
     // 6. Enqueue BullMQ job
-    await pdfGenerationQueue.add(
+    await enqueuePdfGeneration(
       'generate-pdf',
       {
         documentId: docRecord.id,

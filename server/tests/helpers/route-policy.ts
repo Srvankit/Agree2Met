@@ -108,7 +108,11 @@ function buildCategoryEntries(mountBase: string): Record<string, RoutePolicy> {
 export const ROUTE_POLICY_TABLE: Record<string, RoutePolicy> = {
   // Public Health & Non-Production Dev
   'GET /api/v1/health': { access: 'PUBLIC', domain: 'health' },
+  'GET /api/v1/health/live': { access: 'PUBLIC', domain: 'health' },
+  'GET /api/v1/health/ready': { access: 'PUBLIC', domain: 'health' },
   'GET /health': { access: 'PUBLIC', domain: 'health' },
+  'GET /health/live': { access: 'PUBLIC', domain: 'health' },
+  'GET /health/ready': { access: 'PUBLIC', domain: 'health' },
   'POST /api/v1/dev/test-email': { access: 'DEV_ONLY', domain: 'dev' },
 
   // Public Authentication

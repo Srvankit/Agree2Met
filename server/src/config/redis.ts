@@ -57,7 +57,13 @@ export async function checkRedisHealth(): Promise<boolean> {
         redis.once('error', onError);
       });
     }
-    const pong = await redis.ping();
+    if (redis.status === 'reconnecting' || redis.status === 'close') {
+      return false;
+    }
+    const pong = await Promise.race<string | null>([
+      redis.ping(),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500).unref()),
+    ]);
     return pong === 'PONG';
   } catch (error) {
     logger.error({ error }, 'Redis ping check failed');
