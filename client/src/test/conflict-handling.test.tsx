@@ -139,12 +139,8 @@ describe('Wizard Conflict Resolution (All 3 Paths)', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: /save draft/i }));
 
-    await waitFor(() => {
-      expect(screen.getByText(/Concurrent Modification Conflict/i)).toBeDefined();
-    });
-
-    // Click "Reload latest…"
-    const reloadBtn = screen.getByRole('button', { name: /reload latest…/i });
+    // Wait for the dialog to become accessible before interacting with it.
+    const reloadBtn = await screen.findByRole('button', { name: /reload latest…/i });
     fireEvent.click(reloadBtn);
 
     // Confirmation step is displayed
