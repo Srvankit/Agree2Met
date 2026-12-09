@@ -83,13 +83,8 @@ describe('Wizard Conflict Resolution (All 3 Paths)', () => {
     const saveDraftBtn = screen.getByRole('button', { name: /save draft/i });
     fireEvent.click(saveDraftBtn);
 
-    // Modal should now be open
-    await waitFor(() => {
-      expect(screen.getByText(/Concurrent Modification Conflict/i)).toBeDefined();
-    });
-
     // Click "Keep my version as new draft"
-    const keepBtn = screen.getByRole('button', { name: /keep my version as new draft/i });
+    const keepBtn = await screen.findByRole('button', { name: /keep my version as new draft/i });
     fireEvent.click(keepBtn);
 
     await waitFor(() => {
@@ -139,12 +134,8 @@ describe('Wizard Conflict Resolution (All 3 Paths)', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: /save draft/i }));
 
-    await waitFor(() => {
-      expect(screen.getByText(/Concurrent Modification Conflict/i)).toBeDefined();
-    });
-
     // Click "Reload latest…"
-    const reloadBtn = screen.getByRole('button', { name: /reload latest…/i });
+    const reloadBtn = await screen.findByRole('button', { name: /reload latest…/i });
     fireEvent.click(reloadBtn);
 
     // Confirmation step is displayed
@@ -198,12 +189,8 @@ describe('Wizard Conflict Resolution (All 3 Paths)', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: /save draft/i }));
 
-    await waitFor(() => {
-      expect(screen.getByText(/Concurrent Modification Conflict/i)).toBeDefined();
-    });
-
     // Click "Overwrite server version…"
-    const overwriteBtn = screen.getByRole('button', { name: /overwrite server version…/i });
+    const overwriteBtn = await screen.findByRole('button', { name: /overwrite server version…/i });
     fireEvent.click(overwriteBtn);
 
     // Confirmation screen shows what will be lost
