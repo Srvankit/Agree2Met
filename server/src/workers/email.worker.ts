@@ -24,6 +24,8 @@ export function createEmailWorker(): Worker<EmailOptions> {
       connection: redis,
       ...getBullmqPrefixOption(),
       concurrency: 5,
+      lockDuration: 30000,
+      stalledInterval: 15000,
     },
   );
 

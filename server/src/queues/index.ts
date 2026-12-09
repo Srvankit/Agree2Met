@@ -71,6 +71,34 @@ export function attachRequestId<T extends Record<string, any>>(payload: T): T & 
   return requestId ? { ...payload, requestId } : payload;
 }
 
+const ENQUEUE_TIMEOUT_MS = 2500;
+
+async function enqueueWithFastFail<T>(
+  queue: Queue<T>,
+  jobName: string,
+  data: T,
+  jobOpts?: JobsOptions,
+) {
+  if (redis.status === 'reconnecting' || redis.status === 'close' || redis.status === 'end') {
+    throw new Error(`Redis queue broker unavailable (status: ${redis.status})`);
+  }
+
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      queue.add(jobName as any, data as any, jobOpts),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error(`Timed out enqueuing ${queue.name}:${jobName} after ${ENQUEUE_TIMEOUT_MS}ms`));
+        }, ENQUEUE_TIMEOUT_MS);
+        timer.unref();
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 export async function enqueueTransactionalEmail(
   options: EmailOptions,
   jobName: string = 'send-transactional-email',
@@ -81,7 +109,7 @@ export async function enqueueTransactionalEmail(
     { to: enriched.to, subject: enriched.subject, requestId: enriched.requestId },
     'Enqueuing transactional email',
   );
-  return transactionalEmailQueue.add(jobName, enriched, jobOpts);
+  return enqueueWithFastFail(transactionalEmailQueue, jobName, enriched, jobOpts);
 }
 
 export async function enqueuePdfGeneration<T extends Record<string, any>>(
@@ -94,7 +122,7 @@ export async function enqueuePdfGeneration<T extends Record<string, any>>(
     { documentId: (enriched as any).documentId, agreementId: (enriched as any).agreementId, requestId: enriched.requestId },
     'Enqueuing PDF generation job',
   );
-  return pdfGenerationQueue.add(jobName, enriched, jobOpts);
+  return enqueueWithFastFail(pdfGenerationQueue, jobName, enriched, jobOpts);
 }
 
 export async function enqueueIntegrityCheck(
@@ -107,7 +135,7 @@ export async function enqueueIntegrityCheck(
     { checkId: enriched.checkId, agreementId: enriched.agreementId, requestId: enriched.requestId },
     'Enqueuing integrity check job',
   );
-  return integrityCheckQueue.add(jobName, enriched, jobOpts);
+  return enqueueWithFastFail(integrityCheckQueue, jobName, enriched, jobOpts);
 }
 
 export async function closeQueues(): Promise<void> {

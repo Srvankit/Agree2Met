@@ -10,6 +10,7 @@ import { prisma } from '../config/db.js';
 import { storageService } from './storage.service.js';
 import { auditService, canonicalStringify } from './audit.service.js';
 import { enqueuePdfGeneration } from '../queues/index.js';
+import { logger } from '../utils/logger.js';
 import { AppError, NotFoundError, BadRequestError, ForbiddenError } from '../errors/app-error.js';
 import { GeneratePdfInput, ListDocumentsQuery } from '../validators/agreement.validator.js';
 
@@ -149,22 +150,41 @@ export class DocumentService {
     }
 
     // 6. Enqueue BullMQ job
-    await enqueuePdfGeneration(
-      'generate-pdf',
-      {
-        documentId: docRecord.id,
-        organizationId,
-        agreementId,
-        agreementVersionId: version.id,
-        requestedBy: userId,
-        templateVersion,
-      },
-      {
-        jobId: `pdf-${docRecord.id}`,
-        attempts: 3,
-        backoff: { type: 'exponential', delay: 1000 },
-      }
-    );
+    try {
+      await enqueuePdfGeneration(
+        'generate-pdf',
+        {
+          documentId: docRecord.id,
+          organizationId,
+          agreementId,
+          agreementVersionId: version.id,
+          requestedBy: userId,
+          templateVersion,
+        },
+        {
+          jobId: `pdf-${docRecord.id}`,
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 1000 },
+        },
+      );
+    } catch (queueErr) {
+      logger.error({ err: queueErr, documentId: docRecord.id }, 'Failed to enqueue PDF generation job');
+      await prisma.agreementDocument
+        .update({
+          where: { id: docRecord.id },
+          data: {
+            status: 'FAILED',
+            errorCode: 'QUEUE_UNAVAILABLE',
+            errorMessage: 'Background PDF queue is temporarily unavailable. Please retry shortly.',
+          },
+        })
+        .catch(() => {});
+      throw new AppError(
+        'Document generation queue is temporarily unavailable. Please try again shortly.',
+        503,
+        'SERVICE_UNAVAILABLE',
+      );
+    }
 
     const formatted = this.formatDoc(docRecord);
 

@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/db.js';
 import { env } from '../config/env.js';
-import { transactionalEmailQueue } from '../queues/index.js';
+import { enqueueTransactionalEmail, transactionalEmailQueue } from '../queues/index.js';
 import { emailService, EmailOptions } from './email.service.js';
 import { auditService } from './audit.service.js';
 import { escapeHtml } from '../utils/html.js';
@@ -391,14 +391,12 @@ export class NotificationService {
         deliveryId: delivery.id,
       };
 
-      await transactionalEmailQueue
-        .add('notification-delivery', emailOpts, {
-          jobId: `notif-delivery-${delivery.id}`,
-          delay: delayMs > 0 ? delayMs : undefined,
-        })
-        .catch((err) => {
-          logger.error({ err, deliveryId: delivery.id }, 'Failed to enqueue notification delivery job');
-        });
+      await enqueueTransactionalEmail(emailOpts, 'notification-delivery', {
+        jobId: `notif-delivery-${delivery.id}`,
+        delay: delayMs > 0 ? delayMs : undefined,
+      }).catch((err) => {
+        logger.error({ err, deliveryId: delivery.id }, 'Failed to enqueue notification delivery job');
+      });
     }
   }
 
@@ -444,32 +442,30 @@ export class NotificationService {
 
       if (inserted.count === 0) return;
 
-      await transactionalEmailQueue
-        .add(
-          'security-email',
-          {
-            to: input.toEmail.toLowerCase(),
-            subject: input.subject,
-            html: input.html,
-            text: input.text,
-            deliveryId,
-          } as EmailOptions & { deliveryId: string },
-          { jobId: `notif-delivery-${deliveryId}` }
-        )
-        .catch((err) => logger.error({ err, deliveryId }, 'Failed to enqueue security email job'));
+      await enqueueTransactionalEmail(
+        {
+          to: input.toEmail.toLowerCase(),
+          subject: input.subject,
+          html: input.html,
+          text: input.text,
+          deliveryId,
+        },
+        'security-email',
+        { jobId: `notif-delivery-${deliveryId}` },
+      ).catch((err) => logger.error({ err, deliveryId }, 'Failed to enqueue security email job'));
     } else {
-      await transactionalEmailQueue
-        .add(
-          'security-email',
-          {
-            to: input.toEmail.toLowerCase(),
-            subject: input.subject,
-            html: input.html,
-            text: input.text,
-          },
-          { jobId: `security-email-${crypto.createHash('sha256').update(input.deliveryKey).digest('hex').slice(0, 24)}` }
-        )
-        .catch((err) => logger.error({ err, to: input.toEmail }, 'Failed to enqueue user security email'));
+      await enqueueTransactionalEmail(
+        {
+          to: input.toEmail.toLowerCase(),
+          subject: input.subject,
+          html: input.html,
+          text: input.text,
+        },
+        'security-email',
+        {
+          jobId: `security-email-${crypto.createHash('sha256').update(input.deliveryKey).digest('hex').slice(0, 24)}`,
+        },
+      ).catch((err) => logger.error({ err, to: input.toEmail }, 'Failed to enqueue user security email'));
     }
   }
 
@@ -521,34 +517,38 @@ export class NotificationService {
   }
 
   /**
-   * Flushes any quiet-hours DEFERRED email deliveries whose `sendAfter <= now`.
+   * Flushes any quiet-hours DEFERRED email deliveries whose `sendAfter <= now`,
+   * plus orphaned PENDING outbox rows whose initial Redis enqueue failed.
    */
-  public async sweepDueDeferredEmails(): Promise<{ enqueuedCount: number }> {
+  public async sweepDueDeferredEmails(options?: { includeRecentPending?: boolean }): Promise<{ enqueuedCount: number }> {
     const now = this.clock.now();
+    const pendingCutoff = options?.includeRecentPending ? now : new Date(now.getTime() - 15_000);
     const due = await prisma.notificationDelivery.findMany({
       where: {
         channel: 'EMAIL',
-        status: 'DEFERRED',
         sendAfter: { lte: now },
+        OR: [
+          { status: 'DEFERRED' },
+          { status: 'PENDING', attemptCount: 0, createdAt: { lte: pendingCutoff } },
+        ],
       },
-      take: 100,
+      orderBy: [{ createdAt: 'desc' }],
+      take: 500,
     });
 
     for (const del of due) {
       const payload = (del.payload as Record<string, any>) || {};
-      await transactionalEmailQueue
-        .add(
-          'notification-delivery',
-          {
-            to: del.recipientEmail,
-            subject: del.subject,
-            html: payload.html,
-            text: payload.text,
-            deliveryId: del.id,
-          } as EmailOptions & { deliveryId: string },
-          { jobId: `notif-delivery-${del.id}` }
-        )
-        .catch((err) => logger.error({ err, deliveryId: del.id }, 'Failed to re-enqueue deferred delivery'));
+      await enqueueTransactionalEmail(
+        {
+          to: del.recipientEmail,
+          subject: del.subject,
+          html: payload.html,
+          text: payload.text,
+          deliveryId: del.id,
+        },
+        'notification-delivery',
+        { jobId: `notif-delivery-${del.id}` },
+      ).catch((err) => logger.error({ err, deliveryId: del.id }, 'Failed to re-enqueue deferred/pending delivery'));
     }
 
     return { enqueuedCount: due.length };

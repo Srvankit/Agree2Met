@@ -3,6 +3,7 @@ import { prisma } from '../../config/db.js';
 import { verifyAccessToken } from '../../utils/crypto.util.js';
 import { sendError } from '../../utils/response.js';
 import { Role } from '../../constants/permissions.js';
+import { isDatabaseAvailabilityError } from './error.middleware.js';
 
 export async function authenticate(
   req: Request,
@@ -56,7 +57,11 @@ export async function authenticate(
     req.user = user;
     req.session = session;
     next();
-  } catch {
+  } catch (err) {
+    if (isDatabaseAvailabilityError(err)) {
+      next(err);
+      return;
+    }
     sendError(res, 'UNAUTHORIZED', 'Authentication failed. Invalid or expired token.', 401);
   }
 }

@@ -185,7 +185,13 @@ export class PdfGenerationService {
     } catch (err) {
       // If Chromium crashed or disconnected mid-render, drop the handle so the next job launches a fresh browser.
       const msg = err instanceof Error ? err.message : String(err);
-      if (browser && (!browser.connected || /Target closed|Session closed|Protocol error|Connection closed/i.test(msg))) {
+      if (
+        browser &&
+        (!browser.connected ||
+          /Target closed|Session closed|Protocol error|Connection closed|Browser closed|disconnected|EPIPE|ECONNRESET/i.test(
+            msg,
+          ))
+      ) {
         if (this.activeBrowser === browser) {
           this.activeBrowser = null;
         }
@@ -506,11 +512,12 @@ export class PdfGenerationService {
    * Recovers COMPLETED agreements whose EXECUTED_PDF failed or was not yet queued.
    */
   public async recoverMissingExecutedPdfs(): Promise<{ recoveredCount: number }> {
+    const staleCutoff = new Date(Date.now() - 60_000);
     const failedDocs = await prisma.agreementDocument.findMany({
       where: {
         documentType: 'EXECUTED_PDF',
-        status: 'FAILED',
         agreement: { status: 'COMPLETED', deletedAt: null },
+        OR: [{ status: 'FAILED' }, { status: 'PENDING', createdAt: { lte: staleCutoff } }],
       },
       take: 25,
     });
@@ -556,6 +563,8 @@ export function createPdfWorker(): Worker<PdfGenerationJobData> {
         connection: redis,
         ...getBullmqPrefixOption(),
         concurrency: 3, // Bounded concurrency reusing shared Chromium process
+        lockDuration: 30000,
+        stalledInterval: 15000,
       }
   );
 
