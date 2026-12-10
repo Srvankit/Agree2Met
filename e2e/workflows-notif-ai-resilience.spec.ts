@@ -75,9 +75,12 @@ test.describe('Section 11F.5 / 11F.7 / 11F.8 / 11F.10 — Notifications, Reminde
     await page
       .getByLabel('Participant')
       .selectOption({ label: `Reminder Recipient (${signerEmail})` });
-    await page
-      .getByLabel('Send reminder at')
-      .fill(new Date(Date.now() + 60 * 60 * 1000).toISOString().slice(0, 16));
+    const reminderLocalInput = await page.evaluate(() => {
+      const d = new Date(Date.now() + 60 * 60 * 1000);
+      const pad = (n: number) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    });
+    await page.getByLabel('Send reminder at').fill(reminderLocalInput);
     const remInput = page.getByLabel(/Reminder message|Note|Title/i).first();
     if (await remInput.isVisible()) {
       await remInput.fill('Follow up on SLA exhibit');
