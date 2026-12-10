@@ -18,6 +18,25 @@ const PUBLIC_ROUTES = [
   { name: 'sign-invalid', path: '/sign#invalid-token-probe' },
 ];
 
+const AUTH_ROUTES = [
+  { name: 'dashboard', path: '/' },
+  { name: 'agreements', path: '/app/agreements' },
+  { name: 'archive', path: '/app/archive' },
+  { name: 'wizard-new', path: '/app/new' },
+  { name: 'agreement-detail', path: '__AGREEMENT_DETAIL__' },
+  { name: 'documents', path: '/app/documents' },
+  { name: 'templates', path: '/app/templates' },
+  { name: 'analytics', path: '/app/analytics' },
+  { name: 'deadlines', path: '/app/deadlines' },
+  { name: 'notifications', path: '/app/notifications' },
+  { name: 'team', path: '/app/team' },
+  { name: 'ai', path: '/app/ai' },
+  { name: 'settings', path: '/app/settings' },
+  { name: 'account', path: '/app/account' },
+] as const;
+
+const ZOOM_REFLOW_ROUTES = ['/landing', '/login', '/', '/app/agreements', '/app/new'] as const;
+
 const AXE_WIDTHS = [375, 768, 1280] as const;
 const RESPONSIVE_WIDTHS = [375, 768, 1024, 1280, 1440] as const;
 const THEMES = ['light', 'dark'] as const;
@@ -37,6 +56,23 @@ async function setTheme(page: Page, theme: 'light' | 'dark') {
     localStorage.setItem('agree2met-theme', t);
     document.documentElement.dataset.theme = t;
   }, theme);
+}
+
+async function loginAsAlex(page: Page) {
+  await page.goto('/login');
+  await page.waitForLoadState('networkidle');
+  await page.getByLabel('Email address').fill('alex@agree2met.com');
+  await page.getByLabel('Password', { exact: true }).fill('Demo@1234');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.waitForURL('**/');
+  await page.waitForLoadState('networkidle');
+}
+
+async function resolveAgreementDetailPath(page: Page): Promise<string> {
+  await page.goto('/app/agreements');
+  await page.waitForLoadState('networkidle');
+  const detailHref = await page.locator('a[href^="/app/agreements/"]').first().getAttribute('href');
+  return detailHref || '/app/agreements';
 }
 
 async function runAxeCheck(page: Page, routeName: string, theme: 'light' | 'dark', width: number) {
@@ -165,155 +201,158 @@ async function checkLayoutAndOverlap(page: Page, width: number) {
   }, width);
 }
 
+async function auditRouteThemeAcrossViewports(
+  page: Page,
+  routeName: string,
+  routePath: string,
+  theme: 'light' | 'dark',
+  viewportHeight: number,
+) {
+  const findings: string[] = [];
+
+  await page.goto(routePath);
+  await page.waitForLoadState('networkidle');
+  await setTheme(page, theme);
+
+  for (const width of RESPONSIVE_WIDTHS) {
+    await test.step(`Viewport ${width}px`, async () => {
+      await page.setViewportSize({ width, height: viewportHeight });
+      const layout = await checkLayoutAndOverlap(page, width);
+      if (
+        layout.horizontalOverflow ||
+        layout.overflowElements.length > 0 ||
+        layout.overlaps.length > 0 ||
+        layout.tinyTargets.length > 0
+      ) {
+        findings.push(`LAYOUT ${routeName} [${theme}@${width}]: ${JSON.stringify(layout)}`);
+      }
+      if ((AXE_WIDTHS as readonly number[]).includes(width)) {
+        const crit = await runAxeCheck(page, routeName, theme, width);
+        if (crit.length > 0) {
+          findings.push(`AXE ${routeName} [${theme}@${width}]: ${JSON.stringify(crit)}`);
+        }
+      }
+    });
+  }
+
+  if (findings.length > 0) {
+    console.log(`AUDIT FINDINGS (${routeName} [${theme}]):`, findings.length);
+    for (const f of findings.slice(0, 25)) console.log(f);
+  }
+  expect(findings, `Found accessibility/layout issues for ${routeName} [${theme}]:\n${findings.join('\n')}`).toEqual([]);
+}
+
 test.describe('Section 11E — Accessibility & Responsive Audit', () => {
+  test.describe.configure({ timeout: 60_000 });
+
   test.afterAll(() => {
     const outPath = path.resolve(process.cwd(), 'e2e/artifacts/a11y-audit-summary.json');
     fs.mkdirSync(path.dirname(outPath), { recursive: true });
     fs.writeFileSync(outPath, JSON.stringify(collectedAudit, null, 2));
   });
 
-  test('Public & Signing Portal routes: axe-core + responsive checks across light/dark and 375/768/1024/1280/1440', async ({ page }) => {
-    const findings: string[] = [];
-
+  test.describe('Public & Signing Portal routes: axe-core + responsive checks', () => {
     for (const r of PUBLIC_ROUTES) {
-      await page.goto(r.path);
-      await page.waitForLoadState('networkidle');
-
       for (const theme of THEMES) {
-        await setTheme(page, theme);
-        for (const width of RESPONSIVE_WIDTHS) {
-          await page.setViewportSize({ width, height: 800 });
-          const layout = await checkLayoutAndOverlap(page, width);
-          if (layout.horizontalOverflow || layout.overflowElements.length > 0 || layout.overlaps.length > 0 || layout.tinyTargets.length > 0) {
-            findings.push(`LAYOUT ${r.name} [${theme}@${width}]: ${JSON.stringify(layout)}`);
-          }
-          if ((AXE_WIDTHS as readonly number[]).includes(width)) {
-            const crit = await runAxeCheck(page, r.name, theme, width);
-            if (crit.length > 0) {
-              findings.push(`AXE ${r.name} [${theme}@${width}]: ${JSON.stringify(crit)}`);
-            }
-          }
-        }
+        test(`${r.name} [${theme}] across 375/768/1024/1280/1440`, async ({ page }) => {
+          await auditRouteThemeAcrossViewports(page, r.name, r.path, theme, 800);
+        });
       }
     }
-
-    console.log('PUBLIC AUDIT FINDINGS COUNT:', findings.length);
-    for (const f of findings.slice(0, 25)) console.log(f);
-    expect(findings, `Found accessibility/layout issues:\n${findings.join('\n')}`).toEqual([]);
   });
 
-  test('Authenticated workspace routes: axe-core + responsive + drawer/table-collapse across light/dark and 375..1440', async ({ page }) => {
-    await page.goto('/login');
-    await page.waitForLoadState('networkidle');
-    await page.getByLabel('Email address').fill('alex@agree2met.com');
-    await page.getByLabel('Password', { exact: true }).fill('Demo@1234');
-    await page.getByRole('button', { name: 'Sign in' }).click();
-    await page.waitForURL('**/');
-    await page.waitForLoadState('networkidle');
-
-    // Find an existing agreement id
-    await page.goto('/app/agreements');
-    await page.waitForLoadState('networkidle');
-    const detailHref = await page.locator('a[href^="/app/agreements/"]').first().getAttribute('href');
-    const detailPath = detailHref || '/app/agreements';
-
-    const authRoutes = [
-      { name: 'dashboard', path: '/' },
-      { name: 'agreements', path: '/app/agreements' },
-      { name: 'archive', path: '/app/archive' },
-      { name: 'wizard-new', path: '/app/new' },
-      { name: 'agreement-detail', path: detailPath },
-      { name: 'documents', path: '/app/documents' },
-      { name: 'templates', path: '/app/templates' },
-      { name: 'analytics', path: '/app/analytics' },
-      { name: 'deadlines', path: '/app/deadlines' },
-      { name: 'notifications', path: '/app/notifications' },
-      { name: 'team', path: '/app/team' },
-      { name: 'ai', path: '/app/ai' },
-      { name: 'settings', path: '/app/settings' },
-      { name: 'account', path: '/app/account' },
-    ];
-
-    const findings: string[] = [];
-
-    for (const r of authRoutes) {
-      await page.goto(r.path);
-      await page.waitForLoadState('networkidle');
-
+  test.describe('Authenticated workspace routes: axe-core + responsive + drawer/table-collapse', () => {
+    for (const r of AUTH_ROUTES) {
       for (const theme of THEMES) {
-        await setTheme(page, theme);
-        for (const width of RESPONSIVE_WIDTHS) {
-          await page.setViewportSize({ width, height: 820 });
-          const layout = await checkLayoutAndOverlap(page, width);
-          if (layout.horizontalOverflow || layout.overflowElements.length > 0 || layout.overlaps.length > 0 || layout.tinyTargets.length > 0) {
-            findings.push(`LAYOUT ${r.name} [${theme}@${width}]: ${JSON.stringify(layout)}`);
-          }
-          if ((AXE_WIDTHS as readonly number[]).includes(width)) {
-            const crit = await runAxeCheck(page, r.name, theme, width);
-            if (crit.length > 0) {
-              findings.push(`AXE ${r.name} [${theme}@${width}]: ${JSON.stringify(crit)}`);
-            }
-          }
-        }
+        test(`${r.name} [${theme}] across 375/768/1024/1280/1440`, async ({ page }) => {
+          await loginAsAlex(page);
+          const targetPath = r.path === '__AGREEMENT_DETAIL__' ? await resolveAgreementDetailPath(page) : r.path;
+          await auditRouteThemeAcrossViewports(page, r.name, targetPath, theme, 820);
+        });
       }
     }
-
-    console.log('AUTH AUDIT FINDINGS COUNT:', findings.length);
-    for (const f of findings.slice(0, 30)) console.log(f);
-    expect(findings, `Found auth accessibility/layout issues:\n${findings.join('\n')}`).toEqual([]);
   });
 
-  test('Visual regression baselines for 10 key pages (tolerance 2.5%)', async ({ page }) => {
+  test.describe('Visual regression baselines for 10 key pages (tolerance 2.5%)', () => {
     const snapOpts = { maxDiffPixelRatio: 0.025, animations: 'disabled' as const };
-    const maskDates = [page.locator('small'), page.locator('td:has-text("202")')];
 
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto('/landing');
-    await page.waitForLoadState('networkidle');
-    await expect(page).toHaveScreenshot('01-landing.png', snapOpts);
+    test('Public & Signing Portal visual baselines (landing, login, sign)', async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
 
-    await page.goto('/login');
-    await page.waitForLoadState('networkidle');
-    await expect(page).toHaveScreenshot('02-login.png', snapOpts);
+      await test.step('01-landing', async () => {
+        await page.goto('/landing');
+        await page.waitForLoadState('networkidle');
+        await expect(page).toHaveScreenshot('01-landing.png', snapOpts);
+      });
 
-    await page.getByLabel('Email address').fill('alex@agree2met.com');
-    await page.getByLabel('Password', { exact: true }).fill('Demo@1234');
-    await page.getByRole('button', { name: 'Sign in' }).click();
-    await page.waitForURL('**/');
-    await page.waitForLoadState('networkidle');
-    await expect(page).toHaveScreenshot('03-dashboard-light.png', { ...snapOpts, mask: maskDates });
+      await test.step('02-login', async () => {
+        await page.goto('/login');
+        await page.waitForLoadState('networkidle');
+        await expect(page).toHaveScreenshot('02-login.png', snapOpts);
+      });
 
-    await setTheme(page, 'dark');
-    await expect(page).toHaveScreenshot('04-dashboard-dark.png', { ...snapOpts, mask: maskDates });
+      await test.step('10-signing-portal', async () => {
+        await page.goto('/sign');
+        await page.waitForLoadState('networkidle');
+        await expect(page).toHaveScreenshot('10-signing-portal.png', snapOpts);
+      });
+    });
 
-    await setTheme(page, 'light');
-    await page.setViewportSize({ width: 375, height: 800 });
-    await expect(page).toHaveScreenshot('05-dashboard-mobile-375.png', { ...snapOpts, mask: maskDates });
+    test('Authenticated dashboard & wizard visual baselines (light, dark, mobile 375)', async ({ page }) => {
+      const maskDates = [page.locator('small'), page.locator('td:has-text("202")')];
 
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto('/app/agreements');
-    await page.waitForLoadState('networkidle');
-    await expect(page).toHaveScreenshot('06-agreements-desktop.png', { ...snapOpts, mask: maskDates });
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await loginAsAlex(page);
 
-    await page.setViewportSize({ width: 375, height: 800 });
-    await expect(page).toHaveScreenshot('07-agreements-mobile-375.png', { ...snapOpts, mask: maskDates });
+      await test.step('03-dashboard-light', async () => {
+        await expect(page).toHaveScreenshot('03-dashboard-light.png', { ...snapOpts, mask: maskDates });
+      });
 
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto('/app/new');
-    await page.waitForLoadState('networkidle');
-    await expect(page).toHaveScreenshot('08-wizard.png', snapOpts);
+      await test.step('04-dashboard-dark', async () => {
+        await setTheme(page, 'dark');
+        await expect(page).toHaveScreenshot('04-dashboard-dark.png', { ...snapOpts, mask: maskDates });
+      });
 
-    await page.goto('/app/agreements');
-    await page.waitForLoadState('networkidle');
-    await page.locator('a[href^="/app/agreements/"]').first().click();
-    await page.waitForURL('**/app/agreements/**');
-    await expect(page.getByRole('tab', { name: 'Overview' })).toBeVisible();
-    await page.waitForLoadState('networkidle');
-    await expect(page).toHaveScreenshot('09-agreement-detail.png', { ...snapOpts, mask: maskDates });
+      await test.step('05-dashboard-mobile-375', async () => {
+        await setTheme(page, 'light');
+        await page.setViewportSize({ width: 375, height: 800 });
+        await expect(page).toHaveScreenshot('05-dashboard-mobile-375.png', { ...snapOpts, mask: maskDates });
+      });
 
-    await page.goto('/sign');
-    await page.waitForLoadState('networkidle');
-    await expect(page).toHaveScreenshot('10-signing-portal.png', snapOpts);
+      await test.step('08-wizard', async () => {
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.goto('/app/new');
+        await page.waitForLoadState('networkidle');
+        await expect(page).toHaveScreenshot('08-wizard.png', snapOpts);
+      });
+    });
+
+    test('Authenticated agreements & detail visual baselines (desktop, mobile 375)', async ({ page }) => {
+      const maskDates = [page.locator('small'), page.locator('td:has-text("202")')];
+
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await loginAsAlex(page);
+
+      await test.step('06-agreements-desktop', async () => {
+        await page.goto('/app/agreements');
+        await page.waitForLoadState('networkidle');
+        await expect(page).toHaveScreenshot('06-agreements-desktop.png', { ...snapOpts, mask: maskDates });
+      });
+
+      await test.step('07-agreements-mobile-375', async () => {
+        await page.setViewportSize({ width: 375, height: 800 });
+        await expect(page).toHaveScreenshot('07-agreements-mobile-375.png', { ...snapOpts, mask: maskDates });
+      });
+
+      await test.step('09-agreement-detail', async () => {
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.locator('a[href^="/app/agreements/"]').first().click();
+        await page.waitForURL('**/app/agreements/**');
+        await expect(page.getByRole('tab', { name: 'Overview' })).toBeVisible();
+        await page.waitForLoadState('networkidle');
+        await expect(page).toHaveScreenshot('09-agreement-detail.png', { ...snapOpts, mask: maskDates });
+      });
+    });
   });
 
   test('Live Signing Portal states: axe-core (light/dark @ 375/768/1280) + keyboard-only typed signature path', async ({
@@ -321,46 +360,42 @@ test.describe('Section 11E — Accessibility & Responsive Audit', () => {
     page,
   }) => {
     await clearMailpit();
-    await page.goto('/login');
-    await page.waitForLoadState('networkidle');
-    await page.getByLabel('Email address').fill('alex@agree2met.com');
-    await page.getByLabel('Password', { exact: true }).fill('Demo@1234');
-    await page.getByRole('button', { name: 'Sign in' }).click();
-    await page.waitForURL('**/');
+    await loginAsAlex(page);
 
-    // Create 1-signer draft + send
     const signerEmail = `a11y-sign-${Date.now()}@example.com`;
-    await page.goto('/app/new');
-    await page.waitForLoadState('networkidle');
-    await page.getByLabel('Agreement name').fill(`A11y Signing ${Date.now()}`);
-    await page.getByLabel('Deadline / Expiration date').fill(new Date(Date.now() + 20 * 86400_000).toISOString().slice(0, 10));
-    await page.getByRole('button', { name: 'Continue' }).click();
-    await page.getByLabel('Full name / organization').nth(0).fill('Jordan Accessibility');
-    await page.getByLabel('Email address').nth(0).fill(signerEmail);
-    await page.getByLabel('Full name / organization').nth(1).fill('Observer Party');
-    await page.getByLabel('Email address').nth(1).fill(`obs-${Date.now()}@example.com`);
-    await page.getByLabel('Role').nth(1).selectOption('VIEWER');
-    for (let s = 0; s < 4; s++) await page.getByRole('button', { name: 'Continue' }).click();
-    await page.getByRole('button', { name: 'Save as draft' }).click();
-    await page.waitForURL('**/app/agreements/**');
-    await expect(page.getByRole('tab', { name: 'Overview' })).toBeVisible();
-    await page.waitForLoadState('networkidle');
+    await test.step('Create 1-signer draft, verify Send dialog Esc focus return, and send', async () => {
+      await page.goto('/app/new');
+      await page.waitForLoadState('networkidle');
+      await page.getByLabel('Agreement name').fill(`A11y Signing ${Date.now()}`);
+      await page.getByLabel('Deadline / Expiration date').fill(new Date(Date.now() + 20 * 86400_000).toISOString().slice(0, 10));
+      await page.getByRole('button', { name: 'Continue' }).click();
+      await page.getByLabel('Full name / organization').nth(0).fill('Jordan Accessibility');
+      await page.getByLabel('Email address').nth(0).fill(signerEmail);
+      await page.getByLabel('Full name / organization').nth(1).fill('Observer Party');
+      await page.getByLabel('Email address').nth(1).fill(`obs-${Date.now()}@example.com`);
+      await page.getByLabel('Role').nth(1).selectOption('VIEWER');
+      for (let s = 0; s < 4; s++) await page.getByRole('button', { name: 'Continue' }).click();
+      await page.getByRole('button', { name: 'Save as draft' }).click();
+      await page.waitForURL('**/app/agreements/**');
+      await expect(page.getByRole('tab', { name: 'Overview' })).toBeVisible();
+      await page.waitForLoadState('networkidle');
 
-    // Keyboard-open Send for signature dialog -> Verify Esc returns focus to trigger -> Re-open and Send
-    const sendTrigger = page.getByRole('button', { name: 'Send for signature' });
-    await expect(sendTrigger).toBeVisible();
-    await sendTrigger.focus();
-    await expect(sendTrigger).toBeFocused();
-    await page.keyboard.press('Enter');
-    const sendDialog = page.locator('dialog[aria-label="Send agreement for signature"][open]');
-    await expect(sendDialog).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(sendDialog).toBeHidden();
-    await expect(sendTrigger).toBeFocused();
+      // Keyboard-open Send for signature dialog -> Verify Esc returns focus to trigger -> Re-open and Send
+      const sendTrigger = page.getByRole('button', { name: 'Send for signature' });
+      await expect(sendTrigger).toBeVisible();
+      await sendTrigger.focus();
+      await expect(sendTrigger).toBeFocused();
+      await page.keyboard.press('Enter');
+      const sendDialog = page.locator('dialog[aria-label="Send agreement for signature"][open]');
+      await expect(sendDialog).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(sendDialog).toBeHidden();
+      await expect(sendTrigger).toBeFocused();
 
-    await sendTrigger.click();
-    await sendDialog.getByRole('button', { name: /Send/i }).click();
-    await expect(page.getByText(/Awaiting Signatures/i).first()).toBeVisible({ timeout: 20_000 });
+      await sendTrigger.click();
+      await sendDialog.getByRole('button', { name: /Send/i }).click();
+      await expect(page.getByText(/Awaiting Signatures/i).first()).toBeVisible({ timeout: 20_000 });
+    });
 
     const { detail } = await waitForMailpitMessage(
       (m) => (m.To || []).some((t: any) => String(t.Address).toLowerCase() === signerEmail.toLowerCase()),
@@ -374,66 +409,72 @@ test.describe('Section 11E — Accessibility & Responsive Audit', () => {
     await sPage.goto(`/sign#${tokMatch![1]}`);
     await sPage.waitForLoadState('networkidle');
 
-    // Axe on Consent state
-    for (const theme of THEMES) {
-      await setTheme(sPage, theme);
-      for (const width of AXE_WIDTHS) {
-        await sPage.setViewportSize({ width, height: 800 });
-        const crit = await runAxeCheck(sPage, 'sign-consent', theme, width);
-        expect(crit, `sign-consent ${theme}@${width}`).toEqual([]);
+    await test.step('Axe on Consent state (light/dark @ 375/768/1280)', async () => {
+      for (const theme of THEMES) {
+        await setTheme(sPage, theme);
+        for (const width of AXE_WIDTHS) {
+          await sPage.setViewportSize({ width, height: 800 });
+          const crit = await runAxeCheck(sPage, 'sign-consent', theme, width);
+          expect(crit, `sign-consent ${theme}@${width}`).toEqual([]);
+        }
       }
-    }
+    });
 
-    // Keyboard-only consent
-    await sPage.setViewportSize({ width: 1280, height: 800 });
-    await setTheme(sPage, 'light');
-    const consentBox = sPage.getByRole('checkbox');
-    await consentBox.focus();
-    await sPage.keyboard.press('Space');
-    await expect(consentBox).toBeChecked();
-    const reviewDocBtn = sPage.getByRole('button', { name: /Review document/i });
-    await reviewDocBtn.focus();
-    await sPage.keyboard.press('Enter');
+    await test.step('Keyboard-only consent, document review, and typed signature entry', async () => {
+      await sPage.setViewportSize({ width: 1280, height: 800 });
+      await setTheme(sPage, 'light');
+      const consentBox = sPage.getByRole('checkbox');
+      await consentBox.focus();
+      await sPage.keyboard.press('Space');
+      await expect(consentBox).toBeChecked();
+      const reviewDocBtn = sPage.getByRole('button', { name: /Review document/i });
+      await reviewDocBtn.focus();
+      await sPage.keyboard.press('Enter');
 
-    // Step 1 document review -> Continue to signature capture
-    const proceedBtn = sPage.getByRole('button', { name: /Continue to signature/i }).first();
-    await expect(proceedBtn).toBeVisible();
-    await proceedBtn.focus();
-    await sPage.keyboard.press('Enter');
+      // Step 1 document review -> Continue to signature capture
+      const proceedBtn = sPage.getByRole('button', { name: /Continue to signature/i }).first();
+      await expect(proceedBtn).toBeVisible();
+      await proceedBtn.focus();
+      await sPage.keyboard.press('Enter');
 
-    // Step 2: Drawn pad clearly offers typed alternative -> Keyboard switch + typed signature
-    const typedAltBtn = sPage.getByRole('button', { name: 'Switch to typed signature' });
-    await expect(typedAltBtn).toBeVisible();
-    await typedAltBtn.focus();
-    await sPage.keyboard.press('Enter');
+      // Step 2: Drawn pad clearly offers typed alternative -> Keyboard switch + typed signature
+      const typedAltBtn = sPage.getByRole('button', { name: 'Switch to typed signature' });
+      await expect(typedAltBtn).toBeVisible();
+      await typedAltBtn.focus();
+      await sPage.keyboard.press('Enter');
 
-    const typedInput = sPage.getByLabel('Type your full name');
-    await expect(typedInput).toBeFocused().catch(() => typedInput.focus());
-    await typedInput.focus();
-    await sPage.keyboard.type('Jordan Accessibility');
+      const typedInput = sPage.getByLabel('Type your full name');
+      await expect(typedInput).toBeFocused().catch(() => typedInput.focus());
+      await typedInput.focus();
+      await sPage.keyboard.type('Jordan Accessibility');
+    });
 
-    // Axe on Signature capture state
-    for (const theme of THEMES) {
-      await setTheme(sPage, theme);
-      for (const width of AXE_WIDTHS) {
-        await sPage.setViewportSize({ width, height: 800 });
-        const crit = await runAxeCheck(sPage, 'sign-capture-type', theme, width);
-        expect(crit, `sign-capture-type ${theme}@${width}`).toEqual([]);
+    await test.step('Axe on Signature capture state (light/dark @ 375/768/1280)', async () => {
+      for (const theme of THEMES) {
+        await setTheme(sPage, theme);
+        for (const width of AXE_WIDTHS) {
+          await sPage.setViewportSize({ width, height: 800 });
+          const crit = await runAxeCheck(sPage, 'sign-capture-type', theme, width);
+          expect(crit, `sign-capture-type ${theme}@${width}`).toEqual([]);
+        }
       }
-    }
+    });
 
-    await setTheme(sPage, 'light');
-    await sPage.setViewportSize({ width: 1280, height: 800 });
-    await sPage.getByRole('button', { name: 'Confirm & sign' }).focus();
-    await sPage.keyboard.press('Enter');
-    await expect(sPage.getByRole('heading', { name: 'Signature Recorded' })).toBeVisible({ timeout: 20_000 });
+    await test.step('Keyboard confirm & sign + axe on completed state', async () => {
+      await setTheme(sPage, 'light');
+      await sPage.setViewportSize({ width: 1280, height: 800 });
+      await sPage.getByRole('button', { name: 'Confirm & sign' }).focus();
+      await sPage.keyboard.press('Enter');
+      await expect(sPage.getByRole('heading', { name: 'Signature Recorded' })).toBeVisible({ timeout: 20_000 });
 
-    const doneCrit = await runAxeCheck(sPage, 'sign-completed', 'light', 1280);
-    expect(doneCrit).toEqual([]);
+      const doneCrit = await runAxeCheck(sPage, 'sign-completed', 'light', 1280);
+      expect(doneCrit).toEqual([]);
+    });
+
     await signerCtx.close();
   });
 
-  test('Keyboard-only E2E + Focus/ARIA/Landmarks/Charts/Badges/Zoom/Motion/Contrast/Responsive Drawer & Card Collapse', async ({
+  test('Keyboard login, theme contrast, landmarks, focus indicator, reduced motion & dialog Esc/Ctrl+K', async ({
     page,
   }) => {
     // 1. Login validation error association (aria-describedby + focus first invalid) & keyboard login
@@ -545,6 +586,12 @@ test.describe('Section 11E — Accessibility & Responsive Audit', () => {
     await expect(page.locator('dialog[aria-label="Search workspace"][open]')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.locator('dialog[aria-label="Search workspace"][open]')).toHaveCount(0);
+  });
+
+  test('Agreements mobile drawer, card collapse, detail tabs ArrowRight & wizard keyboard validation', async ({
+    page,
+  }) => {
+    await loginAsAlex(page);
 
     // 7. Agreements table: mobile card collapse + row <details> Esc + Tabs ArrowRight + File upload focus
     await page.goto('/app/agreements');
@@ -593,24 +640,32 @@ test.describe('Section 11E — Accessibility & Responsive Audit', () => {
     await filesTab.click();
     await expect(page.locator('input[type="file"]').first()).toBeAttached();
 
-    // 8. Wizard keyboard validation (focus first invalid) + 6-step keyboard progression
+    // 8. Wizard keyboard validation (focus first invalid)
     await page.goto('/app/new');
     await page.waitForLoadState('networkidle');
     await page.getByRole('button', { name: 'Continue' }).focus();
     await page.keyboard.press('Enter');
     await expect(page.locator('#wizard-form-error')).toBeVisible();
     await expect(page.getByLabel('Agreement name')).toBeFocused();
+  });
 
-    // 9. 200% (640px) & 400% (320px) zoom reflow without horizontal scroll
-    for (const zoomWidth of [640, 320]) {
-      await page.setViewportSize({ width: zoomWidth, height: 600 });
-      for (const routePath of ['/landing', '/login', '/', '/app/agreements', '/app/new']) {
-        await page.goto(routePath);
-        await page.waitForLoadState('networkidle');
-        const sw = await page.evaluate(() => document.documentElement.scrollWidth);
-        const iw = await page.evaluate(() => window.innerWidth);
-        expect(sw, `Zoom reflow ${routePath} at ${zoomWidth}px`).toBeLessThanOrEqual(iw + 2);
-      }
+  test.describe('200% (640px) & 400% (320px) zoom reflow without horizontal scroll', () => {
+    for (const routePath of ZOOM_REFLOW_ROUTES) {
+      test(`Zoom reflow on ${routePath} at 640px & 320px`, async ({ page }) => {
+        if (routePath === '/' || routePath.startsWith('/app')) {
+          await loginAsAlex(page);
+        }
+        for (const zoomWidth of [640, 320]) {
+          await test.step(`Zoom width ${zoomWidth}px`, async () => {
+            await page.setViewportSize({ width: zoomWidth, height: 600 });
+            await page.goto(routePath);
+            await page.waitForLoadState('networkidle');
+            const sw = await page.evaluate(() => document.documentElement.scrollWidth);
+            const iw = await page.evaluate(() => window.innerWidth);
+            expect(sw, `Zoom reflow ${routePath} at ${zoomWidth}px`).toBeLessThanOrEqual(iw + 2);
+          });
+        }
+      });
     }
   });
 });
