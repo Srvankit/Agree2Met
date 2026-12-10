@@ -221,7 +221,12 @@ test.describe('Section 11F.5 / 11F.7 / 11F.8 / 11F.10 — Notifications, Reminde
     expect(mainText).toContain(`${sqlMetrics.completionRate}%`);
 
     // Compare Analytics page ('This month' default window)
+    const analyticsResPromise = page.waitForResponse(
+      (r) => r.url().includes('/analytics/overview') && r.request().method() === 'GET' && r.ok(),
+      { timeout: 15_000 },
+    );
     await page.goto('/app/analytics');
+    await analyticsResPromise;
     await expect(page.getByText(/Avg turnaround/i).first()).toBeVisible({ timeout: 15_000 });
     await page.waitForLoadState('networkidle');
     const analyticsText = await page.getByRole('main').textContent();

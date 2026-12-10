@@ -1014,6 +1014,9 @@ export function Supporting({ page }) {
 
       {page === 'analytics' &&
         (() => {
+          if (isAnalyticsReal && loadingAnalytics && !realAnalytics) {
+            return <Skeleton />;
+          }
           const filtered = rows.filter(
             (a) => range === 'This month' || a.created >= '2026-11-20'
           );

@@ -152,7 +152,7 @@ async function main() {
           COUNT(*)::bigint AS total,
           COUNT(*) FILTER (WHERE status = 'COMPLETED')::bigint AS completed,
           COUNT(*) FILTER (WHERE status IN ('PENDING_REVIEW', 'SENT', 'AWAITING_SIGNATURES', 'PARTIALLY_SIGNED'))::bigint AS running,
-          COUNT(*) FILTER (WHERE status IN ('AWAITING_SIGNATURES', 'PARTIALLY_SIGNED'))::bigint AS pending_signatures,
+          COUNT(*) FILTER (WHERE status = 'AWAITING_SIGNATURES')::bigint AS pending_signatures,
           COUNT(*) FILTER (WHERE status = 'EXPIRED')::bigint AS expired,
           COUNT(*) FILTER (WHERE status = 'REJECTED')::bigint AS rejected,
           COUNT(*) FILTER (WHERE status = 'CANCELLED')::bigint AS cancelled,
