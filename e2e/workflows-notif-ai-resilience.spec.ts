@@ -59,6 +59,13 @@ test.describe('Section 11F.5 / 11F.7 / 11F.8 / 11F.10 — Notifications, Reminde
     await detail.selectTab('Reminders');
 
     // Create custom reminder on agreement
+    await page.getByLabel('Recipient type').selectOption('SIGNER');
+    await page
+      .getByLabel('Participant')
+      .selectOption({ label: `Reminder Recipient (${signerEmail})` });
+    await page
+      .getByLabel('Send reminder at')
+      .fill(new Date(Date.now() + 60 * 60 * 1000).toISOString().slice(0, 16));
     const remInput = page.getByLabel(/Reminder message|Note|Title/i).first();
     if (await remInput.isVisible()) {
       await remInput.fill('Follow up on SLA exhibit');

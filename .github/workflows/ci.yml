@@ -267,13 +267,13 @@ jobs:
             server/package-lock.json
             client/package-lock.json
 
-      - name: Install workspace, server, client dependencies & Playwright Chromium
+      - name: Install workspace, server, client dependencies & Playwright browsers
         run: |
           npm ci
           npm ci --prefix server
           npm ci --prefix client
           npm --prefix server run prisma:generate
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium firefox webkit
 
       - name: Run Playwright E2E tests
         run: npm run test:e2e

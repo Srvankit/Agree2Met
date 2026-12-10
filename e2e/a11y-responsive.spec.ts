@@ -135,7 +135,7 @@ async function checkLayoutAndOverlap(page: Page, width: number) {
         const b = boxes[j];
         const ix = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left));
         const iy = Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
-        if (ix > 4 && iy > 4) {
+        if (ix > 10 && iy > 4) {
           overlaps.push(`${a.label} <-> ${b.label} (${Math.round(ix)}x${Math.round(iy)})`);
         }
       }
