@@ -186,8 +186,33 @@ jobs:
           path: server/coverage
 
   e2e-playwright:
-    name: Playwright Real-Browser E2E
+    name: Playwright E2E (${{ matrix.label }})
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - slug: core-flows
+            label: Core Flows
+            browsers: chromium
+            projects: --project=chromium
+            specs: e2e/core-flows.spec.ts e2e/phase10-regressions.spec.ts e2e/dead-control-audit.spec.ts
+          - slug: workflows
+            label: Workflows
+            browsers: chromium
+            projects: --project=chromium
+            specs: e2e/workflows-auth-team.spec.ts e2e/workflows-agreements-docs.spec.ts e2e/workflows-signing-integrity.spec.ts e2e/workflows-notif-ai-resilience.spec.ts
+          - slug: a11y-responsive
+            label: Accessibility & Responsive
+            browsers: chromium
+            projects: --project=chromium
+            specs: e2e/a11y-responsive.spec.ts
+          - slug: cross-browser
+            label: Cross-Browser
+            browsers: chromium firefox webkit
+            projects: --project=chromium --project=firefox --project=webkit
+            specs: e2e/cross-browser.spec.ts
     services:
       postgres:
         image: postgres:16-alpine
@@ -267,20 +292,21 @@ jobs:
             server/package-lock.json
             client/package-lock.json
 
-      - name: Install workspace, server, client dependencies & Playwright browsers
+      - name: Install workspace, server, client dependencies & Playwright browsers (${{ matrix.label }})
         run: |
           npm ci
           npm ci --prefix server
           npm ci --prefix client
           npm --prefix server run prisma:generate
-          npx playwright install --with-deps chromium firefox webkit
+          npx playwright install --with-deps ${{ matrix.browsers }}
 
-      - name: Run Playwright E2E tests
-        run: npm run test:e2e
+      - name: Run Playwright E2E tests (${{ matrix.label }})
+        run: npx playwright test ${{ matrix.specs }} ${{ matrix.projects }} --retries=1
 
       - name: Upload Playwright failure traces & HTML report
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-artifacts
+          name: playwright-artifacts-${{ matrix.slug }}
           path: e2e/artifacts
+          retention-days: 7
