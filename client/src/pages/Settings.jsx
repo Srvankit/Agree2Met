@@ -386,6 +386,11 @@ export function Settings() {
                   <Skeleton />
                 ) : (
                   <form className={s.stack} onSubmit={handleSavePreferences}>
+                    <fieldset
+                      className={s.stack}
+                      disabled={prefSaving}
+                      style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
+                    >
                     <div className={s.notice}>
                       <ShieldAlert size={16} />
                       <span>{securityNotice}</span>
@@ -521,6 +526,7 @@ export function Settings() {
                     <Button type="submit" variant="primary" icon={Save} disabled={prefSaving}>
                       {prefSaving ? 'Saving…' : 'Save preferences'}
                     </Button>
+                    </fieldset>
                   </form>
                 )
               ) : (

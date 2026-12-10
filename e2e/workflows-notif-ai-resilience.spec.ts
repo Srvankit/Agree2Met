@@ -6,6 +6,20 @@ import { SettingsPage } from './pages/SettingsPage.js';
 import { clearMailpit, waitForMailpitMessage } from './helpers/mailpit.js';
 import { testDb } from './helpers/test-db.js';
 
+async function saveNotificationPreferences(page: import('@playwright/test').Page) {
+  const saveBtn = page.getByRole('button', { name: /Save.*preferences/i });
+  const [res] = await Promise.all([
+    page.waitForResponse(
+      (r) => r.url().includes('/notifications/preferences') && r.request().method() === 'PUT',
+      { timeout: 15_000 },
+    ),
+    saveBtn.click(),
+  ]);
+  expect(res.ok()).toBe(true);
+  await expect(saveBtn).toBeEnabled({ timeout: 10_000 });
+  await expect(page.getByText(/preferences saved/i)).toBeVisible({ timeout: 10_000 });
+}
+
 test.describe('Section 11F.5 / 11F.7 / 11F.8 / 11F.10 — Notifications, Reminders, AI, Data Consistency & Resilience UX', () => {
   test('11F.5 Notifications bell/preferences/quiet hours/cadence reminders/cancel clears reminders/deadlines custom reminder', async ({
     page,
@@ -27,19 +41,17 @@ test.describe('Section 11F.5 / 11F.7 / 11F.8 / 11F.10 — Notifications, Reminde
     if (await remEmailCb.isChecked()) {
       await remEmailCb.uncheck();
     }
-    await page.getByRole('button', { name: /Save.*preferences/i }).click();
-    await expect(page.getByText(/preferences saved/i)).toBeVisible({ timeout: 10_000 });
+    await saveNotificationPreferences(page);
 
     // Quiet hours: configure quiet window -> verify saves cleanly
     const qhToggle = page.getByLabel(/Enable quiet hours/i);
     if (!(await qhToggle.isChecked())) {
       await qhToggle.check();
     }
-    await page.getByRole('button', { name: /Save.*preferences/i }).click();
-    await expect(page.getByText(/preferences saved/i)).toBeVisible({ timeout: 10_000 });
+    await saveNotificationPreferences(page);
     await qhToggle.uncheck();
     await remEmailCb.check();
-    await page.getByRole('button', { name: /Save.*preferences/i }).click();
+    await saveNotificationPreferences(page);
 
     // Custom reminder on Detail Reminders tab & Cancel agreement clears pending reminders
     const wiz = new WizardPage(page);
