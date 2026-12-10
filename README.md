@@ -276,7 +276,7 @@ All destructive load, E2E, and recovery commands target **only** the isolated te
 - **Server unit & integration coverage:** `npm --prefix server run test:coverage`
 - **Client unit & component coverage:** `npm --prefix client run test:coverage`
 - **Load & Lighthouse benchmarks (`11D`):** `node --import tsx server/scripts/perf/run-k6-all.ts` (builds k6 & runs scenarios via Docker/binary) and `node ops/perf/run-lighthouse.mjs`
-- **Accessibility, Responsive & Full E2E (`11E` & `11F`):** `npx playwright test` (Playwright global setup manages test API, worker, and client dev/preview servers; visual baseline refresh: `npx playwright test e2e/a11y-responsive.spec.ts --update-snapshots --project=chromium`)
+- **Accessibility, Responsive & Full E2E (`11E` & `11F`):** `npx playwright test` (Playwright global setup manages test API, worker, and client dev/preview servers; Windows visual baseline refresh: `npx playwright test e2e/a11y-responsive.spec.ts -g "Visual regression baselines" --update-snapshots --project=chromium`; Linux CI baselines: see [docs/ACCESSIBILITY_REPORT.md](./docs/ACCESSIBILITY_REPORT.md#32-committed-visual-baseline-snapshots) or trigger `.github/workflows/update-e2e-snapshots.yml`)
 - **Guarded Backup & Restore Drill (`11G.B1`):** `.\ops\recovery\backup-restore-drill.ps1`
 - **Guarded Failure-Injection Drills (`11G.B2`):** `.\ops\recovery\failure-drills.ps1`
 - **Guarded Phase 9 Migration Upgrade Drill (`11G.B4`):** `.\ops\recovery\migration-upgrade-drill.ps1`

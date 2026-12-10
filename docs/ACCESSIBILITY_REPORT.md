@@ -71,15 +71,29 @@ Every public, signing, and authenticated route was measured across `375`, `768`,
 9. `09-agreement-detail-chromium-win32.png` (`1280×800`)
 10. `10-signing-portal-chromium-win32.png` (`1280×800`)
 
-**Baseline Update Procedure:**
+**Baseline Update Procedure (Windows & Linux CI):**
 1. Ensure isolated test DB (`agree2met_test`) has clean seed fixtures (handled automatically by `e2e/global-setup.ts`).
 2. Inspect intentional visual diffs carefully before updating snapshots.
-3. Run:
+3. **Windows baselines (`*-chromium-win32.png`):**
    ```powershell
-   npx playwright test e2e/a11y-responsive.spec.ts -g "Visual regression baselines" --update-snapshots
+   npx playwright test e2e/a11y-responsive.spec.ts -g "Visual regression baselines" --project=chromium --update-snapshots
    ```
-4. Re-run `npx playwright test e2e/a11y-responsive.spec.ts` without `--update-snapshots` to verify green matching.
-5. Commit updated `.png` files under `e2e/a11y-responsive.spec.ts-snapshots/`. Raw failure diffs remain ignored under `e2e/artifacts/`.
+   Re-run without `--update-snapshots` to verify green matching.
+4. **Linux CI baselines (`*-chromium-linux.png`) — Option A (Local pinned Playwright container):**
+   With local Docker infra running (`npm run infra:up`), run the pinned Playwright container matching `@playwright/test@1.65.2` (`mcr.microsoft.com/playwright:v1.65.2-noble`) on the host network (Linux) or `--add-host=host.docker.internal:host-gateway` so fonts and Chromium rendering match Ubuntu CI:
+   ```bash
+   docker run --rm --network host \
+     -v "$(pwd)":/work -w /work \
+     -e NODE_ENV=test \
+     -e DATABASE_URL="postgresql://agree2met:agree2met_dev_pass@localhost:5433/agree2met_test?schema=public" \
+     -e REDIS_URL="redis://localhost:6379/1" \
+     mcr.microsoft.com/playwright:v1.65.2-noble \
+     bash -lc "npx playwright test e2e/a11y-responsive.spec.ts -g 'Visual regression baselines' --project=chromium --update-snapshots"
+   ```
+   *(On Windows/macOS Docker Desktop, run `npm ci` inside a Linux container/tmp volume or use Option B below so native modules such as `argon2` and `@prisma/client` match Linux `glibc`.)*
+5. **Linux CI baselines (`*-chromium-linux.png`) — Option B (Manual CI workflow):**
+   Trigger **Actions -> Update Linux E2E Visual Baselines** ([`.github/workflows/update-e2e-snapshots.yml`](../.github/workflows/update-e2e-snapshots.yml)) on your PR branch via `workflow_dispatch`, download the `e2e-linux-snapshots` artifact, copy `*-chromium-linux.png` into `e2e/a11y-responsive.spec.ts-snapshots/`, and commit them alongside `*-chromium-win32.png`.
+6. Commit updated `.png` files under `e2e/a11y-responsive.spec.ts-snapshots/`. Raw failure diffs remain ignored under `e2e/artifacts/`.
 
 ---
 
