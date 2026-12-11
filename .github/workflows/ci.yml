@@ -2,9 +2,8 @@ name: Agree2Met CI
 
 on:
   push:
-    branches: [main, 'phase/**']
-  pull_request:
     branches: [main]
+  pull_request: {}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
