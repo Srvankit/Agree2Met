@@ -3,6 +3,10 @@
   "version": "1.0.0",
   "private": true,
   "description": "Agree2Met - Digital Agreement Management SaaS Platform",
+  "engines": {
+    "node": ">=24.0.0",
+    "npm": ">=10.0.0"
+  },
   "scripts": {
     "infra:up": "docker-compose up -d",
     "infra:down": "docker-compose down",

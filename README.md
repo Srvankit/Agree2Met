@@ -56,7 +56,7 @@ The local development environment runs containerized backing services defined in
 
 ### Prerequisites
 - [Docker Desktop](https://www.docker.com/) running on Windows / macOS / Linux.
-- [Node.js](https://nodejs.org/) v20+ LTS (or v24).
+- [Node.js](https://nodejs.org/) v24 LTS (`.nvmrc` pins `24`, matching CI and `engines`).
 - npm v10+.
 
 ### Step 1: Clone & Configure Environment Variables

@@ -1,6 +1,10 @@
 {
   "name": "agree2met-client",
   "private": true,
+  "engines": {
+    "node": ">=24.0.0",
+    "npm": ">=10.0.0"
+  },
   "sideEffects": false,
   "type": "module",
   "scripts": {

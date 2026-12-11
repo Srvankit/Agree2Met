@@ -46,6 +46,7 @@
 - [ADR-042: Phase 11 Part 2 Verification Tooling, Load Targets & Visual Snapshot Policy](#adr-042-phase-11-part-2-verification-tooling-load-targets--visual-snapshot-policy)
 - [ADR-043: Separated Liveness/Readiness Probes, End-to-End RequestId Context & DB Outage 503 Semantics](#adr-043-separated-livenessreadiness-probes-end-to-end-requestid-context--db-outage-503-semantics)
 - [ADR-044: Guarded Recovery Drills, Fast-Fail Outbox Recovery & Proposed Phase 12 RPO/RTO Targets](#adr-044-guarded-recovery-drills-fast-fail-outbox-recovery--proposed-phase-12-rporto-targets)
+- [ADR-045: Standardize Runtime & CI on Node.js 24 LTS](#adr-045-standardize-runtime--ci-on-nodejs-24-lts)
 - [Shared Contracts Plan & API Synchronization](#shared-contracts-plan--api-synchronization)
 - [Frontend Service to Backend API Mapping](#frontend-service-to-backend-api-mapping)
 
@@ -813,3 +814,21 @@ Backup/restore, failure-injection, and historical schema upgrade scripts run des
 1. **Fail-Closed Ops Scripts (`ops/recovery/`):** All recovery drills validate `_test` / `-test` naming and non-zero Redis DB index in both PowerShell wrappers and `assertIsolatedTestEnvironment()`, refusing execution on non-test targets unless `-AllowNonTest` / `--allow-non-test` is explicitly supplied.
 2. **Fast-Fail Queueing & Outbox Catch-Up:** Bound BullMQ producer enqueue calls (`enqueueWithFastFail`, `2500ms` timeout + disconnected status check) so Redis outages commit notification outbox rows cleanly without stalling HTTP requests, while `sweepDueDeferredEmails()` recovers stale `PENDING` (`attemptCount: 0`) rows newest-first once Redis returns.
 3. **Phase 12 Recovery Targets:** Based on Section 11G drill timings (2m 23s full restore of 25k agreements + 5,467 objects), adopt **RPO <= 15 minutes** (continuous PostgreSQL WAL/PITR + object versioning) and **RTO <= 30 minutes** (infrastructure restore + smoke check), and track an admin dead-letter inspection UI as a Phase 12 operational deliverable.
+
+---
+
+## ADR-045: Standardize Runtime & CI on Node.js 24 LTS
+
+### Context
+CI workflows originally targeted Node.js 20, which reached End-of-Life (and triggers deprecation warnings from `@aws-sdk/client-s3` requiring Node `>= 22`), while local development and QA verification run on Node.js `24.14.1` LTS. Running different major Node versions between developer machines and GitHub Actions introduces avoidable runtime and dependency divergence.
+
+### Evaluated Alternatives
+1. **Node.js 24 LTS across local, `.nvmrc`, `engines`, and CI (Selected)**
+2. Node.js 22 LTS across local and CI
+
+### Decision
+Standardize on **Node.js 24 LTS** (`>=24.0.0`) across `.nvmrc`, root/client/server `package.json` `engines`, and all GitHub Actions `actions/setup-node` steps (superseding the `Node.js v20 LTS` baseline in ADR-001).
+
+### Consequences
+- All local lint, typecheck, build, unit, and Playwright E2E gates execute on the exact same Node major (`24`) as GitHub Actions.
+- Any future container base images must use `node:24-alpine` / `node:24-slim` (or `mcr.microsoft.com/playwright` matching the Playwright package version).
