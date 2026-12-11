@@ -69,7 +69,7 @@
     "@types/pdf-parse": "^1.1.5",
     "@types/supertest": "^6.0.2",
     "@types/yauzl": "^3.4.0",
-    "@typescript-eslint/eslint-plugin": "^7.18.0",
+    "@typescript-eslint/eslint-plugin": "^8.74.0",
     "@typescript-eslint/parser": "^7.18.0",
     "@vitest/coverage-v8": "^2.1.9",
     "eslint": "^8.57.1",
