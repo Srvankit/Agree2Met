@@ -52,9 +52,12 @@ interface AuditEntry {
 const collectedAudit: AuditEntry[] = [];
 
 async function setTheme(page: Page, theme: 'light' | 'dark') {
-  await page.evaluate((t) => {
+  await page.evaluate(async (t) => {
     localStorage.setItem('agree2met-theme', t);
     document.documentElement.dataset.theme = t;
+    if (typeof document.getAnimations === 'function') {
+      await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
+    }
   }, theme);
 }
 
@@ -519,26 +522,39 @@ test.describe('Section 11E — Accessibility & Responsive Audit', () => {
           return Number(((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)).toFixed(2));
         }
         const cs = getComputedStyle(document.documentElement);
-        const fg = cs.getPropertyValue('--foreground').trim();
-        const muted = cs.getPropertyValue('--muted').trim();
-        const bg = cs.getPropertyValue('--background').trim();
-        const surf = cs.getPropertyValue('--surface').trim();
-        const primary = cs.getPropertyValue('--primary').trim();
+        const fgTokens = ['--foreground', '--muted', '--primary', '--danger', '--warning', '--success', '--info'];
+        const bgTokens = ['--background', '--surface', '--subtle', '--accent', '--danger-bg', '--warning-bg', '--success-bg', '--info-bg'];
+        const tokenPairs: Array<{ pair: string; ratio: number }> = [];
+        for (const fgTok of fgTokens) {
+          for (const bgTok of bgTokens) {
+            tokenPairs.push({
+              pair: `${fgTok} on ${bgTok}`,
+              ratio: ratio(cs.getPropertyValue(fgTok).trim(), cs.getPropertyValue(bgTok).trim()),
+            });
+          }
+        }
         const primaryBtn = document.querySelector('button[class*="primary"]');
         const btnCs = primaryBtn ? getComputedStyle(primaryBtn) : null;
+        const badgeChecks = Array.from(document.querySelectorAll('[class*="badge"]')).map((el) => {
+          const bcs = getComputedStyle(el);
+          return {
+            className: el.className,
+            ratio: ratio(bcs.color, bcs.backgroundColor),
+          };
+        });
         return {
-          fgOnBg: ratio(fg, bg),
-          fgOnSurf: ratio(fg, surf),
-          mutedOnBg: ratio(muted, bg),
-          mutedOnSurf: ratio(muted, surf),
-          primaryOnSurf: ratio(primary, surf),
+          tokenPairs,
           btnTextOnBg: btnCs ? ratio(btnCs.color, btnCs.backgroundColor) : 99,
+          badgeChecks,
         };
       });
-      expect(contrastResults.fgOnBg).toBeGreaterThanOrEqual(4.5);
-      expect(contrastResults.mutedOnBg).toBeGreaterThanOrEqual(4.5);
-      expect(contrastResults.mutedOnSurf).toBeGreaterThanOrEqual(4.5);
-      expect(contrastResults.btnTextOnBg).toBeGreaterThanOrEqual(4.5);
+      for (const tp of contrastResults.tokenPairs) {
+        expect(tp.ratio, `${theme} ${tp.pair}`).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(contrastResults.btnTextOnBg, `${theme} primary button`).toBeGreaterThanOrEqual(4.5);
+      for (const bc of contrastResults.badgeChecks) {
+        expect(bc.ratio, `${theme} badge ${bc.className}`).toBeGreaterThanOrEqual(4.5);
+      }
     }
 
     await setTheme(page, 'light');
