@@ -627,3 +627,17 @@ Real-browser Chromium E2E testing and adding `tsc --noEmit` coverage over `tests
 
 
 
+
+---
+
+## Phase 11 (Part 2 of 2) — QA Part 2 Final Status (`phase/11b-qa-part2`)
+
+### Completed Verification Streams
+- **Section 11.5 (Part 1 Close-Out):** Raised critical-file line/branch coverage to `>= 90%` (`auth.middleware.ts`, `auth.service.ts`, `signing.service.ts`, `file-validator.ts`), recorded missing Part 1 evidence rows (25k-row EXPLAIN plans, ClamAV EICAR scan, fail-closed `SkippedScanner`, 102-route x 7-persona matrix), verified all 9 ReDoS fixes (`< 150 ms` worst-case), documented OWASP ZAP client/API results, and classified `npm audit`. External scanners (`gitleaks`, `osv-scanner`, `trivy`) marked **Cannot verify** where CLI binaries/images were unavailable.
+- **Section 11D (Performance & Load):** Executed `k6` and Node load scenarios at 25,000 agreements, captured top-10 `pg_stat_statements` queries, added query-count N+1 assertions and covering/trigram indexes, verified Lighthouse JS budgets (`<= 250 KB gzip` / `LCP <= 2.5 s` landing), and documented developer-machine bottlenecks honestly in [`docs/PERFORMANCE_REPORT.md`](./docs/PERFORMANCE_REPORT.md).
+- **Section 11E (Accessibility & Responsive):** Verified WCAG 2.2 AA `axe-core` zero critical/serious violations across light/dark themes and `375/768/1280` viewports, keyboard-only flows, responsive geometry (`375..1440 px`), 10 committed visual baselines, and Chromium/Firefox/WebKit smoke tests in [`docs/ACCESSIBILITY_REPORT.md`](./docs/ACCESSIBILITY_REPORT.md). (Manual assistive-technology screen-reader verification marked **Cannot verify**.)
+- **Section 11F (Full E2E Workflows & Acceptance Audit):** Executed all 10 real-browser Playwright E2E workflows (`auth`, `team/tenancy`, `agreements/docs`, `signing/integrity tamper`, `notifications/AI/resilience`, `dead-control-audit`), fixed defects with regressions, pruned tracked E2E artifacts from git, and published [`docs/ACCEPTANCE_AUDIT.md`](./docs/ACCEPTANCE_AUDIT.md) + updated [`docs/TEST_MATRIX.md`](./docs/TEST_MATRIX.md).
+- **Section 11G (Reliability, Backup & Recovery):** Verified guarded `pg_dump -Fc` + S3 mirror backup/restore (`2m 23s`), clean migration upgrade from `phase-09-complete` (`67/67` audit chains intact), separated `/health/live` & `/health/ready`, end-to-end `requestId` tracing into BullMQ/worker logs, and all 8 live failure-injection drills (`ops/recovery/failure-drills.ps1`), remediating Redis outbox hang, un-swept `PENDING` deliveries, PDF queue outage handling, and `authenticate` DB-outage `401` masking. Published [`docs/RELIABILITY_REPORT.md`](./docs/RELIABILITY_REPORT.md).
+
+### Deployment Readiness Note (Pre-Phase 12)
+Phase 12 deployment has **not** started. Owner infrastructure/product decisions and unresolved pre-production items (hosting/budget, domain, production email/ClamAV/AI providers, Google OAuth, billing, legal counsel review, admin dead-letter queue UI, and Linux staging latency/SIGTERM verification) remain gated on Phase 12 readiness review.

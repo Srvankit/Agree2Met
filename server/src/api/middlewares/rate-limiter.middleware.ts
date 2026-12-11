@@ -17,7 +17,11 @@ export const globalRateLimiter = rateLimit({
     );
   },
   skip: (req) => {
-    return env.NODE_ENV === 'test' || req.path === '/api/v1/health' || req.path === '/health';
+    return (
+      (env.NODE_ENV === 'test' && req.headers['x-test-rate-limit'] !== 'true') ||
+      req.path === '/api/v1/health' ||
+      req.path === '/health'
+    );
   },
 });
 
@@ -91,7 +95,7 @@ export const pdfGenerationRateLimiter = rateLimit({
     );
   },
   skip: (req) => {
-    return (req as any).headers['x-skip-rate-limit'] === 'true';
+    return env.NODE_ENV === 'test' && (req as any).headers['x-skip-rate-limit'] === 'true';
   },
 });
 

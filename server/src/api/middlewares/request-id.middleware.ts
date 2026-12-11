@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import crypto from 'crypto';
+import { runWithRequestId } from '../../utils/request-context.js';
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -16,5 +17,5 @@ export function requestIdMiddleware(req: Request, res: Response, next: NextFunct
 
   req.id = requestId;
   res.setHeader('X-Request-Id', requestId);
-  next();
+  runWithRequestId(requestId, () => next());
 }

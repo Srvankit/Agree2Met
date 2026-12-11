@@ -141,7 +141,11 @@ export async function request<T = any>(
       const retryAfterSeconds = retryHeader && /^\d+$/.test(retryHeader.trim())
         ? Number(retryHeader.trim())
         : undefined;
-      throw new ApiError(errorMsg, response.status, errorCode, details, retryAfterSeconds);
+      const formattedMsg =
+        response.status === 429 && retryAfterSeconds && !/retry|second|minute/i.test(errorMsg)
+          ? `${errorMsg} (Retry after ${retryAfterSeconds}s)`
+          : errorMsg;
+      throw new ApiError(formattedMsg, response.status, errorCode, details, retryAfterSeconds);
     }
 
     return data;
@@ -228,8 +232,16 @@ export const apiClient = {
     request<T>(endpoint, { method: 'PUT', body, ...(headers ? { headers } : {}) }),
   patch: <T = any>(endpoint: string, body?: unknown, headers?: Record<string, string>) =>
     request<T>(endpoint, { method: 'PATCH', body, ...(headers ? { headers } : {}) }),
-  delete: <T = any>(endpoint: string, headers?: Record<string, string>) =>
-    request<T>(endpoint, headers ? { method: 'DELETE', headers } : { method: 'DELETE' }),
+  delete: <T = any>(endpoint: string, optionsOrHeaders?: Record<string, any>) => {
+    if (optionsOrHeaders && ('body' in optionsOrHeaders || 'headers' in optionsOrHeaders)) {
+      return request<T>(endpoint, {
+        method: 'DELETE',
+        ...(optionsOrHeaders['body'] !== undefined ? { body: optionsOrHeaders['body'] } : {}),
+        ...(optionsOrHeaders['headers'] ? { headers: optionsOrHeaders['headers'] } : {}),
+      });
+    }
+    return request<T>(endpoint, optionsOrHeaders ? { method: 'DELETE', headers: optionsOrHeaders } : { method: 'DELETE' });
+  },
   getHealth: () => request('/health'),
   sendTestEmail: (to: string, subject: string) =>
     request('/dev/test-email', { method: 'POST', body: { to, subject } }),

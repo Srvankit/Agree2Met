@@ -14,6 +14,7 @@ export interface EmailOptions {
   text?: string;
   from?: string;
   deliveryId?: string;
+  requestId?: string;
 }
 
 export class EmailService {

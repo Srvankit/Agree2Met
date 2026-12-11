@@ -1,8 +1,15 @@
 import pino from 'pino';
 import { env } from '../config/env.js';
+import { getRequestId } from './request-context.js';
 
 export const logger = pino({
-  level: env.NODE_ENV === 'test' ? 'silent' : env.NODE_ENV === 'development' ? 'debug' : 'info',
+  level:
+    process.env.LOG_LEVEL ||
+    (env.NODE_ENV === 'test' ? 'silent' : env.NODE_ENV === 'development' ? 'debug' : 'info'),
+  mixin() {
+    const requestId = getRequestId();
+    return requestId ? { requestId } : {};
+  },
   redact: {
     paths: [
       'req.headers.cookie',

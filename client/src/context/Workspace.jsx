@@ -32,6 +32,37 @@ export function WorkspaceProvider({ children }) {
   const navigate = useNavigate();
   const currentData = useRef(data);
 
+  const applySessionToWorkspace = useCallback((session) => {
+    setProfile({
+      display_name: session.display_name || session.name,
+      avatar_url: session.avatar_url || '',
+    });
+    const orgs =
+      Array.isArray(session.organizations) && session.organizations.length > 0
+        ? session.organizations
+        : null;
+    const saved = load();
+    const targetOrgId =
+      isServiceReal('auth') && (!saved.org || saved.org === 'studio' || saved.org === 'northstar')
+        ? ''
+        : saved.org || currentData.current.org;
+    const matchedOrg = orgs ? orgs.find((o) => o.id === targetOrgId) || orgs[0] : null;
+    const resolvedRole = matchedOrg?.role || session.role || 'Owner';
+    setUser({ ...session, role: resolvedRole });
+    setData((d) => {
+      const orgMap = orgs ? Object.fromEntries(orgs.map((o) => [o.id, o.name])) : d.organization;
+      const activeOrg = orgs ? orgs.find((o) => o.id === d.org) || orgs[0] : null;
+      return {
+        ...d,
+        profile: { name: session.name, email: session.email },
+        organization: orgMap,
+        demoRole: activeOrg?.role || session.role || 'Owner',
+        org: activeOrg?.id || d.org,
+        orgName: activeOrg?.name || d.orgName,
+      };
+    });
+  }, []);
+
   useEffect(() => {
     try {
       const loaded = load();
@@ -60,18 +91,7 @@ export function WorkspaceProvider({ children }) {
     // If real session exists, restore it seamlessly
     authService.getSession().then((session) => {
       if (session) {
-        setUser(session);
-        setProfile({
-          display_name: session.display_name || session.name,
-          avatar_url: session.avatar_url || '',
-        });
-        setData((d) => ({
-          ...d,
-          profile: { name: session.name, email: session.email },
-          demoRole: session.role || 'Owner',
-          org: session.organizations?.[0]?.id || d.org,
-          orgName: session.organizations?.[0]?.name || d.orgName,
-        }));
+        applySessionToWorkspace(session);
       } else if (isServiceReal('auth')) {
         setUser(null);
       }
@@ -80,7 +100,7 @@ export function WorkspaceProvider({ children }) {
         setUser(null);
       }
     });
-  }, []);
+  }, [applySessionToWorkspace]);
 
   useEffect(() => {
     if (ready && !error) {
@@ -143,20 +163,33 @@ export function WorkspaceProvider({ children }) {
     const res = await authService.login(email, password);
     const session = await authService.getSession().catch(() => null);
     const activeUser = session || res.user;
-    setUser(activeUser);
-    setProfile({
-      display_name: activeUser.display_name || activeUser.name,
-      avatar_url: activeUser.avatar_url || '',
-    });
-    update((d) => ({
-      ...d,
-      profile: { name: activeUser.name, email: activeUser.email },
-      demoRole: activeUser.role || 'Owner',
-      org: activeUser.organizations?.[0]?.id || d.org,
-      orgName: activeUser.organizations?.[0]?.name || d.orgName,
-    }));
+    applySessionToWorkspace(activeUser);
     setToast('Signed in successfully');
     return activeUser;
+  }
+
+  async function refreshSession() {
+    const session = await authService.getSession().catch(() => null);
+    if (session) {
+      applySessionToWorkspace(session);
+    }
+    return session;
+  }
+
+  async function switchOrg(newOrgId) {
+    const matchedOrg = user?.organizations?.find((o) => o.id === newOrgId);
+    update((d) => ({
+      ...d,
+      org: newOrgId,
+      orgName: matchedOrg?.name || d.organization?.[newOrgId] || d.orgName,
+      demoRole: matchedOrg?.role || d.demoRole,
+    }));
+    if (user && matchedOrg?.role) {
+      setUser((u) => (u ? { ...u, role: matchedOrg.role } : u));
+    }
+    aiService.clearCache();
+    notificationsService.clearCache();
+    await query.invalidateQueries();
   }
 
   async function logout() {
@@ -226,6 +259,8 @@ export function WorkspaceProvider({ children }) {
         setProfile,
         login,
         logout,
+        refreshSession,
+        switchOrg,
         switchRole,
         editAgreement,
         reset,
@@ -241,7 +276,7 @@ export function WorkspaceProvider({ children }) {
     >
       {children}
       {toast && (
-        <div role="status" className={uiStyles.toast}>
+        <div role="status" aria-live="polite" aria-atomic="true" className={uiStyles.toast}>
           <CheckCircle2 size={18} />
           {toast}
           <IconButton icon={X} label="Dismiss" onClick={() => setToast('')} />

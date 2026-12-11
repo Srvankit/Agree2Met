@@ -201,6 +201,7 @@ export interface ListAgreementsParams {
   q?: string;
   status?: string;
   categoryId?: string;
+  archived?: boolean;
   from?: string;
   to?: string;
   sortBy?: 'createdAt' | 'title' | 'status' | 'expirationDate' | 'referenceNumber' | 'relevance';
@@ -281,6 +282,7 @@ export const agreementsService = {
     else if (params?.search) query.set('search', params.search);
     if (params?.status) query.set('status', params.status);
     if (params?.categoryId) query.set('categoryId', params.categoryId);
+    if (params?.archived !== undefined) query.set('archived', String(params.archived));
     if (params?.from) query.set('from', params.from);
     if (params?.to) query.set('to', params.to);
     if (params?.sortBy) query.set('sortBy', params.sortBy);

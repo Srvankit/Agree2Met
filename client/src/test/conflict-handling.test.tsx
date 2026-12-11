@@ -83,13 +83,8 @@ describe('Wizard Conflict Resolution (All 3 Paths)', () => {
     const saveDraftBtn = screen.getByRole('button', { name: /save draft/i });
     fireEvent.click(saveDraftBtn);
 
-    // Modal should now be open
-    await waitFor(() => {
-      expect(screen.getByText(/Concurrent Modification Conflict/i)).toBeDefined();
-    });
-
     // Click "Keep my version as new draft"
-    const keepBtn = screen.getByRole('button', { name: /keep my version as new draft/i });
+    const keepBtn = await screen.findByRole('button', { name: /keep my version as new draft/i });
     fireEvent.click(keepBtn);
 
     await waitFor(() => {
@@ -139,12 +134,8 @@ describe('Wizard Conflict Resolution (All 3 Paths)', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: /save draft/i }));
 
-    await waitFor(() => {
-      expect(screen.getByText(/Concurrent Modification Conflict/i)).toBeDefined();
-    });
-
-    // Click "Reload latest…"
-    const reloadBtn = screen.getByRole('button', { name: /reload latest…/i });
+    // Wait for the dialog to become accessible before interacting with it.
+    const reloadBtn = await screen.findByRole('button', { name: /reload latest…/i });
     fireEvent.click(reloadBtn);
 
     // Confirmation step is displayed
@@ -198,12 +189,8 @@ describe('Wizard Conflict Resolution (All 3 Paths)', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: /save draft/i }));
 
-    await waitFor(() => {
-      expect(screen.getByText(/Concurrent Modification Conflict/i)).toBeDefined();
-    });
-
     // Click "Overwrite server version…"
-    const overwriteBtn = screen.getByRole('button', { name: /overwrite server version…/i });
+    const overwriteBtn = await screen.findByRole('button', { name: /overwrite server version…/i });
     fireEvent.click(overwriteBtn);
 
     // Confirmation screen shows what will be lost
@@ -228,5 +215,51 @@ describe('Wizard Conflict Resolution (All 3 Paths)', () => {
       );
       expect(mockToast).toHaveBeenCalledWith('Server version overwritten with local edits');
     });
+  });
+
+  it('Autosave 409 conflict opens conflict modal cleanly via draftRef without throwing cur ReferenceError', async () => {
+    const initialServer = {
+      id: 'agr-autosave-conflict',
+      title: 'Autosave Initial Title',
+      rowVersion: 1,
+      clauses: [{ sectionNumber: '1.0', title: 'Scope', content: 'Initial scope', isMandatory: true, displayOrder: 1 }],
+      parties: [{ name: 'Alex', email: 'alex@agree2met.com', role: 'PRIMARY', signingSequence: 1 }],
+      paymentTerms: { totalAmount: 1000, paymentSchedule: 'MILESTONE', milestones: [] },
+    };
+
+    vi.spyOn(agreementsService, 'isWriteReal').mockReturnValue(true);
+    const getByIdSpy = vi
+      .spyOn(agreementsService, 'getAgreementById')
+      .mockResolvedValueOnce(initialServer as any)
+      .mockResolvedValueOnce({ ...initialServer, rowVersion: 2, title: 'Updated Elsewhere' } as any);
+
+    const autosaveSpy = vi.spyOn(agreementsService, 'autosaveAgreement').mockRejectedValueOnce({
+      statusCode: 409,
+      code: 'CONCURRENT_MODIFICATION',
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <Wizard edit="agr-autosave-conflict" />
+      </QueryClientProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByDisplayValue('Autosave Initial Title')).toBeDefined();
+    });
+
+    fireEvent.change(screen.getByDisplayValue('Autosave Initial Title'), {
+      target: { value: 'Autosave Edited Title' },
+    });
+
+    await waitFor(
+      () => {
+        expect(autosaveSpy).toHaveBeenCalledTimes(1);
+        expect(screen.getByText(/Conflict detected/i)).toBeDefined();
+        expect(screen.getByText(/Concurrent Modification Conflict/i)).toBeDefined();
+        expect(getByIdSpy).toHaveBeenCalledTimes(2);
+      },
+      { timeout: 6000 }
+    );
   });
 });

@@ -18,11 +18,23 @@ export default defineConfig({
     screenshot: 'on',
     video: 'off',
     headless: true,
+    ...(process.env.PW_TIMEZONE_ID ? { timezoneId: process.env.PW_TIMEZONE_ID } : {}),
+    ...(process.env.PW_LOCALE ? { locale: process.env.PW_LOCALE } : {}),
   },
   projects: [
     {
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      name: 'firefox',
+      testMatch: /cross-browser\.spec\.ts/,
+      use: { ...devices['Desktop Firefox'] },
+    },
+    {
+      name: 'webkit',
+      testMatch: /cross-browser\.spec\.ts/,
+      use: { ...devices['Desktop Safari'] },
     },
   ],
   webServer: [

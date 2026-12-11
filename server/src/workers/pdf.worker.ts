@@ -7,7 +7,7 @@
  */
 
 import crypto from 'crypto';
-import puppeteer, { Browser } from 'puppeteer';
+import puppeteer, { Browser, BrowserContext, Page } from 'puppeteer';
 import { PDFDocument } from 'pdf-lib';
 import { Worker, Job } from 'bullmq';
 import { redis } from '../config/redis.js';
@@ -16,10 +16,11 @@ import { env } from '../config/env.js';
 import { storageService } from '../services/storage.service.js';
 import { auditService } from '../services/audit.service.js';
 import { notificationService } from '../services/notification.service.js';
-import { PDF_GENERATION_QUEUE, getBullmqPrefixOption, pdfGenerationQueue } from '../queues/index.js';
+import { PDF_GENERATION_QUEUE, getBullmqPrefixOption, enqueuePdfGeneration } from '../queues/index.js';
 import { generateAgreementPdfHtml } from '../templates/agreement-pdf.template.js';
 import { logger } from '../utils/logger.js';
 import { escapeHtml } from '../utils/html.js';
+import { runWithRequestId } from '../utils/request-context.js';
 
 export interface PdfGenerationJobData {
   documentId: string;
@@ -28,17 +29,86 @@ export interface PdfGenerationJobData {
   agreementVersionId: string;
   requestedBy: string;
   templateVersion?: string;
+  requestId?: string;
 }
 
 export class PdfGenerationService {
+  private activeBrowser: Browser | null = null;
+  private browserLaunchPromise: Promise<Browser> | null = null;
+  private activeRenders = 0;
+  private idleCloseTimer: NodeJS.Timeout | null = null;
+
+  private clearIdleCloseTimer() {
+    if (this.idleCloseTimer) {
+      clearTimeout(this.idleCloseTimer);
+      this.idleCloseTimer = null;
+    }
+  }
+
+  private scheduleIdleClose() {
+    this.clearIdleCloseTimer();
+    this.idleCloseTimer = setTimeout(() => {
+      if (this.activeRenders === 0) {
+        void this.closeBrowser();
+      }
+    }, 15_000);
+    this.idleCloseTimer.unref();
+  }
+
+  private async getSharedBrowser(puppeteerArgs: string[]): Promise<Browser> {
+    this.clearIdleCloseTimer();
+    if (this.activeBrowser && this.activeBrowser.connected) {
+      return this.activeBrowser;
+    }
+    if (this.browserLaunchPromise) {
+      return this.browserLaunchPromise;
+    }
+
+    const launchPromise = puppeteer
+      .launch({
+        headless: true,
+        args: puppeteerArgs,
+      })
+      .then((browser) => {
+        this.activeBrowser = browser;
+        browser.once('disconnected', () => {
+          if (this.activeBrowser === browser) {
+            this.activeBrowser = null;
+          }
+        });
+        return browser;
+      })
+      .finally(() => {
+        if (this.browserLaunchPromise === launchPromise) {
+          this.browserLaunchPromise = null;
+        }
+      });
+
+    this.browserLaunchPromise = launchPromise;
+    return launchPromise;
+  }
+
+  public async closeBrowser(): Promise<void> {
+    this.clearIdleCloseTimer();
+    const browser = this.activeBrowser;
+    this.activeBrowser = null;
+    if (browser) {
+      await browser.close().catch((err) => logger.error({ err }, 'Error closing shared Chromium browser'));
+    }
+  }
+
   /**
-   * Hardened HTML to PDF rendering using Puppeteer.
+   * Hardened HTML to PDF rendering using Puppeteer with isolated per-job browser contexts
+   * over a shared reusable Chromium process (auto-restarted if disconnected/crashed).
    */
   public async renderHtmlToPdf(
     html: string,
     metadata: { referenceNumber: string; versionNumber: number; contentHash: string }
   ): Promise<Buffer> {
     let browser: Browser | null = null;
+    let context: BrowserContext | null = null;
+    let page: Page | null = null;
+    this.activeRenders += 1;
     try {
       const allowNoSandbox = env.PDF_ALLOW_NO_SANDBOX;
       const isProd = env.NODE_ENV === 'production';
@@ -64,12 +134,9 @@ export class PdfGenerationService {
         puppeteerArgs.push('--no-sandbox');
       }
 
-      browser = await puppeteer.launch({
-        headless: true,
-        args: puppeteerArgs,
-      });
-
-      const page = await browser.newPage();
+      browser = await this.getSharedBrowser(puppeteerArgs);
+      context = await browser.createBrowserContext();
+      page = await context.newPage();
 
       // Security Hardening 1: Disable JavaScript execution in the document
       await page.setJavaScriptEnabled(false);
@@ -115,9 +182,32 @@ export class PdfGenerationService {
       });
 
       return Buffer.from(pdfUint8Array);
+    } catch (err) {
+      // If Chromium crashed or disconnected mid-render, drop the handle so the next job launches a fresh browser.
+      const msg = err instanceof Error ? err.message : String(err);
+      if (
+        browser &&
+        (!browser.connected ||
+          /Target closed|Session closed|Protocol error|Connection closed|Browser closed|disconnected|EPIPE|ECONNRESET/i.test(
+            msg,
+          ))
+      ) {
+        if (this.activeBrowser === browser) {
+          this.activeBrowser = null;
+        }
+        await browser.close().catch(() => {});
+      }
+      throw err;
     } finally {
-      if (browser) {
-        await browser.close().catch((err) => logger.error({ err }, 'Error closing Chromium browser'));
+      if (page) {
+        await page.close().catch(() => {});
+      }
+      if (context) {
+        await context.close().catch((err) => logger.error({ err }, 'Error closing Chromium browser context'));
+      }
+      this.activeRenders = Math.max(0, this.activeRenders - 1);
+      if (this.activeRenders === 0) {
+        this.scheduleIdleClose();
       }
     }
   }
@@ -422,11 +512,12 @@ export class PdfGenerationService {
    * Recovers COMPLETED agreements whose EXECUTED_PDF failed or was not yet queued.
    */
   public async recoverMissingExecutedPdfs(): Promise<{ recoveredCount: number }> {
+    const staleCutoff = new Date(Date.now() - 60_000);
     const failedDocs = await prisma.agreementDocument.findMany({
       where: {
         documentType: 'EXECUTED_PDF',
-        status: 'FAILED',
         agreement: { status: 'COMPLETED', deletedAt: null },
+        OR: [{ status: 'FAILED' }, { status: 'PENDING', createdAt: { lte: staleCutoff } }],
       },
       take: 25,
     });
@@ -438,7 +529,7 @@ export class PdfGenerationService {
         data: { status: 'PENDING', errorCode: null, errorMessage: null },
       });
 
-      await pdfGenerationQueue.add(
+      await enqueuePdfGeneration(
         'generate-executed-pdf',
         {
           documentId: doc.id,
@@ -466,23 +557,34 @@ export const pdfGenerationService = new PdfGenerationService();
 export function createPdfWorker(): Worker<PdfGenerationJobData> {
   const worker = new Worker<PdfGenerationJobData>(
     PDF_GENERATION_QUEUE,
-    async (job: Job<PdfGenerationJobData>) => {
-      return pdfGenerationService.processJob(job);
-    },
-    {
-      connection: redis,
-      ...getBullmqPrefixOption(),
-      concurrency: 2, // Concurrency limit 2 to prevent memory spikes
-    }
+    async (job: Job<PdfGenerationJobData>) =>
+      runWithRequestId(job.data.requestId, async () => pdfGenerationService.processJob(job)),
+      {
+        connection: redis,
+        ...getBullmqPrefixOption(),
+        concurrency: 3, // Bounded concurrency reusing shared Chromium process
+        lockDuration: 30000,
+        stalledInterval: 15000,
+      }
   );
 
   worker.on('completed', (job: Job<PdfGenerationJobData>) => {
-    logger.info({ jobId: job.id, documentId: job.data.documentId }, 'PDF job completed');
+    logger.info({ jobId: job.id, documentId: job.data.documentId, requestId: job.data?.requestId }, 'PDF job completed');
   });
 
   worker.on('failed', (job: Job<PdfGenerationJobData> | undefined, error: Error) => {
-    logger.error({ jobId: job?.id, documentId: job?.data.documentId, error }, 'PDF job failed');
+    logger.error({ jobId: job?.id, documentId: job?.data.documentId, requestId: job?.data?.requestId, error }, 'PDF job failed');
   });
+
+  worker.on('closed', () => {
+    void pdfGenerationService.closeBrowser();
+  });
+
+  const originalClose = worker.close.bind(worker);
+  worker.close = async (force?: boolean) => {
+    await originalClose(force);
+    await pdfGenerationService.closeBrowser();
+  };
 
   return worker;
 }

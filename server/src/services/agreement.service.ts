@@ -175,10 +175,11 @@ export class AgreementService {
     const limit = query.limit || 10;
     const skip = (page - 1) * limit;
 
+    const showArchived = Boolean((query as any).archived);
     const where: any = {
       organizationId,
       deletedAt: null,
-      isArchived: false,
+      isArchived: showArchived,
     };
 
     if (query.status) {
@@ -210,35 +211,24 @@ export class AgreementService {
             FROM agreements a2
             WHERE a2.organization_id = ${organizationId}::uuid
               AND a2.deleted_at IS NULL
-              AND a2.is_archived = false
+              AND a2.is_archived = ${showArchived}
               AND (
                 a2.title ILIKE ${ilikePattern} ESCAPE '\'
                 OR a2.reference_number ILIKE ${ilikePattern} ESCAPE '\'
               )
             UNION
-            SELECT p.agreement_id AS id
-            FROM agreement_parties p
-            INNER JOIN agreements ax ON ax.id = p.agreement_id
+            SELECT pm.agreement_id AS id
+            FROM (
+              SELECT agreement_id FROM agreement_parties WHERE name ILIKE ${ilikePattern} ESCAPE '\'
+              UNION
+              SELECT agreement_id FROM agreement_parties WHERE company_name ILIKE ${ilikePattern} ESCAPE '\'
+              UNION
+              SELECT agreement_id FROM agreement_parties WHERE email ILIKE ${ilikePattern} ESCAPE '\'
+            ) AS pm
+            INNER JOIN agreements ax ON ax.id = pm.agreement_id
             WHERE ax.organization_id = ${organizationId}::uuid
               AND ax.deleted_at IS NULL
-              AND ax.is_archived = false
-              AND p.name ILIKE ${ilikePattern} ESCAPE '\'
-            UNION
-            SELECT p.agreement_id AS id
-            FROM agreement_parties p
-            INNER JOIN agreements ax ON ax.id = p.agreement_id
-            WHERE ax.organization_id = ${organizationId}::uuid
-              AND ax.deleted_at IS NULL
-              AND ax.is_archived = false
-              AND p.company_name ILIKE ${ilikePattern} ESCAPE '\'
-            UNION
-            SELECT p.agreement_id AS id
-            FROM agreement_parties p
-            INNER JOIN agreements ax ON ax.id = p.agreement_id
-            WHERE ax.organization_id = ${organizationId}::uuid
-              AND ax.deleted_at IS NULL
-              AND ax.is_archived = false
-              AND p.email ILIKE ${ilikePattern} ESCAPE '\'
+              AND ax.is_archived = ${showArchived}
           ) AS matched_ids
           LIMIT 5001
         `;
@@ -384,11 +374,9 @@ export class AgreementService {
       return null;
     }
 
-    // Attach verified cryptographic audit trail
-    const auditTrail = await auditService.getAuditTrail(agreementId);
-
-    // Get count of historical versions, documents, and reviewer responses
-    const [versionCount, documents, reviewResponses] = await Promise.all([
+    // Attach verified cryptographic audit trail alongside versions, documents, and reviewer responses in parallel
+    const [auditTrail, versionCount, documents, reviewResponses] = await Promise.all([
+      auditService.getAuditTrail(agreementId),
       prisma.agreementVersion.count({
         where: { agreementId },
       }),
@@ -525,11 +513,12 @@ export class AgreementService {
       displayOrder: c.displayOrder || index + 1,
     }));
 
+    // Allocate sequential reference number outside the long multi-table transaction
+    // so concurrent creates in the same org do not serialize behind the counter row lock.
+    const referenceNumber = await referenceNumberService.getNextReferenceNumber(organizationId);
+
     // 4. Atomic Transaction for Agreement Creation
     const created = await prisma.$transaction(async (tx) => {
-      // Generate sequential reference number
-      const referenceNumber = await referenceNumberService.getNextReferenceNumber(organizationId, tx);
-
       // Create agreement record
       const agreement = await tx.agreement.create({
         data: {
@@ -1260,9 +1249,9 @@ export class AgreementService {
       throw new NotFoundError('Source agreement not found.');
     }
 
-    return prisma.$transaction(async (tx) => {
-      const referenceNumber = await referenceNumberService.getNextReferenceNumber(organizationId, tx);
+    const referenceNumber = await referenceNumberService.getNextReferenceNumber(organizationId);
 
+    return prisma.$transaction(async (tx) => {
       const newAgreement = await tx.agreement.create({
         data: {
           referenceNumber,

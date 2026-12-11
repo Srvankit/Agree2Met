@@ -8,8 +8,8 @@ import {
   PenLine,
   Activity,
 } from 'lucide-react';
-import { Button } from '../components/demo/ui';
-import { Logo } from '../components/demo/Shell';
+import { uiStyles } from '../components/demo/ui';
+import { Logo } from '../components/demo/Logo';
 import { ActivityChart, StatusDonut } from '../components/demo/Charts';
 import { useWorkspace } from '../context/Workspace';
 import { aiDisclaimer } from '../domain/lifecycle';
@@ -43,14 +43,13 @@ export function Landing() {
         <div className={s.eyebrow}>A better way to agree</div>
         <h1>Agree2Met</h1>
         <p>From the first draft to the final signature. A clear, considered home for all your agreements.</p>
-        <div className={s.flex} style={{ justifyContent: 'center' }}>
-          <Link to="/register">
-            <Button variant="primary" icon={ArrowRight}>
-              Create your account
-            </Button>
+        <div className={s.flex} style={{ justifyContent: 'center', flexWrap: 'wrap' }}>
+          <Link to="/register" className={`${uiStyles.button} ${uiStyles.primary}`}>
+            <ArrowRight size={16} />
+            Create your account
           </Link>
-          <Link to="/">
-            <Button>Explore the workspace</Button>
+          <Link to="/" className={uiStyles.button}>
+            Explore the workspace
           </Link>
         </div>
       </section>

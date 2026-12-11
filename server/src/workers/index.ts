@@ -14,9 +14,13 @@ const pdfWorker = createPdfWorker();
 const integrityWorker = createIntegrityWorker();
 const cronWorker = createCronWorker();
 
-registerCronSchedules().catch((err) => {
-  logger.error({ err }, 'Failed to register BullMQ repeatable cron schedules');
-});
+registerCronSchedules()
+  .then(() => {
+    logger.info('Worker runtime & BullMQ cron schedules ready');
+  })
+  .catch((err) => {
+    logger.error({ err }, 'Failed to register BullMQ repeatable cron schedules');
+  });
 
 async function handleShutdown(signal: string) {
   logger.info(`Received ${signal}. Shutting down worker process gracefully...`);

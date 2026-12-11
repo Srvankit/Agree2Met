@@ -580,7 +580,7 @@ export function AI({ compact = false, onCloseDrawer = null }) {
         </div>
 
         {!settingsLoading && !aiEnabled && (
-          <div className={s.notice} role="alert" style={{ borderColor: '#f59e0b', background: '#fffbeb' }}>
+          <div className={s.notice} role="alert" style={{ borderColor: 'var(--warning)', background: 'var(--warning-bg)', color: 'var(--foreground)' }}>
             <ShieldAlert size={18} />
             <div style={{ flex: 1 }}>
               <strong>AI Assistant is disabled for this organization.</strong>

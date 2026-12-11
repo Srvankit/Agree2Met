@@ -191,35 +191,88 @@ export function AgreementTable({
   if (!rows.length) return <EmptyState />;
 
   return (
-    <div className={s.tableWrap}>
-      <table className={s.table}>
-        <thead>
-          <tr>
-            {selectable && (
-              <th>
-                <input
-                  className={s.check}
-                  type="checkbox"
-                  aria-label="Select all agreements"
-                  checked={rows.every((a) => selected.includes(a.id))}
-                  onChange={(e) => onSelect(e.target.checked ? rows.map((a) => a.id) : [])}
-                />
-              </th>
-            )}
-            <th>Agreement name</th>
-            {!compact && <th>Category</th>}
-            <th>Status</th>
-            <th>Parties</th>
-            {!compact && <th>Value</th>}
-            <th>{compact ? 'Last updated' : 'Deadline'}</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((a) => (
-            <tr key={a.id}>
+    <>
+      <div className={`${s.tableWrap} ${s.tableDesktop}`}>
+        <table className={s.table}>
+          <thead>
+            <tr>
               {selectable && (
+                <th>
+                  <input
+                    className={s.check}
+                    type="checkbox"
+                    aria-label="Select all agreements"
+                    checked={rows.every((a) => selected.includes(a.id))}
+                    onChange={(e) => onSelect(e.target.checked ? rows.map((a) => a.id) : [])}
+                  />
+                </th>
+              )}
+              <th>Agreement name</th>
+              {!compact && <th>Category</th>}
+              <th>Status</th>
+              <th className={compact ? s.hideTablet : ''}>Parties</th>
+              {!compact && <th>Value</th>}
+              <th>{compact ? 'Last updated' : 'Deadline'}</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((a) => (
+              <tr key={a.id}>
+                {selectable && (
+                  <td>
+                    <input
+                      className={s.check}
+                      type="checkbox"
+                      aria-label={`Select ${a.title}`}
+                      checked={selected.includes(a.id)}
+                      onChange={(e) =>
+                        onSelect(
+                          e.target.checked ? [...selected, a.id] : selected.filter((x) => x !== a.id)
+                        )
+                      }
+                    />
+                  </td>
+                )}
                 <td>
+                  <AgreementLink id={a.id} className={s.tableTitle}>
+                    <span className={s.fileIcon}>
+                      <FileText />
+                    </span>
+                    <div>
+                      <strong>{a.title}</strong>
+                      <div className={s.reference}>{a.referenceNumber || a.id}</div>
+                    </div>
+                  </AgreementLink>
+                </td>
+                {!compact && <td className={s.muted}>{a.category}</td>}
+                <td>
+                  <Badge status={a.status} />
+                </td>
+                <td className={compact ? s.hideTablet : ''}>
+                  <div className={s.flex}>
+                    {(a.parties || []).slice(0, 2).map((p) => (
+                      <Avatar key={p.email || p.name} name={p.name} />
+                    ))}
+                  </div>
+                </td>
+                {!compact && <td>{money(a.value)}</td>}
+                <td className={s.muted}>{dateLabel(compact ? a.created : a.deadline)}</td>
+                <td>
+                  <AgreementActions agreement={a} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className={s.mobileCards}>
+        {rows.map((a) => (
+          <article key={a.id} className={s.mobileCard}>
+            <div className={s.between}>
+              <div className={s.flex} style={{ minWidth: 0 }}>
+                {selectable && (
                   <input
                     className={s.check}
                     type="checkbox"
@@ -231,39 +284,25 @@ export function AgreementTable({
                       )
                     }
                   />
-                </td>
-              )}
-              <td>
-                <AgreementLink id={a.id} className={s.tableTitle}>
-                  <span className={s.fileIcon}>
-                    <FileText />
-                  </span>
+                )}
+                <AgreementLink id={a.id} className={s.tableTitle} style={{ minWidth: 0 }}>
                   <div>
                     <strong>{a.title}</strong>
                     <div className={s.reference}>{a.referenceNumber || a.id}</div>
                   </div>
                 </AgreementLink>
-              </td>
-              {!compact && <td className={s.muted}>{a.category}</td>}
-              <td>
-                <Badge status={a.status} />
-              </td>
-              <td>
-                <div className={s.flex}>
-                  {(a.parties || []).slice(0, 2).map((p) => (
-                    <Avatar key={p.email || p.name} name={p.name} />
-                  ))}
-                </div>
-              </td>
-              {!compact && <td>{money(a.value)}</td>}
-              <td className={s.muted}>{dateLabel(compact ? a.created : a.deadline)}</td>
-              <td>
-                <AgreementActions agreement={a} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+              </div>
+              <AgreementActions agreement={a} />
+            </div>
+            <div className={s.between} style={{ flexWrap: 'wrap' }}>
+              <Badge status={a.status} />
+              <span className={s.muted} style={{ fontSize: 11 }}>
+                {compact ? dateLabel(a.created) : `${a.category} · ${dateLabel(a.deadline)}`}
+              </span>
+            </div>
+          </article>
+        ))}
+      </div>
+    </>
   );
 }

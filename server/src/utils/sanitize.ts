@@ -11,18 +11,19 @@ const BLOCK_TAGS = ['script', 'style', 'iframe', 'object', 'embed', 'applet'];
 const SELF_CONTAINED_PATTERNS = [
   /<link\b[^>]*>/gi,
   /<meta\b[^>]*>/gi,
-  /on\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, // onmouseover, onclick, onload, etc.
+  /\bon\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, // onmouseover, onclick, onload, etc.
   /javascript\s*:[^"'>]*/gi,
   /data\s*:[^"'>]*/gi,
   /vbscript\s*:[^"'>]*/gi,
 ];
 
-function stripTagWithBodyLinear(html: string, tag: string): string {
+export function stripTagWithBodyLinear(html: string, tag: string): string {
   const openToken = `<${tag}`;
   const closeToken = `</${tag}`;
   let cursor = 0;
   let result = '';
   const lower = html.toLowerCase();
+  let noMoreCloseTags = false;
 
   while (cursor < html.length) {
     const startIdx = lower.indexOf(openToken, cursor);
@@ -42,9 +43,14 @@ function stripTagWithBodyLinear(html: string, tag: string): string {
     if (openEndIdx === -1) {
       break;
     }
+    if (noMoreCloseTags) {
+      cursor = openEndIdx + 1;
+      continue;
+    }
     const closeIdx = lower.indexOf(closeToken, openEndIdx + 1);
     if (closeIdx === -1) {
-      // Unclosed tag: drop just the opening tag cleanly
+      // No closing tag anywhere after openEndIdx: skip all future closeToken scans in O(N)
+      noMoreCloseTags = true;
       cursor = openEndIdx + 1;
       continue;
     }

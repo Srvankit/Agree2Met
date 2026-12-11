@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { deleteAccount } from '../services/account.functions';
 import { userService } from '../services/userService';
+import { authService } from '../services/authService';
 import { useWorkspace } from '../context/Workspace';
 import { Button, Input, Modal } from '../components/demo/ui';
 import s from './pages.module.css';
@@ -19,10 +20,25 @@ export function Account() {
   const [open, setOpen] = useState(false);
   const [confirmation, setConfirmation] = useState('');
   const [deletePassword, setDeletePassword] = useState('');
+  const [sessions, setSessions] = useState([]);
+  const [sessionsLoading, setSessionsLoading] = useState(false);
 
-  // Load real profile on mount
+  const loadSessions = async () => {
+    setSessionsLoading(true);
+    try {
+      const res = await authService.getSessions();
+      setSessions(res?.sessions || []);
+    } catch {
+      setSessions([]);
+    } finally {
+      setSessionsLoading(false);
+    }
+  };
+
+  // Load real profile & active sessions on mount
   useEffect(() => {
     let active = true;
+    loadSessions();
     async function loadRealProfile() {
       try {
         const data = await userService.getProfile();
@@ -223,6 +239,61 @@ export function Account() {
           </form>
         </section>
       </div>
+
+      <section className={s.panel} style={{ marginTop: 18 }}>
+        <div className={`${s.panelHead} ${s.between}`}>
+          <h2>Active sessions</h2>
+          <Button variant="ghost" disabled={sessionsLoading} onClick={loadSessions}>
+            {sessionsLoading ? 'Loading…' : 'Refresh'}
+          </Button>
+        </div>
+        <div className={`${s.panelBody} ${s.stack}`}>
+          {sessions.length === 0 ? (
+            <p className={s.muted}>No active sessions found.</p>
+          ) : (
+            sessions.map((sess) => (
+              <div
+                key={sess.id}
+                className={s.between}
+                style={{ borderBottom: '1px solid var(--border)', paddingBottom: 10, gap: 12, flexWrap: 'wrap' }}
+              >
+                <div>
+                  <b>{sess.userAgent || 'Browser session'}</b>
+                  {sess.isCurrent && (
+                    <span className={s.muted} style={{ marginLeft: 8, fontWeight: 600 }}>
+                      (Current session)
+                    </span>
+                  )}
+                  <p className={s.muted}>
+                    IP: {sess.ipAddress || 'unknown'} · Started{' '}
+                    {sess.createdAt ? new Date(sess.createdAt).toLocaleString() : 'recently'}
+                  </p>
+                </div>
+                {!sess.isCurrent && (
+                  <Button
+                    variant="danger"
+                    disabled={busy}
+                    onClick={async () => {
+                      setBusy(true);
+                      try {
+                        await authService.revokeSession(sess.id);
+                        toast('Session revoked');
+                        await loadSessions();
+                      } catch (e) {
+                        setError(e?.message || 'Failed to revoke session');
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    Revoke session
+                  </Button>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+      </section>
 
       <section className={s.quickActions}>
         <Button variant="danger" onClick={() => setOpen(true)}>

@@ -63,6 +63,93 @@ describe('Sub-Phase 8B/8C — Timezone/DST Helpers & Notification Event Catalogu
     expect(noDefer).toBeNull();
   });
 
+  it('handles day/month boundaries and DST transitions across UTC, Asia/Kolkata, America/Los_Angeles, and Pacific/Auckland', () => {
+    const cases = [
+      // Month boundary Jan 31 -> Feb 1 in UTC
+      {
+        tz: 'UTC',
+        base: new Date('2026-01-31T23:30:00.000Z'),
+        offsetDays: 1,
+        sendHour: 9,
+        expectedDateKey: '2026-02-01',
+        expectedUtc: '2026-02-01T09:00:00.000Z',
+      },
+      // Month boundary in Asia/Kolkata (UTC+05:30): 2026-01-31T20:00Z is already 2026-02-01 01:30 IST
+      {
+        tz: 'Asia/Kolkata',
+        base: new Date('2026-01-31T20:00:00.000Z'),
+        offsetDays: 1,
+        sendHour: 9,
+        expectedDateKey: '2026-02-02',
+        expectedUtc: '2026-02-02T03:30:00.000Z',
+      },
+      // America/Los_Angeles spring-forward (2026-03-08 02:00 PST -> 03:00 PDT)
+      {
+        tz: 'America/Los_Angeles',
+        base: new Date('2026-03-07T17:00:00.000Z'), // 09:00 PST
+        offsetDays: 2,
+        sendHour: 9,
+        expectedDateKey: '2026-03-09',
+        expectedUtc: '2026-03-09T16:00:00.000Z', // 09:00 PDT (UTC-7)
+      },
+      // America/Los_Angeles fall-back (2026-11-01 02:00 PDT -> 01:00 PST)
+      {
+        tz: 'America/Los_Angeles',
+        base: new Date('2026-10-31T16:00:00.000Z'), // 09:00 PDT
+        offsetDays: 2,
+        sendHour: 9,
+        expectedDateKey: '2026-11-02',
+        expectedUtc: '2026-11-02T17:00:00.000Z', // 09:00 PST (UTC-8)
+      },
+      // Pacific/Auckland spring-forward (2026-09-27 02:00 NZST -> 03:00 NZDT)
+      {
+        tz: 'Pacific/Auckland',
+        base: new Date('2026-09-26T21:00:00.000Z'), // 2026-09-27 09:00 NZDT? Wait: 2026-09-26 21:00Z = Sep 27 10:00 NZDT (after 02:00 jump)
+        offsetDays: 1,
+        sendHour: 9,
+        expectedDateKey: '2026-09-28',
+        expectedUtc: '2026-09-27T20:00:00.000Z', // Sep 28 09:00 NZDT (UTC+13)
+      },
+      // Pacific/Auckland fall-back (2026-04-05 03:00 NZDT -> 02:00 NZST) & month boundary
+      {
+        tz: 'Pacific/Auckland',
+        base: new Date('2026-04-04T20:00:00.000Z'), // Apr 5 08:00 NZST? Wait: 2026-04-04T20:00Z is Apr 5 08:00 NZST (after 03:00 fall-back)
+        offsetDays: 1,
+        sendHour: 9,
+        expectedDateKey: '2026-04-06',
+        expectedUtc: '2026-04-05T21:00:00.000Z', // Apr 6 09:00 NZST (UTC+12)
+      },
+    ];
+
+    for (const c of cases) {
+      const scheduled = addCalendarDaysAtHourInTz(c.base, c.offsetDays, c.sendHour, c.tz);
+      expect(scheduled.toISOString(), `${c.tz} UTC`).toBe(c.expectedUtc);
+      const local = getLocalTimeParts(scheduled, c.tz);
+      expect(local.dateKey, `${c.tz} dateKey`).toBe(c.expectedDateKey);
+      expect(local.hour, `${c.tz} hour`).toBe(c.sendHour);
+    }
+
+    // Quiet hours end across UTC, Asia/Kolkata, America/Los_Angeles, Pacific/Auckland
+    const aucklandQuiet = computeQuietHoursDeferral(new Date('2026-09-26T11:30:00.000Z'), {
+      timezone: 'Pacific/Auckland', // 2026-09-26 23:30 NZST -> wakes at 2026-09-27 07:00 NZDT (after 02:00->03:00 DST jump!)
+      quietHoursEnabled: true,
+      quietHoursStart: '22:00',
+      quietHoursEnd: '07:00',
+    });
+    expect(aucklandQuiet).not.toBeNull();
+    expect(getLocalTimeParts(aucklandQuiet!, 'Pacific/Auckland').hour).toBe(7);
+    expect(aucklandQuiet!.toISOString()).toBe('2026-09-26T18:00:00.000Z'); // 07:00 NZDT (UTC+13)
+
+    const istOutside = computeQuietHoursDeferral(new Date('2026-01-31T20:00:00.000Z'), {
+      timezone: 'Asia/Kolkata', // 01:30 IST -> inside 22:00..07:00
+      quietHoursEnabled: true,
+      quietHoursStart: '22:00',
+      quietHoursEnd: '07:00',
+    });
+    expect(istOutside).not.toBeNull();
+    expect(istOutside!.toISOString()).toBe('2026-02-01T01:30:00.000Z'); // 07:00 IST (UTC+5:30)
+  });
+
   it('exposes the typed 15-event notification catalogue and enforces relative-path deep link validation', () => {
     expect(NOTIFICATION_EVENT_TYPES).toHaveLength(15);
     for (const evt of NOTIFICATION_EVENT_TYPES) {

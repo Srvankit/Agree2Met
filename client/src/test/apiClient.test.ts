@@ -145,4 +145,24 @@ describe('apiClient', () => {
       ),
     ).rejects.toMatchObject({ name: 'AbortError' });
   });
+
+  it('sends JSON body on DELETE without leaking body/headers objects into HTTP headers', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ success: true, data: { deleted: true } }),
+    } as any);
+
+    await apiClient.delete('/users/account', {
+      body: { confirmation: 'DELETE', password: 'SecretPassword@1' },
+    });
+
+    const callInit = (global.fetch as any).mock.calls[0][1];
+    expect(callInit.method).toBe('DELETE');
+    expect(callInit.body).toBe(JSON.stringify({ confirmation: 'DELETE', password: 'SecretPassword@1' }));
+    expect(callInit.headers['Content-Type']).toBe('application/json');
+    expect(callInit.headers['X-CSRF-Token']).toBe('test-csrf-token');
+    expect(callInit.headers['body']).toBeUndefined();
+    expect(callInit.headers['headers']).toBeUndefined();
+  });
 });

@@ -56,7 +56,7 @@ The local development environment runs containerized backing services defined in
 
 ### Prerequisites
 - [Docker Desktop](https://www.docker.com/) running on Windows / macOS / Linux.
-- [Node.js](https://nodejs.org/) v20+ LTS (or v24).
+- [Node.js](https://nodejs.org/) v24 LTS (`.nvmrc` pins `24`, matching CI and `engines`).
 - npm v10+.
 
 ### Step 1: Clone & Configure Environment Variables
@@ -262,3 +262,21 @@ npm --prefix server run ai:eval
 | **QA & Test Plan** | Test pyramid, isolated `_test` guardrails, sleep-ban policy, v8 coverage targets, and CI quality gates. | [docs/TEST_PLAN.md](./docs/TEST_PLAN.md) |
 | **Test & Traceability Matrix** | Module-to-test traceability mapping across unit, integration, authz, security, client, and E2E suites. | [docs/TEST_MATRIX.md](./docs/TEST_MATRIX.md) |
 | **Security Test Report** | Findings, remediations, SAST/secret/license checks, OWASP ZAP baseline results, and Part 1 verification evidence. | [docs/SECURITY_TEST_REPORT.md](./docs/SECURITY_TEST_REPORT.md) |
+| **Performance & Load Report** | k6 load scenarios, Postgres top-10 `pg_stat_statements` EXPLAIN plans, query-count guards, Lighthouse budgets, and bottleneck fixes. | [docs/PERFORMANCE_REPORT.md](./docs/PERFORMANCE_REPORT.md) |
+| **Accessibility & Responsive Report** | WCAG 2.2 AA `axe-core` audit, keyboard-only E2E, responsive layout verification (`375..1440px`), cross-browser results, and known limitations. | [docs/ACCESSIBILITY_REPORT.md](./docs/ACCESSIBILITY_REPORT.md) |
+| **Acceptance Audit** | Complete traceability across Phases 3–10 & Modules A–L mapping acceptance criteria to named tests and gaps. | [docs/ACCEPTANCE_AUDIT.md](./docs/ACCEPTANCE_AUDIT.md) |
+| **Reliability & Recovery Report** | Backup/restore drill timings & RPO/RTO targets, 8 live failure drills, health probes, `requestId` queue traces, and `phase-09-complete` migration upgrade drill. | [docs/RELIABILITY_REPORT.md](./docs/RELIABILITY_REPORT.md) |
+
+---
+
+## Running Phase 11 QA & Recovery Suites
+
+All destructive load, E2E, and recovery commands target **only** the isolated test stack (`agree2met_test`, Redis DB `/1`–`/2`, `agree2met-test` bucket) with Docker services (`postgres`, `redis`, `storage`, `mailpit`, `clamav`) running.
+
+- **Server unit & integration coverage:** `npm --prefix server run test:coverage`
+- **Client unit & component coverage:** `npm --prefix client run test:coverage`
+- **Load & Lighthouse benchmarks (`11D`):** `node --import tsx server/scripts/perf/run-k6-all.ts` (builds k6 & runs scenarios via Docker/binary) and `node ops/perf/run-lighthouse.mjs`
+- **Accessibility, Responsive & Full E2E (`11E` & `11F`):** `npx playwright test` (Playwright global setup manages test API, worker, and client dev/preview servers; Windows visual baseline refresh: `npx playwright test e2e/a11y-responsive.spec.ts -g "Visual regression baselines" --update-snapshots --project=chromium`; Linux CI baselines: see [docs/ACCESSIBILITY_REPORT.md](./docs/ACCESSIBILITY_REPORT.md#32-committed-visual-baseline-snapshots) or trigger `.github/workflows/update-e2e-snapshots.yml`)
+- **Guarded Backup & Restore Drill (`11G.B1`):** `.\ops\recovery\backup-restore-drill.ps1`
+- **Guarded Failure-Injection Drills (`11G.B2`):** `.\ops\recovery\failure-drills.ps1`
+- **Guarded Phase 9 Migration Upgrade Drill (`11G.B4`):** `.\ops\recovery\migration-upgrade-drill.ps1`

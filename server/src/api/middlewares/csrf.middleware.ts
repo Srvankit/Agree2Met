@@ -10,7 +10,7 @@ export function csrfMiddleware(req: Request, res: Response, next: NextFunction):
   }
 
   // Exempt health checks
-  if (req.path === '/api/v1/health' || req.path === '/health') {
+  if (req.path.startsWith('/api/v1/health') || req.path.startsWith('/health')) {
     return next();
   }
 

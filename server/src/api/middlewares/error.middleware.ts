@@ -4,6 +4,22 @@ import { sendError } from '../../utils/response.js';
 import { logger } from '../../utils/logger.js';
 import { ZodError } from 'zod';
 
+const PRISMA_AVAILABILITY_CODES = new Set(['P1001', 'P1002', 'P1008', 'P1017', 'P2024', '57P01', 'E57P01']);
+
+export function isDatabaseAvailabilityError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const anyErr = err as any;
+  const errCode = anyErr.code;
+  const message = typeof anyErr.message === 'string' ? anyErr.message : '';
+  return (
+    anyErr.name === 'PrismaClientInitializationError' ||
+    (typeof errCode === 'string' && PRISMA_AVAILABILITY_CODES.has(errCode)) ||
+    /Can't reach database server|Timed out fetching a new connection|Connection terminated unexpectedly|Server has closed the connection|terminating connection due to administrator command/i.test(
+      message,
+    )
+  );
+}
+
 export function errorHandlerMiddleware(
   err: Error,
   req: Request,
@@ -46,6 +62,26 @@ export function errorHandlerMiddleware(
   // Handle Multer upload limits (e.g. file size exceeded)
   if ((err as any).name === 'MulterError' || (err as any).code === 'LIMIT_FILE_SIZE') {
     sendError(res, 'FILE_TOO_LARGE', 'Uploaded file exceeds the maximum allowed size of 2MB.', 400);
+    return;
+  }
+
+  // Handle Database connection / pool / availability errors cleanly without leaking connection strings
+  const errCode = (err as any)?.code;
+  if (isDatabaseAvailabilityError(err)) {
+    logger.error({ err, reqId: req.id, url: req.url }, 'Database availability failure');
+    sendError(res, 'SERVICE_UNAVAILABLE', 'Database service is temporarily unavailable. Please try again shortly.', 503);
+    return;
+  }
+
+  // Handle Object Storage (S3) network/availability errors without leaking internal endpoints
+  if (
+    (err as any)?.$metadata !== undefined ||
+    errCode === 'ECONNREFUSED' ||
+    err.name === 'TimeoutError' ||
+    /S3ServiceException|UnknownEndpoint|NetworkingError/i.test(err.name || '')
+  ) {
+    logger.error({ err, reqId: req.id, url: req.url }, 'Storage/upstream dependency failure');
+    sendError(res, 'SERVICE_UNAVAILABLE', 'Storage service is temporarily unavailable. Please try again shortly.', 503);
     return;
   }
 

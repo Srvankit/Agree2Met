@@ -387,6 +387,9 @@ export function Detail({ id }) {
           title="Agreement not found"
           text={error || 'It may have been deleted or belongs to another workspace.'}
         >
+          {error && isReal && (
+            <Button onClick={loadRealDetail}>Retry</Button>
+          )}
           <AppLink page="agreements">Back to agreements</AppLink>
         </EmptyState>
       </main>
@@ -897,7 +900,7 @@ export function Detail({ id }) {
             </div>
             <div className={s.panelBody}>
               {a.finalizingDocument && (
-                <div className={s.notice} style={{ marginBottom: 14 }}>
+                <div className={s.notice} role="status" aria-live="polite" style={{ marginBottom: 14 }}>
                   Finalizing document — executed PDF with Certificate of Completion is currently being compiled.
                 </div>
               )}
@@ -2008,11 +2011,51 @@ export function Detail({ id }) {
       <Modal open={invite} onClose={() => setInvite(false)} title="Invite a party">
         <form
           className={s.stack}
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
-            if (isReal) {
-              toast('Available in an upcoming release');
-              setInvite(false);
+            if (isReal && realAgreement) {
+              setBusy(true);
+              try {
+                const updatedParties = [
+                  ...(realAgreement.parties || []).map((p, idx) => ({
+                    name: p.name,
+                    companyName: p.companyName || null,
+                    email: p.email,
+                    phone: p.phone || null,
+                    role: p.role || 'SIGNER',
+                    partyType: p.partyType || 'COUNTERPARTY',
+                    signingSequence: p.signingSequence || idx + 1,
+                  })),
+                  {
+                    name: name.trim(),
+                    email: email.trim().toLowerCase(),
+                    role: 'SIGNER',
+                    partyType: 'COUNTERPARTY',
+                    signingSequence: (realAgreement.parties?.length || 0) + 1,
+                  },
+                ];
+                await agreementsService.updateAgreement(
+                  id,
+                  {
+                    title: realAgreement.title,
+                    description: realAgreement.description || null,
+                    categoryId: realAgreement.category?.id || realAgreement.categoryId,
+                    signingOrder: realAgreement.signingOrder || 'PARALLEL',
+                    parties: updatedParties,
+                    expectedRowVersion: realAgreement.rowVersion || 1,
+                  },
+                  data.org
+                );
+                toast('Party added to draft agreement');
+                setInvite(false);
+                setName('');
+                setEmail('');
+                await loadRealDetail();
+              } catch (err) {
+                toast(err?.message || 'Failed to add party');
+              } finally {
+                setBusy(false);
+              }
               return;
             }
             editAgreement(
@@ -2035,10 +2078,10 @@ export function Detail({ id }) {
           />
           <p className={s.muted}>
             {isReal
-              ? 'Available in an upcoming release.'
+              ? 'Adds this participant to the draft so they receive an invitation when you send for signature.'
               : 'Demo invitation only; no email is sent.'}
           </p>
-          <Button type="submit" variant="primary" icon={Send}>
+          <Button type="submit" variant="primary" icon={Send} disabled={busy}>
             Invite
           </Button>
         </form>

@@ -8,6 +8,7 @@ import { attachmentService } from '../services/attachment.service.js';
 import { integrityService } from '../services/integrity.service.js';
 import { pdfGenerationService } from './pdf.worker.js';
 import { logger } from '../utils/logger.js';
+import { runWithRequestId } from '../utils/request-context.js';
 
 export const JOB_SWEEP_EXPIRED = 'sweep-expired-invitations';
 export const JOB_RECOVER_PDFS = 'recover-missing-executed-pdfs';
@@ -90,33 +91,34 @@ export async function registerCronSchedules(): Promise<void> {
 export function createCronWorker(): Worker {
   const worker = new Worker(
     CRON_SCHEDULER_QUEUE,
-    async (job: Job) => {
-      if (job.name === JOB_SWEEP_EXPIRED) {
-        return collaborationService.sweepExpiredInvitations();
-      }
-      if (job.name === JOB_RECOVER_PDFS) {
-        return pdfGenerationService.recoverMissingExecutedPdfs();
-      }
-      if (job.name === JOB_DUE_REMINDERS) {
-        return reminderService.processDueReminders();
-      }
-      if (job.name === JOB_SWEEP_NOTIFICATIONS) {
-        const deferred = await notificationService.sweepDueDeferredEmails();
-        const digest = await notificationService.processDailyDigests();
-        return { deferred, digest };
-      }
-      if (job.name === JOB_RETENTION_PURGE) {
-        return notificationService.purgeOldRecords(90);
-      }
-      if (job.name === JOB_PURGE_ATTACHMENTS) {
-        return attachmentService.purgeExpiredDeletedAttachments(100);
-      }
-      if (job.name === JOB_ROLLING_INTEGRITY_CHECK) {
-        return integrityService.runRollingCompletedIntegrityChecks(15);
-      }
-      logger.warn({ jobName: job.name, jobId: job.id }, 'Unhandled cron job name');
-      return { skipped: true };
-    },
+    async (job: Job) =>
+      runWithRequestId(`cron:${job.name}:${job.id}`, async () => {
+        if (job.name === JOB_SWEEP_EXPIRED) {
+          return collaborationService.sweepExpiredInvitations();
+        }
+        if (job.name === JOB_RECOVER_PDFS) {
+          return pdfGenerationService.recoverMissingExecutedPdfs();
+        }
+        if (job.name === JOB_DUE_REMINDERS) {
+          return reminderService.processDueReminders();
+        }
+        if (job.name === JOB_SWEEP_NOTIFICATIONS) {
+          const deferred = await notificationService.sweepDueDeferredEmails();
+          const digest = await notificationService.processDailyDigests();
+          return { deferred, digest };
+        }
+        if (job.name === JOB_RETENTION_PURGE) {
+          return notificationService.purgeOldRecords(90);
+        }
+        if (job.name === JOB_PURGE_ATTACHMENTS) {
+          return attachmentService.purgeExpiredDeletedAttachments(100);
+        }
+        if (job.name === JOB_ROLLING_INTEGRITY_CHECK) {
+          return integrityService.runRollingCompletedIntegrityChecks(15);
+        }
+        logger.warn({ jobName: job.name, jobId: job.id }, 'Unhandled cron job name');
+        return { skipped: true };
+      }),
     {
       connection: redis,
       ...getBullmqPrefixOption(),

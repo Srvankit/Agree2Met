@@ -56,7 +56,7 @@ export function Supporting({ page }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [role, setRole] = useState('Member');
+  const [role, setRole] = useState('MEMBER');
   const [editing, setEditing] = useState(null);
   const [tab, setTab] = useState('All');
   const [range, setRange] = useState('This month');
@@ -494,6 +494,7 @@ export function Supporting({ page }) {
                   overflow: 'hidden',
                 }}
                 role="progressbar"
+                aria-label="Organization storage quota usage"
                 aria-valuenow={storageUsage.percentUsed}
                 aria-valuemin={0}
                 aria-valuemax={100}
@@ -806,31 +807,33 @@ export function Supporting({ page }) {
 
             if (view === 'Calendar') {
               return (
-                <div className={s.calendar}>
-                  {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
-                    <div className={s.calendarHeader} key={day}>
-                      {day}
-                    </div>
-                  ))}
-                  {Array.from({ length: new Date(year, month, 1).getDay() }, (_, i) => (
-                    <div key={`blank${i}`} className={s.calendarCell} />
-                  ))}
-                  {Array.from({ length: new Date(year, month + 1, 0).getDate() }, (_, i) => {
-                    const day = i + 1;
-                    const key = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-                    return (
-                      <div key={day} className={s.calendarCell}>
+                <div className={s.tableWrap}>
+                  <div className={s.calendar}>
+                    {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
+                      <div className={s.calendarHeader} key={day}>
                         {day}
-                        {deadlineEvents
-                          .filter((ev) => ev.dateKey === key)
-                          .map((ev) => (
-                            <AgreementLink key={ev.id} id={ev.agreementId} title={ev.title}>
-                              {ev.title}
-                            </AgreementLink>
-                          ))}
                       </div>
-                    );
-                  })}
+                    ))}
+                    {Array.from({ length: new Date(year, month, 1).getDay() }, (_, i) => (
+                      <div key={`blank${i}`} className={s.calendarCell} />
+                    ))}
+                    {Array.from({ length: new Date(year, month + 1, 0).getDate() }, (_, i) => {
+                      const day = i + 1;
+                      const key = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                      return (
+                        <div key={day} className={s.calendarCell}>
+                          {day}
+                          {deadlineEvents
+                            .filter((ev) => ev.dateKey === key)
+                            .map((ev) => (
+                              <AgreementLink key={ev.id} id={ev.agreementId} title={ev.title}>
+                                {ev.title}
+                              </AgreementLink>
+                            ))}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               );
             }
@@ -1011,6 +1014,9 @@ export function Supporting({ page }) {
 
       {page === 'analytics' &&
         (() => {
+          if (isAnalyticsReal && loadingAnalytics && !realAnalytics) {
+            return <Skeleton />;
+          }
           const filtered = rows.filter(
             (a) => range === 'This month' || a.created >= '2026-11-20'
           );
@@ -1039,10 +1045,13 @@ export function Supporting({ page }) {
                                   background: 'none',
                                   border: 'none',
                                   padding: 0,
+                                  minWidth: 24,
+                                  minHeight: 24,
                                   cursor: 'pointer',
                                   display: 'inline-flex',
                                   alignItems: 'center',
-                                  color: 'var(--muted-foreground, #64748b)',
+                                  justifyContent: 'center',
+                                  color: 'var(--muted)',
                                 }}
                               >
                                 <Info size={13} />
@@ -1111,11 +1120,13 @@ export function Supporting({ page }) {
               <>
                 {realMembers.map((member) => {
                   const mName =
+                    member.name ||
                     member.user?.profile?.displayName ||
                     `${member.user?.profile?.firstName || ''} ${member.user?.profile?.lastName || ''}`.trim() ||
+                    member.email ||
                     member.user?.email ||
                     'Team Member';
-                  const mEmail = member.user?.email || '';
+                  const mEmail = member.email || member.user?.email || '';
                   const mRole = member.role;
                   const isOwner = mRole === 'OWNER';
 

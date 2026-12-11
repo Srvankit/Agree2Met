@@ -1,11 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { ArrowRight, Mail, Eye, EyeOff } from 'lucide-react';
 import { useWorkspace } from '../context/Workspace';
 import { authService } from '../services/authService';
 import { isFullDemoMode } from '../services/serviceMode';
 import { Button, Input, IconButton } from '../components/demo/ui';
-import { Logo } from '../components/demo/Shell';
+import { Logo } from '../components/demo/Logo';
 import s from './pages.module.css';
 
 export function passwordStrength(password) {
@@ -30,20 +30,27 @@ export function Auth({ mode = 'login' }) {
   const [show, setShow] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [showResendBtn, setShowResendBtn] = useState(false);
+  const formRef = useRef(null);
 
   const register = mode === 'register';
   const reset = mode === 'reset-password';
   const forgot = mode === 'forgot-password';
   const verify = mode === 'verify-email';
 
-  // Get token from URL query parameter
+  // Avoid reading window.location during SSR initial render to prevent hydration mismatch
   const getTokenFromUrl = () => {
     if (typeof window === 'undefined') return '';
     const params = new URLSearchParams(window.location.search);
     return params.get('token') || '';
   };
 
-  const [token, setToken] = useState(getTokenFromUrl);
+  const getSafeRedirect = () => {
+    if (typeof window === 'undefined') return '/';
+    const redir = new URLSearchParams(window.location.search).get('redirect') || '';
+    return redir.startsWith('/') && !redir.startsWith('//') ? redir : '/';
+  };
+
+  const [token, setToken] = useState('');
 
   useEffect(() => {
     setError('');
@@ -166,7 +173,12 @@ export function Auth({ mode = 'login' }) {
         try {
           await login(email.trim(), password);
           toast('Signed in to Agree2Met');
-          navigate({ to: '/' });
+          const nextDest = getSafeRedirect();
+          if (nextDest !== '/' && typeof window !== 'undefined') {
+            window.location.assign(nextDest);
+          } else {
+            navigate({ to: '/' });
+          }
         } catch (loginErr) {
           if (loginErr?.code === 'EMAIL_NOT_VERIFIED') {
             setShowResendBtn(true);
@@ -182,6 +194,10 @@ export function Auth({ mode = 'login' }) {
       }
     } catch (e) {
       setError(e.message ?? 'Something went wrong. Please try again.');
+      requestAnimationFrame(() => {
+        const firstInput = formRef.current?.querySelector('input:invalid, input');
+        if (firstInput && typeof firstInput.focus === 'function') firstInput.focus();
+      });
     } finally {
       setBusy(false);
     }
@@ -228,7 +244,7 @@ export function Auth({ mode = 'login' }) {
         )}
 
         {error && (
-          <div role="alert" className={s.error}>
+          <div id="auth-form-error" role="alert" className={s.error}>
             {error}
             {showResendBtn && (
               <div style={{ marginTop: '0.75rem' }}>
@@ -250,13 +266,25 @@ export function Auth({ mode = 'login' }) {
           </div>
         )}
 
-        <form className={s.stack} onSubmit={submit}>
+        <form
+          ref={formRef}
+          className={s.stack}
+          onSubmit={submit}
+          onInvalid={(e) => {
+            const firstInvalid = formRef.current?.querySelector('input:invalid, select:invalid, textarea:invalid');
+            if (firstInvalid === e.target && typeof firstInvalid.focus === 'function') {
+              firstInvalid.focus();
+            }
+          }}
+        >
           {register && (
             <Input
               label="Full name"
               autoComplete="name"
               value={name}
               required
+              aria-invalid={Boolean(error) || undefined}
+              aria-describedby={error ? 'auth-form-error' : undefined}
               onChange={(e) => setName(e.target.value)}
             />
           )}
@@ -268,6 +296,8 @@ export function Auth({ mode = 'login' }) {
               autoComplete="email"
               placeholder="you@company.com"
               required
+              aria-invalid={Boolean(error) || undefined}
+              aria-describedby={error ? 'auth-form-error' : undefined}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
@@ -283,6 +313,8 @@ export function Auth({ mode = 'login' }) {
                     autoComplete={register || reset ? 'new-password' : 'current-password'}
                     minLength={register || reset ? 10 : 1}
                     required
+                    aria-invalid={Boolean(error) || undefined}
+                    aria-describedby={error ? 'auth-form-error' : undefined}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                   />

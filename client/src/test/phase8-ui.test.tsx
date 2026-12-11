@@ -144,8 +144,10 @@ describe('Phase 8 Frontend UI — Notifications Bell/Feed/Polling, Preferences, 
     // Clicking Bell opens modal and loads preview list
     vi.useRealTimers();
     fireEvent.click(screen.getByLabelText('Open notifications'));
-    await waitFor(() => expect(listSpy).toHaveBeenCalled());
-    expect(screen.getByText('Bruce signed NDA')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(listSpy).toHaveBeenCalled();
+      expect(screen.getByText('Bruce signed NDA')).toBeInTheDocument();
+    });
 
     // Switching org clears and refetches for org-2222
     currentOrg = 'org-2222';

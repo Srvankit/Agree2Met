@@ -130,6 +130,20 @@ export function Wizard({ edit = null }) {
 
   const draftRef = useRef(draft);
   draftRef.current = draft;
+  const formRef = useRef(null);
+
+  const focusFirstInvalidField = () => {
+    requestAnimationFrame(() => {
+      const container = formRef.current;
+      if (!container) return;
+      const inputs = Array.from(container.querySelectorAll('input, textarea, select'));
+      const firstEmptyOrInvalid =
+        inputs.find((el) => !el.checkValidity?.() || (el.hasAttribute('required') && !String(el.value || '').trim())) ||
+        inputs.find((el) => !String(el.value || '').trim()) ||
+        inputs[0];
+      firstEmptyOrInvalid?.focus?.();
+    });
+  };
 
   // Insert AI-suggested clause into unsaved draft state only (never auto-persists without user save)
   useEffect(() => {
@@ -300,8 +314,20 @@ export function Wizard({ edit = null }) {
 
         setAutosave('All changes saved');
       } catch (err) {
-        if (err.status === 409 || err.code === 'CONCURRENT_MODIFICATION') {
+        if (
+          err.statusCode === 409 ||
+          err.status === 409 ||
+          err.code === 'CONCURRENT_MODIFICATION' ||
+          err.code === 'CONFLICT'
+        ) {
           setAutosave('Conflict detected');
+          const conflictId = draftRef.current?.id || edit;
+          if (conflictId) {
+            agreementsService.getAgreementById(conflictId, data.org).then((latest) => {
+              if (latest) setServerAgreement(latest);
+            }).catch(() => {});
+          }
+          setConflictStep('CHOICE');
           setConflictModalOpen(true);
         } else {
           setAutosave('Failed to save — Retry');
@@ -377,6 +403,7 @@ export function Wizard({ edit = null }) {
     const message = validate(step);
     if (message) {
       setError(message);
+      focusFirstInvalidField();
       return;
     }
     setStep((v) => Math.min(5, v + 1));
@@ -572,6 +599,8 @@ export function Wizard({ edit = null }) {
 
         if (actionType === 'REVIEW') {
           await agreementsService.changeStatus(targetId, 'PENDING_REVIEW', 'Marked ready for review', data.org);
+        } else if (actionType === 'SEND') {
+          await agreementsService.sendForSignature(targetId, {}, data.org);
         }
 
         // Cache Invalidation
@@ -580,11 +609,23 @@ export function Wizard({ edit = null }) {
         await queryClient.invalidateQueries({ queryKey: ['analytics'] });
 
         localStorage.removeItem(edit ? `agree2met-wizard-${edit}` : 'agree2met-wizard');
-        toast(actionType === 'REVIEW' ? 'Agreement marked ready for review' : 'Draft saved');
+        toast(
+          actionType === 'SEND'
+            ? 'Agreement sent for signature'
+            : actionType === 'REVIEW'
+              ? 'Agreement marked ready for review'
+              : 'Draft saved'
+        );
         navigate({ to: '/app/agreements/$id', params: { id: targetId } });
         return;
       } catch (err) {
-        if (err.status === 409 || err.code === 'CONCURRENT_MODIFICATION') {
+        if (
+          err.statusCode === 409 ||
+          err.status === 409 ||
+          err.code === 'CONCURRENT_MODIFICATION' ||
+          err.code === 'CONFLICT'
+        ) {
+          setConflictStep('CHOICE');
           setConflictModalOpen(true);
           setError('Conflict: This agreement was modified in another session.');
         } else {
@@ -693,6 +734,8 @@ export function Wizard({ edit = null }) {
           </div>
 
           <form
+            ref={formRef}
+            noValidate
             className={`${s.panelBody} ${s.stack}`}
             onSubmit={(e) => {
               e.preventDefault();
@@ -704,7 +747,7 @@ export function Wizard({ edit = null }) {
             }}
           >
             {error && (
-              <div role="alert" className={s.error}>
+              <div id="wizard-form-error" role="alert" className={s.error}>
                 {error}
               </div>
             )}
@@ -716,6 +759,8 @@ export function Wizard({ edit = null }) {
                   label="Agreement name"
                   placeholder="e.g. Master Services Agreement"
                   value={draft.title}
+                  aria-invalid={Boolean(error && !draft.title.trim()) || undefined}
+                  aria-describedby={error ? 'wizard-form-error' : undefined}
                   onChange={(e) => change('title', e.target.value)}
                   required
                 />
@@ -805,6 +850,7 @@ export function Wizard({ edit = null }) {
                         options={[
                           { label: 'Primary (Creator)', value: 'PRIMARY' },
                           { label: 'Counterparty (Signer)', value: 'COUNTERPARTY' },
+                          { label: 'Reviewer (Approver)', value: 'REVIEWER' },
                           { label: 'Viewer (CC only)', value: 'VIEWER' },
                         ]}
                         value={p.role || (i === 0 ? 'PRIMARY' : 'COUNTERPARTY')}
@@ -1066,8 +1112,7 @@ export function Wizard({ edit = null }) {
               <>
                 {isWriteReal ? (
                   <div className={s.notice}>
-                    Review your agreement before finalizing. You can save your agreement as a draft or mark it ready for internal review.
-                    Sending for signature and live e-signing will be available in an upcoming release.
+                    Review your agreement before finalizing. Save as a draft, mark ready for internal review, or send directly for electronic signature.
                   </div>
                 ) : (
                   <div className={s.notice}>
@@ -1095,12 +1140,8 @@ export function Wizard({ edit = null }) {
                   <Button
                     variant="primary"
                     icon={Send}
-                    disabled={isWriteReal || sending}
-                    title="Available in an upcoming release"
-                    aria-label="Send for signature (Available in an upcoming release)"
-                    onClick={() => {
-                      if (!isWriteReal) save('SEND');
-                    }}
+                    disabled={sending}
+                    onClick={() => save('SEND')}
                   >
                     Send for signature
                   </Button>
@@ -1153,7 +1194,17 @@ export function Wizard({ edit = null }) {
                 <Button variant="default" onClick={() => setConflictStep('CONFIRM_RELOAD')}>
                   Reload latest…
                 </Button>
-                <Button variant="default" onClick={() => setConflictStep('CONFIRM_OVERWRITE')}>
+                <Button
+                  variant="default"
+                  onClick={async () => {
+                    const conflictId = draft.id || edit;
+                    if (conflictId) {
+                      const latest = await agreementsService.getAgreementById(conflictId, data.org).catch(() => null);
+                      if (latest) setServerAgreement(latest);
+                    }
+                    setConflictStep('CONFIRM_OVERWRITE');
+                  }}
+                >
                   Overwrite server version…
                 </Button>
                 <Button variant="primary" onClick={handleKeepMyVersionAsNewDraft}>

@@ -6,7 +6,7 @@ import { attachmentService } from './attachment.service.js';
 import { auditService } from './audit.service.js';
 import { notificationService, OutboxDispatchItem } from './notification.service.js';
 import { reminderService } from './reminder.service.js';
-import { pdfGenerationQueue } from '../queues/index.js';
+import { enqueuePdfGeneration } from '../queues/index.js';
 import { AppError, BadRequestError, UnauthorizedError } from '../errors/app-error.js';
 import { logger } from '../utils/logger.js';
 import { escapeHtml } from '../utils/html.js';
@@ -490,6 +490,51 @@ export class SigningService {
     const tokenHash = this.hashToken(input.token);
     const now = new Date();
 
+    // Pre-fetch minimal metadata outside DB transaction lock so S3 putObject never holds a FOR UPDATE lock
+    const preReq = await prisma.signatureRequest.findUnique({
+      where: { invitationTokenHash: tokenHash },
+      select: {
+        id: true,
+        organizationId: true,
+        agreementId: true,
+        agreementPartyId: true,
+        status: true,
+        consentedAt: true,
+        tokenExpiresAt: true,
+        agreement: { select: { deletedAt: true } },
+      },
+    });
+    if (!preReq || preReq.agreement.deletedAt !== null) {
+      throw new AppError(GENERIC_INVALID_LINK_MESSAGE, 404, 'INVALID_LINK');
+    }
+    if (preReq.status === 'SIGNED') {
+      throw new AppError('You have already signed this document.', 409, 'ALREADY_SIGNED');
+    }
+    if (preReq.status === 'REVOKED' || preReq.status === 'EXPIRED' || preReq.tokenExpiresAt < now) {
+      throw new AppError(GENERIC_INVALID_LINK_MESSAGE, 410, 'INVITATION_INVALID');
+    }
+    if (!preReq.consentedAt) {
+      throw new AppError(
+        'Affirmative electronic consent is required before signing.',
+        422,
+        'CONSENT_REQUIRED'
+      );
+    }
+
+    let storageKey: string | null = null;
+    let imageSha256: string | null = null;
+    const randomSuffix = crypto.randomBytes(16).toString('hex');
+    if (cleanPngBuffer) {
+      imageSha256 = crypto.createHash('sha256').update(cleanPngBuffer).digest('hex');
+      storageKey = `signatures/${preReq.organizationId}/${preReq.agreementId}/${preReq.agreementPartyId}-${randomSuffix}.png`;
+      await storageService.putObject(storageKey, cleanPngBuffer, 'image/png');
+    } else if (input.signatureType === 'TYPED') {
+      const placeholderBuf = Buffer.from(input.typedName!.trim(), 'utf8');
+      imageSha256 = crypto.createHash('sha256').update(placeholderBuf).digest('hex');
+      storageKey = `signatures/${preReq.organizationId}/${preReq.agreementId}/${preReq.agreementPartyId}-${randomSuffix}-typed.txt`;
+      await storageService.putObject(storageKey, placeholderBuf, 'text/plain');
+    }
+
     let shouldTriggerExecutedPdf = false;
     let agreementIdToExecute = '';
     let organizationId = '';
@@ -502,7 +547,9 @@ export class SigningService {
     const signOutbox: OutboxDispatchItem[] = [];
     const nextSequenceDispatches: Array<{ requestId: string; email: string; name: string; role: string; token: string }> = [];
 
-    const result = await prisma.$transaction(async (tx) => {
+    let result;
+    try {
+      result = await prisma.$transaction(async (tx) => {
       // 1. Resolve SignatureRequest
       const sigReq = await tx.signatureRequest.findUnique({
         where: { invitationTokenHash: tokenHash },
@@ -576,23 +623,7 @@ export class SigningService {
         }
       }
 
-      // 3. Persist sanitized signature artifact to S3 with unguessable random key component
-      let storageKey: string | null = null;
-      let imageSha256: string | null = null;
-      const randomSuffix = crypto.randomBytes(16).toString('hex');
-
-      if (cleanPngBuffer) {
-        imageSha256 = crypto.createHash('sha256').update(cleanPngBuffer).digest('hex');
-        storageKey = `signatures/${sigReq.organizationId}/${sigReq.agreementId}/${sigReq.agreementPartyId}-${randomSuffix}.png`;
-        await storageService.putObject(storageKey, cleanPngBuffer, 'image/png');
-      } else if (input.signatureType === 'TYPED') {
-        const placeholderBuf = Buffer.from(input.typedName!.trim(), 'utf8');
-        imageSha256 = crypto.createHash('sha256').update(placeholderBuf).digest('hex');
-        storageKey = `signatures/${sigReq.organizationId}/${sigReq.agreementId}/${sigReq.agreementPartyId}-${randomSuffix}-typed.txt`;
-        await storageService.putObject(storageKey, placeholderBuf, 'text/plain');
-      }
-
-      // 4. Create Signature record (immutable once written)
+      // 3. Create Signature record using pre-uploaded immutable S3 artifact key (uploaded before DB lock)
       await tx.signature.create({
         data: {
           signatureRequestId: lockedReq.id,
@@ -873,7 +904,13 @@ export class SigningService {
         status: isComplete ? 'COMPLETED' : 'PARTIALLY_SIGNED',
         signedAt: now.toISOString(),
       };
-    });
+      });
+    } catch (err) {
+      if (storageKey) {
+        await storageService.deleteObject(storageKey).catch(() => {});
+      }
+      throw err;
+    }
 
     // 8. Outside Transaction: Flush Notification Outbox & Executed PDF Job
     await notificationService.dispatchOutboxItems(signOutbox);
@@ -905,7 +942,7 @@ export class SigningService {
           },
         });
 
-        await pdfGenerationQueue.add(
+        await enqueuePdfGeneration(
           'generate-executed-pdf',
           {
             documentId: executedDoc.id,

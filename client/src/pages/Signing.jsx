@@ -14,7 +14,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { Button, Input, Tabs, Textarea, EmptyState } from '../components/demo/ui';
-import { Logo } from '../components/demo/Shell';
+import { Logo } from '../components/demo/Logo';
 import { Document } from '../components/demo/Document';
 import { signingService } from '../services/signingService';
 import s from './pages.module.css';
@@ -34,13 +34,29 @@ export function Signing({ token: propToken = null }) {
   const [token, setToken] = useState(() => {
     if (propToken) return propToken;
     if (typeof window !== 'undefined' && window.location.hash) {
-      const hashToken = window.location.hash.replace(/^#/, '');
-      // Immediately strip hash fragment to prevent leakage via history or referrer
-      window.history.replaceState(null, '', window.location.pathname);
-      return hashToken;
+      return window.location.hash.replace(/^#/, '');
     }
     return '';
   });
+
+  useEffect(() => {
+    if (propToken) {
+      setToken(propToken);
+      return;
+    }
+    const syncHashToken = () => {
+      if (typeof window !== 'undefined' && window.location.hash) {
+        const nextTok = window.location.hash.replace(/^#/, '');
+        if (nextTok) {
+          setToken(nextTok);
+          window.history.replaceState(null, '', window.location.pathname);
+        }
+      }
+    };
+    syncHashToken();
+    window.addEventListener('hashchange', syncHashToken);
+    return () => window.removeEventListener('hashchange', syncHashToken);
+  }, [propToken]);
 
   // Session & portal state
   const [session, setSession] = useState(null);
@@ -77,7 +93,7 @@ export function Signing({ token: propToken = null }) {
 
   // Load session
   const loadSession = useCallback(
-    async (codeToTry = accessCode) => {
+    async (codeToTry = '') => {
       if (!token) {
         setLoading(false);
         setPortalState('invalid');
@@ -136,11 +152,11 @@ export function Signing({ token: propToken = null }) {
         setLoading(false);
       }
     },
-    [token, accessCode]
+    [token]
   );
 
   useEffect(() => {
-    loadSession();
+    loadSession('');
   }, [loadSession]);
 
   // Canvas drawing helpers
@@ -344,7 +360,16 @@ export function Signing({ token: propToken = null }) {
   if (loading) {
     return (
       <main className={s.signPage}>
-        <div style={{ textAlign: 'center', padding: '60px 0' }}>
+        <header className={s.signHeader}>
+          <Link to="/" className={s.flex}>
+            <Logo />
+            <b>Agree2Met</b>
+          </Link>
+          <span className={s.muted}>
+            <LockKeyhole size={12} /> Encrypted Signing Session
+          </span>
+        </header>
+        <div style={{ textAlign: 'center', padding: '60px 0', minHeight: '360px' }}>
           <p className={s.muted}>Loading signing portal…</p>
         </div>
       </main>
@@ -487,8 +512,19 @@ export function Signing({ token: propToken = null }) {
 
   if (portalState === 'invalid' || !token || !session) {
     return (
-      <main className={s.auth}>
-        <EmptyState title="Link unavailable" text={GENERIC_INVALID_LINK_MSG} />
+      <main className={s.signPage}>
+        <header className={s.signHeader}>
+          <Link to="/" className={s.flex}>
+            <Logo />
+            <b>Agree2Met</b>
+          </Link>
+          <span className={s.muted}>
+            <LockKeyhole size={12} /> Encrypted Signing Session
+          </span>
+        </header>
+        <div style={{ padding: '40px 0' }}>
+          <EmptyState title="Link unavailable" text={GENERIC_INVALID_LINK_MSG} />
+        </div>
       </main>
     );
   }
@@ -630,7 +666,7 @@ export function Signing({ token: propToken = null }) {
           />
 
           {mode === 'Draw' && (
-            <div className={s.stack}>
+            <div className={s.stack} role="tabpanel" aria-label="Draw signature">
               <canvas
                 ref={canvasRef}
                 width="700"
@@ -642,7 +678,20 @@ export function Signing({ token: propToken = null }) {
                 onPointerUp={handlePointerUp}
                 onPointerCancel={handlePointerUp}
               />
-              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <div className={s.between} style={{ flexWrap: 'wrap' }}>
+                <p className={s.muted} style={{ fontSize: 12 }}>
+                  Using keyboard or screen reader?{' '}
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      setMode('Type');
+                      setSignature('');
+                      setError('');
+                    }}
+                  >
+                    Switch to typed signature
+                  </Button>
+                </p>
                 <Button icon={Trash2} onClick={clearCanvas}>
                   Clear canvas
                 </Button>
@@ -651,7 +700,7 @@ export function Signing({ token: propToken = null }) {
           )}
 
           {mode === 'Type' && (
-            <div className={s.stack}>
+            <div className={s.stack} role="tabpanel" aria-label="Type signature">
               <Input
                 label="Type your full name"
                 value={typed}
@@ -663,7 +712,7 @@ export function Signing({ token: propToken = null }) {
           )}
 
           {mode === 'Upload' && (
-            <div className={s.stack}>
+            <div className={s.stack} role="tabpanel" aria-label="Upload signature image">
               <Input
                 label="Upload signature image (PNG/JPEG, max 300 KB)"
                 type="file"

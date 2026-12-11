@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { Link, useRouterState, useNavigate } from '@tanstack/react-router';
 import {
   LayoutDashboard,
@@ -25,10 +25,15 @@ import {
 } from 'lucide-react';
 import { useWorkspace } from '../../context/Workspace';
 import { Button, IconButton, Modal, Input, Avatar, Menu, EmptyState } from './ui';
-import { AI } from '../../pages/AI';
 import { notificationsService } from '../../services/notificationsService';
 import { aiService } from '../../services/aiService';
+import { canWrite } from '../../domain/lifecycle';
+import { Logo } from './Logo';
 import s from './Shell.module.css';
+
+export { Logo };
+
+const LazyAI = lazy(() => import('../../pages/AI').then((m) => ({ default: m.AI })));
 
 export const navItems = [
   ['Dashboard', 'dashboard', LayoutDashboard],
@@ -63,16 +68,8 @@ export function AgreementLink({ id, children, ...props }) {
   );
 }
 
-export function Logo() {
-  return (
-    <div className={s.logo}>
-      <FileText size={21} strokeWidth={1.7} />
-    </div>
-  );
-}
-
 export function Shell({ children }) {
-  const { data, update, theme, setTheme, user, profile, logout, aiDrawerOpen, setAiDrawerOpen } = useWorkspace();
+  const { data, update, theme, setTheme, user, profile, logout, switchOrg, aiDrawerOpen, setAiDrawerOpen } = useWorkspace();
   const path = useRouterState({ select: (r) => r.location.pathname });
   const navigate = useNavigate();
   const active = path === '/' || path === '/app' ? 'dashboard' : (path.split('/')[2] ?? 'dashboard');
@@ -186,6 +183,19 @@ export function Shell({ children }) {
     return () => window.removeEventListener('keydown', listener);
   }, []);
 
+  const [isOffline, setIsOffline] = useState(false);
+  useEffect(() => {
+    setIsOffline(typeof navigator !== 'undefined' && navigator.onLine === false);
+    const goOffline = () => setIsOffline(true);
+    const goOnline = () => setIsOffline(false);
+    window.addEventListener('offline', goOffline);
+    window.addEventListener('online', goOnline);
+    return () => {
+      window.removeEventListener('offline', goOffline);
+      window.removeEventListener('online', goOnline);
+    };
+  }, []);
+
   useEffect(() => setMobile(false), [path]);
 
   const handleMarkItemRead = async (item) => {
@@ -224,7 +234,13 @@ export function Shell({ children }) {
             <select
               aria-label="Workspace"
               value={data.org}
-              onChange={(e) => update((d) => ({ ...d, org: e.target.value }))}
+              onChange={(e) => {
+                if (typeof switchOrg === 'function') {
+                  switchOrg(e.target.value);
+                } else {
+                  update((d) => ({ ...d, org: e.target.value }));
+                }
+              }}
             >
               {Object.entries(data.organization).map(([key, orgLabel]) => (
                 <option key={key} value={key}>
@@ -283,7 +299,9 @@ export function Shell({ children }) {
             <ArrowUpRight size={12} />
           </Link>
           <div className={s.user}>
-            <Avatar name={name} />
+            <span className={s.topbarAvatar}>
+              <Avatar name={name} />
+            </span>
             <div>
               <strong>{name}</strong>
               <small>{user?.email ?? 'alex@agree2met.com'}</small>
@@ -311,8 +329,9 @@ export function Shell({ children }) {
             <IconButton
               icon={PanelLeft}
               label="Toggle sidebar"
+              aria-expanded={mobile}
               onClick={() => {
-                if (matchMedia('(max-width:760px)').matches) setMobile((v) => !v);
+                if (matchMedia('(max-width:900px)').matches) setMobile((v) => !v);
                 else setCollapsed((v) => !v);
               }}
             />
@@ -330,14 +349,20 @@ export function Shell({ children }) {
               variant="ghost"
               className={s.searchButton}
               onClick={() => setCommand(true)}
-              aria-label="Search workspace"
             >
               <Search />
               <span>Search anything…</span>
-              <kbd>⌘ K</kbd>
+              <kbd aria-hidden="true">⌘ K</kbd>
             </Button>
-            <Button variant="primary" icon={Plus} onClick={() => navigate({ to: '/app/new' })}>
-              New Agreement
+            <Button
+              variant="primary"
+              icon={Plus}
+              aria-label="New Agreement"
+              disabled={!canWrite(user?.role || data.demoRole)}
+              title={!canWrite(user?.role || data.demoRole) ? 'Viewers have read-only workspace access' : 'Create a new agreement'}
+              onClick={() => navigate({ to: '/app/new' })}
+            >
+              New<span className={s.hideMobile}> Agreement</span>
             </Button>
             <div className={s.topDivider} />
             <IconButton icon={Sparkles} label="Open AI assistant" onClick={() => setAi(true)} />
@@ -368,7 +393,9 @@ export function Shell({ children }) {
               label="Toggle theme"
               onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
             />
-            <Avatar name={name} />
+            <span className={s.topbarAvatar}>
+              <Avatar name={name} />
+            </span>
           </div>
         </header>
         <div className={s.demoBanner}>
@@ -381,6 +408,23 @@ export function Shell({ children }) {
               </>
             )}
         </div>
+        {isOffline && (
+          <div
+            role="status"
+            aria-live="polite"
+            style={{
+              padding: '8px 20px',
+              background: 'var(--warning-bg)',
+              color: 'var(--warning)',
+              borderBottom: '1px solid var(--warning)',
+              fontSize: 12,
+              fontWeight: 550,
+              textAlign: 'center',
+            }}
+          >
+            You are currently offline — changes cannot be saved until your connection returns.
+          </div>
+        )}
         {children}
       </div>
 
@@ -417,7 +461,11 @@ export function Shell({ children }) {
       </Modal>
 
       <Modal drawer open={ai} onClose={() => setAi(false)} title="Agree2Met AI">
-        <AI compact onCloseDrawer={() => setAi(false)} />
+        {ai && (
+          <Suspense fallback={<p className={s.muted}>Loading AI Assistant…</p>}>
+            <LazyAI compact onCloseDrawer={() => setAi(false)} />
+          </Suspense>
+        )}
       </Modal>
 
       <Modal open={notificationsOpen} onClose={() => setNotificationsOpen(false)} title="Notifications">
