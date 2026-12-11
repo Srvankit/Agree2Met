@@ -576,7 +576,7 @@ export function Signing({ token: propToken = null }) {
           </div>
 
           <div className={s.signActions}>
-            <Button variant="danger" onClick={() => setDeclineOpen(true)}>
+            <Button variant="danger" style={{ color: 'var(--foreground)' }} onClick={() => setDeclineOpen(true)}>
               Decline to sign
             </Button>
             <Button variant="primary" disabled={!consent || busy} onClick={handleConsent}>
