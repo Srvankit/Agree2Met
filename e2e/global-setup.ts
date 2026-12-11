@@ -57,6 +57,17 @@ export default async function globalSetup() {
     stdio: 'inherit',
   });
 
+  const workerLogPath = path.resolve(process.cwd(), 'e2e/artifacts/worker.log');
+  fs.mkdirSync(path.dirname(workerLogPath), { recursive: true });
+  fs.writeFileSync(workerLogPath, '');
+  const appendWorkerLog = (chunk: string) => {
+    try {
+      fs.appendFileSync(workerLogPath, chunk);
+    } catch {
+      // ignore logging write failure
+    }
+  };
+
   const child = spawn(
     process.platform === 'win32' ? 'npx.cmd' : 'npx',
     ['tsx', 'src/workers/index.ts'],
@@ -72,12 +83,20 @@ export default async function globalSetup() {
     const onData = (chunk: Buffer) => {
       const text = chunk.toString();
       process.stdout.write(`[worker] ${text}`);
-      if (text.includes('Initializing Agree2Met background worker runtime') || text.includes('cron-scheduler')) {
+      appendWorkerLog(text);
+      if (
+        text.includes('Worker runtime & BullMQ cron schedules ready') ||
+        text.includes('Registered repeatable BullMQ cron schedules')
+      ) {
         resolve();
       }
     };
     child.stdout?.on('data', onData);
-    child.stderr?.on('data', (d) => process.stderr.write(`[worker] ${d}`));
+    child.stderr?.on('data', (d) => {
+      const text = d.toString();
+      process.stderr.write(`[worker] ${text}`);
+      appendWorkerLog(`[stderr] ${text}`);
+    });
     child.once('error', reject);
     child.once('exit', (code) => {
       if (code !== null && code !== 0) {
@@ -86,7 +105,7 @@ export default async function globalSetup() {
     });
     // Fallback readiness event if pino suppresses stdout in NODE_ENV=test
     // eslint-disable-next-line no-restricted-syntax
-    setTimeout(resolve, 1200);
+    setTimeout(resolve, 2500);
   });
 
   return async () => {

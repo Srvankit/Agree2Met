@@ -87,16 +87,33 @@ test.describe('Section 11F.5 / 11F.7 / 11F.8 / 11F.10 — Notifications, Reminde
     }
     const addRemBtn = page.getByRole('button', { name: /Schedule reminder|Add reminder/i }).first();
     if (await addRemBtn.isVisible()) {
-      await addRemBtn.click();
-      await expect(page.getByText(/Scheduled|Reminder/i).first()).toBeVisible({ timeout: 10_000 });
+      const [remRes] = await Promise.all([
+        page.waitForResponse(
+          (r) => r.url().includes(`/agreements/${agId}/reminders`) && r.request().method() === 'POST',
+          { timeout: 15_000 },
+        ),
+        addRemBtn.click(),
+      ]);
+      expect(remRes.ok()).toBe(true);
+      await expect(page.getByText(/Reminder scheduled|Scheduled:/i).first()).toBeVisible({ timeout: 10_000 });
     }
 
     // Trigger shortened reminder dispatch via guarded worker/service call -> verify Mailpit receives reminder email
     await clearMailpit();
-    testDb.triggerDueReminder(agId, signerEmail);
+    const triggerRes = testDb.triggerDueReminder(agId, signerEmail);
+    expect(triggerRes.updated, `Expected PENDING SIGNER reminder rows for ${agId}`).toBeGreaterThanOrEqual(1);
+    expect(
+      triggerRes.result.sent,
+      `Expected triggerDueReminder to send >=1 email (result=${JSON.stringify(triggerRes.result)}, reminders=${JSON.stringify(triggerRes.reminders)})`,
+    ).toBeGreaterThanOrEqual(1);
     await waitForMailpitMessage(
       (m) => (m.To || []).some((t: any) => String(t.Address).toLowerCase() === signerEmail.toLowerCase()),
       15_000,
+      {
+        description: `Signature reminder email to ${signerEmail} for agreement ${agId}`,
+        agreementId: agId,
+        recipientEmail: signerEmail,
+      },
     );
 
     // Deadlines page renders scheduled deadlines cleanly

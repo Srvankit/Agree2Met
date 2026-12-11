@@ -90,15 +90,112 @@ async function main() {
     }
 
     case 'trigger-due-reminder': {
-      const [agreementId, emailOverride] = args;
-      const past = new Date(Date.now() - 60_000);
+      const [agreementId, emailOverride, simulatedIso] = args;
+      const simulatedNow = simulatedIso ? new Date(simulatedIso) : new Date();
+      if (Number.isNaN(simulatedNow.getTime())) {
+        throw new Error(`Invalid simulated timestamp: ${simulatedIso}`);
+      }
+      const past = new Date(simulatedNow.getTime() - 60_000);
       const updated = await prisma.reminder.updateMany({
-        where: { agreementId, status: 'PENDING' },
-        data: { scheduledFor: past, ...(emailOverride ? { recipientEmail: emailOverride } : {}) },
+        where: { agreementId, status: 'PENDING', recipientType: 'SIGNER' },
+        data: {
+          scheduledFor: past,
+          nextRetryAt: null,
+          lockedAt: null,
+          ...(emailOverride ? { recipientEmail: emailOverride.toLowerCase() } : {}),
+        },
       });
-      const result = await reminderService.processDueReminders(50);
-      const deferred = await notificationService.sweepDueDeferredEmails();
-      console.log(JSON.stringify({ ok: true, updated: updated.count, result, deferred }));
+      if (simulatedIso) {
+        const fixedClock = { now: () => new Date(simulatedNow.getTime()) };
+        reminderService.setClock(fixedClock);
+        notificationService.setClock(fixedClock);
+      }
+      try {
+        const result = await reminderService.processDueReminders(50, { agreementId });
+        const deferred = await notificationService.sweepDueDeferredEmails({ includeRecentPending: true });
+        const reminders = await prisma.reminder.findMany({
+          where: { agreementId },
+          select: {
+            id: true,
+            recipientType: true,
+            recipientEmail: true,
+            reminderType: true,
+            status: true,
+            scheduledFor: true,
+            attemptCount: true,
+            lastError: true,
+            sentAt: true,
+          },
+          orderBy: { createdAt: 'desc' },
+        });
+        console.log(JSON.stringify({ ok: true, updated: updated.count, result, deferred, reminders }));
+      } finally {
+        if (simulatedIso) {
+          reminderService.resetClock();
+          notificationService.resetClock();
+        }
+      }
+      break;
+    }
+
+    case 'inspect-mail-state': {
+      const [agreementIdArg, recipientEmailArg] = args;
+      const { cronSchedulerQueue, transactionalEmailQueue } = await import('../src/queues/index.js');
+      const agreementId = agreementIdArg && agreementIdArg !== '-' ? agreementIdArg : undefined;
+      const recipientEmail = recipientEmailArg && recipientEmailArg !== '-' ? recipientEmailArg.toLowerCase() : undefined;
+
+      const [reminders, deliveries, cronRepeatables, cronCounts, emailCounts] = await Promise.all([
+        prisma.reminder.findMany({
+          where: {
+            ...(agreementId ? { agreementId } : {}),
+            ...(recipientEmail ? { recipientEmail } : {}),
+          },
+          select: {
+            id: true,
+            agreementId: true,
+            recipientType: true,
+            recipientEmail: true,
+            reminderType: true,
+            status: true,
+            scheduledFor: true,
+            attemptCount: true,
+            lastError: true,
+            sentAt: true,
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 20,
+        }),
+        prisma.notificationDelivery.findMany({
+          where: recipientEmail ? { recipientEmail } : {},
+          select: {
+            id: true,
+            channel: true,
+            eventType: true,
+            recipientEmail: true,
+            subject: true,
+            status: true,
+            sendAfter: true,
+            attemptCount: true,
+            lastError: true,
+            sentAt: true,
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 20,
+        }),
+        cronSchedulerQueue.getRepeatableJobs(),
+        cronSchedulerQueue.getJobCounts('waiting', 'active', 'delayed', 'failed'),
+        transactionalEmailQueue.getJobCounts('waiting', 'active', 'delayed', 'failed'),
+      ]);
+
+      console.log(
+        JSON.stringify({
+          reminders,
+          deliveries,
+          cronRepeatables: cronRepeatables.map((r) => ({ name: r.name, pattern: r.pattern, next: r.next })),
+          cronCounts,
+          emailCounts,
+        }),
+      );
       break;
     }
 

@@ -491,7 +491,10 @@ export class ReminderService {
    * recovers stale `PROCESSING` locks older than 5m, validates live state/caps/cooldown,
    * rotates tokens cleanly, sends emails/notifications idempotently, and handles exponential retries.
    */
-  public async processDueReminders(batchSize = 25): Promise<{
+  public async processDueReminders(
+    batchSize = 25,
+    options?: { agreementId?: string }
+  ): Promise<{
     claimed: number;
     sent: number;
     deferred: number;
@@ -506,6 +509,7 @@ export class ReminderService {
       where: {
         status: 'PROCESSING',
         lockedAt: { lt: staleThreshold },
+        ...(options?.agreementId ? { agreementId: options.agreementId } : {}),
       },
       data: {
         status: 'PENDING',
@@ -515,12 +519,16 @@ export class ReminderService {
 
     // 2. Claim up to `batchSize` due reminders atomically with FOR UPDATE SKIP LOCKED
     const claimedIds = await prisma.$transaction(async (tx) => {
+      const agreementFilter = options?.agreementId
+        ? Prisma.sql`AND agreement_id = ${options.agreementId}::uuid`
+        : Prisma.empty;
       const rows = await tx.$queryRaw<Array<{ id: string }>>`
         SELECT id
         FROM reminders
         WHERE status = 'PENDING'
           AND scheduled_for <= ${now}
           AND (next_retry_at IS NULL OR next_retry_at <= ${now})
+          ${agreementFilter}
         ORDER BY scheduled_for ASC
         LIMIT ${batchSize}
         FOR UPDATE SKIP LOCKED

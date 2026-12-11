@@ -30,8 +30,27 @@ export const testDb = {
   tamperAgreement: (agreementId: string) => runHelper<{ ok: boolean; clauseId: string }>('tamper-agreement', agreementId),
   setStorageQuota: (orgId: string, bytes: number) =>
     runHelper<{ ok: boolean }>('set-storage-quota', orgId, String(bytes)),
-  triggerDueReminder: (agreementId: string, emailOverride?: string) =>
-    runHelper('trigger-due-reminder', agreementId, ...(emailOverride ? [emailOverride] : [])),
+  triggerDueReminder: (agreementId: string, emailOverride?: string, simulatedIso?: string) =>
+    runHelper<{
+      ok: boolean;
+      updated: number;
+      result: { claimed: number; sent: number; deferred: number; cancelled: number; failed: number };
+      deferred: { enqueuedCount: number };
+      reminders: Array<Record<string, any>>;
+    }>(
+      'trigger-due-reminder',
+      agreementId,
+      ...(emailOverride ? [emailOverride] : simulatedIso ? [''] : []),
+      ...(simulatedIso ? [simulatedIso] : []),
+    ),
+  inspectMailState: (opts?: { agreementId?: string; recipientEmail?: string }) =>
+    runHelper<{
+      reminders: Array<Record<string, any>>;
+      deliveries: Array<Record<string, any>>;
+      cronRepeatables: Array<Record<string, any>>;
+      cronCounts: Record<string, number>;
+      emailCounts: Record<string, number>;
+    }>('inspect-mail-state', opts?.agreementId || '-', opts?.recipientEmail || '-'),
   setAiQuotaUsed: (orgId: string, count: number) =>
     runHelper<{ orgDailyLimit: number }>('set-ai-quota', orgId, String(count)),
   getOrgMetrics: (orgId: string) =>
