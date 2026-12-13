@@ -1,0 +1,85 @@
+import { describe, it, expect, afterEach } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import viteConfigFn from '../../vite.config';
+import { isProductionBuildContext, resolveDockerHostOptions } from '../lib/vite-security';
+
+describe('Phase 12.0.5 — Production build guard for VITE_ALLOW_DOCKER_HOST & canary isolation', () => {
+  const origAllowDocker = process.env['VITE_ALLOW_DOCKER_HOST'];
+  const origNodeEnv = process.env['NODE_ENV'];
+
+  afterEach(() => {
+    if (origAllowDocker === undefined) delete process.env['VITE_ALLOW_DOCKER_HOST'];
+    else process.env['VITE_ALLOW_DOCKER_HOST'] = origAllowDocker;
+
+    if (origNodeEnv === undefined) delete process.env['NODE_ENV'];
+    else process.env['NODE_ENV'] = origNodeEnv;
+  });
+
+  it('disables VITE_ALLOW_DOCKER_HOST whenever command is build or mode/NODE_ENV is production', async () => {
+    expect(
+      resolveDockerHostOptions({
+        command: 'build',
+        mode: 'production',
+        nodeEnv: 'production',
+        allowDockerHostEnv: 'true',
+      }),
+    ).toEqual({});
+
+    expect(
+      resolveDockerHostOptions({
+        command: 'build',
+        mode: 'development',
+        nodeEnv: 'development',
+        allowDockerHostEnv: 'true',
+      }),
+    ).toEqual({});
+
+    expect(
+      resolveDockerHostOptions({
+        command: 'serve',
+        mode: 'production',
+        nodeEnv: 'development',
+        allowDockerHostEnv: 'true',
+      }),
+    ).toEqual({});
+
+    expect(isProductionBuildContext({ command: 'build', mode: 'production', nodeEnv: 'production' })).toBe(true);
+
+    // Explicitly invoke vite.config.ts factory with VITE_ALLOW_DOCKER_HOST=true in prod mode
+    process.env['VITE_ALLOW_DOCKER_HOST'] = 'true';
+    process.env['NODE_ENV'] = 'production';
+    const resolvedProd = await (viteConfigFn as any)({ command: 'build', mode: 'production' });
+    expect(resolvedProd.server?.allowedHosts).toBeUndefined();
+    expect(resolvedProd.preview?.allowedHosts).toBeUndefined();
+  });
+
+  it('permits explicit local dev/preview Docker host override only outside production builds', () => {
+    expect(
+      resolveDockerHostOptions({
+        command: 'serve',
+        mode: 'development',
+        nodeEnv: 'development',
+        allowDockerHostEnv: 'true',
+      }),
+    ).toEqual({
+      allowedHosts: ['localhost', '127.0.0.1', 'host.docker.internal'],
+    });
+  });
+
+  it('keeps broken canary test fixtures completely outside client/src so they cannot enter production bundles', () => {
+    const clientSrcDir = path.resolve(process.cwd(), 'src');
+    const matches: string[] = [];
+    const scanDir = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) scanDir(full);
+        else if (/canary/i.test(entry.name) && !/vite-security\.test\.ts$/.test(entry.name)) {
+          matches.push(full);
+        }
+      }
+    };
+    scanDir(clientSrcDir);
+    expect(matches).toEqual([]);
+  });
+});
