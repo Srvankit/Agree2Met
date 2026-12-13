@@ -341,15 +341,17 @@ test.describe('Section 11F.4 — Signing Workflows, Executed PDF Verification & 
         const lockSp = new SigningPage(lockPage);
         await lockSp.openWithToken(lockTok);
         for (let i = 0; i < 7; i++) {
-          const codeBox = lockPage.getByLabel('Access Code');
-          if (await codeBox.isVisible()) {
-            await Promise.all([
-              lockPage.waitForResponse((r) => r.url().includes('/signing/')),
-              lockSp.enterAccessCode(`00000${i}`),
-            ]);
-          } else {
+          const lockedMsg = lockPage.getByText(/locked|too many/i).first();
+          if (await lockedMsg.isVisible()) {
             break;
           }
+          const codeBox = lockPage.getByLabel('Access Code');
+          await expect(codeBox).toBeVisible({ timeout: 10_000 });
+          await Promise.all([
+            lockPage.waitForResponse((r) => r.url().includes('/signing/open') && r.request().method() === 'POST'),
+            lockSp.enterAccessCode(`00000${i}`),
+          ]);
+          await expect(lockPage.getByText(/Loading signing portal/i)).toBeHidden({ timeout: 10_000 });
         }
         await expect(lockPage.getByText(/locked|too many/i).first()).toBeVisible({ timeout: 10_000 });
       } finally {

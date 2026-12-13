@@ -165,4 +165,21 @@ describe('apiClient', () => {
     expect(callInit.headers['body']).toBeUndefined();
     expect(callInit.headers['headers']).toBeUndefined();
   });
+
+  it('does not trigger /auth/refresh-token on 401 from public /signing/ endpoints', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 401,
+      headers: new Headers(),
+      json: async () => ({ error: { message: 'Invalid access code. Please try again.', code: 'UNAUTHORIZED' } }),
+    } as any);
+
+    await expect(
+      apiClient.post('/signing/open', { token: 'sample-token', accessCode: '000000' }),
+    ).rejects.toThrow('Invalid access code');
+
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    const fetchedUrls = (global.fetch as any).mock.calls.map((c: any[]) => String(c[0]));
+    expect(fetchedUrls.some((u: string) => u.includes('/auth/refresh-token'))).toBe(false);
+  });
 });
