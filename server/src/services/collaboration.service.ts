@@ -3,7 +3,7 @@ import { prisma } from '../config/db.js';
 import { env } from '../config/env.js';
 import { auditService } from './audit.service.js';
 import { buildVersionSnapshotPayload, computeVersionSnapshotHash } from './agreement.service.js';
-import { notificationService, OutboxDispatchItem } from './notification.service.js';
+import { Clock, systemClock, notificationService, OutboxDispatchItem } from './notification.service.js';
 import { reminderService } from './reminder.service.js';
 import { AppError, NotFoundError, ForbiddenError, BadRequestError } from '../errors/app-error.js';
 import { logger } from '../utils/logger.js';
@@ -16,6 +16,16 @@ export interface SendAgreementInput {
 }
 
 export class CollaborationService {
+  constructor(private clock: Clock = systemClock) {}
+
+  public setClock(clock: Clock): void {
+    this.clock = clock;
+  }
+
+  public resetClock(): void {
+    this.clock = systemClock;
+  }
+
   /**
    * Freezes agreement content and dispatches invitations for electronic signature.
    * Supports both PARALLEL (simultaneous) and SEQUENTIAL (ordered) signing.
@@ -752,7 +762,7 @@ export class CollaborationService {
    * Sweeps expired invitations and transitions overdue agreements to EXPIRED.
    */
   public async sweepExpiredInvitations(): Promise<{ expiredCount: number }> {
-    const now = new Date();
+    const now = this.clock.now();
     const expiredReqs = await prisma.signatureRequest.findMany({
       where: {
         status: { in: ['PENDING', 'SENT', 'VIEWED', 'CONSENTED'] },

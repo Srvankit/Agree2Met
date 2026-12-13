@@ -121,11 +121,12 @@ export async function request<T = any>(
     const data = await response.json().catch(() => null);
 
     if (!response.ok) {
-      // Automatic single-flight refresh on 401 (excluding auth initiation endpoints)
+      // Automatic single-flight refresh on 401 (excluding auth initiation & public signing endpoints)
       const isAuthEndpoint =
         endpoint.includes('/auth/login') ||
         endpoint.includes('/auth/register') ||
-        endpoint.includes('/auth/refresh-token');
+        endpoint.includes('/auth/refresh-token') ||
+        endpoint.includes('/signing/');
 
       if (response.status === 401 && !isRetry && !isAuthEndpoint) {
         const refreshed = await executeSingleFlightRefresh();
@@ -193,7 +194,7 @@ export async function getWithEtag<T = any>(
       };
     }
 
-    if (response.status === 401 && !isRetry) {
+    if (response.status === 401 && !isRetry && !endpoint.includes('/signing/')) {
       const refreshed = await executeSingleFlightRefresh();
       if (refreshed) {
         return getWithEtag<T>(endpoint, headers, etag, true);

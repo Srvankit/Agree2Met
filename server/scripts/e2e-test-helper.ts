@@ -34,8 +34,12 @@ async function main() {
     }
 
     case 'expire-agreement': {
-      const agreementId = args[0];
-      const past = new Date(Date.now() - 2 * 60 * 60 * 1000);
+      const [agreementId, simulatedIso] = args;
+      const simulatedNow = simulatedIso ? new Date(simulatedIso) : new Date(Date.now() + 31 * 24 * 60 * 60 * 1000);
+      if (Number.isNaN(simulatedNow.getTime())) {
+        throw new Error(`Invalid simulated timestamp: ${simulatedIso}`);
+      }
+      const past = new Date(Math.min(Date.now(), simulatedNow.getTime()) - 2 * 60 * 60 * 1000);
       await prisma.agreement.update({
         where: { id: agreementId },
         data: { expirationDate: past },
@@ -44,8 +48,65 @@ async function main() {
         where: { agreementId, status: { in: ['PENDING', 'SENT', 'VIEWED', 'CONSENTED'] } },
         data: { tokenExpiresAt: past },
       });
-      const sweep = await collaborationService.sweepExpiredInvitations();
-      console.log(JSON.stringify({ ok: true, agreementId, ...sweep }));
+      const fixedClock = { now: () => new Date(simulatedNow.getTime()) };
+      collaborationService.setClock(fixedClock);
+      notificationService.setClock(fixedClock);
+      try {
+        const sweep = await collaborationService.sweepExpiredInvitations();
+        console.log(JSON.stringify({ ok: true, agreementId, simulatedNow: simulatedNow.toISOString(), ...sweep }));
+      } finally {
+        collaborationService.resetClock();
+        notificationService.resetClock();
+      }
+      break;
+    }
+
+    case 'inspect-signing-state': {
+      const [agreementId] = args;
+      const [agreement, signatureRequests, auditEvents] = await Promise.all([
+        prisma.agreement.findUnique({
+          where: { id: agreementId },
+          select: { id: true, title: true, status: true, expirationDate: true, rowVersion: true },
+        }),
+        prisma.signatureRequest.findMany({
+          where: { agreementId },
+          select: {
+            id: true,
+            role: true,
+            signingSequence: true,
+            status: true,
+            tokenExpiresAt: true,
+            accessCodeAttempts: true,
+            sentAt: true,
+            firstViewedAt: true,
+            consentedAt: true,
+            signedAt: true,
+            declinedAt: true,
+            declineReason: true,
+            lastResentAt: true,
+            updatedAt: true,
+            party: {
+              select: { id: true, name: true, email: true, role: true, signingSequence: true, status: true },
+            },
+          },
+          orderBy: [{ signingSequence: 'asc' }, { createdAt: 'asc' }],
+        }),
+        prisma.auditEvent.findMany({
+          where: { agreementId },
+          select: {
+            id: true,
+            seq: true,
+            eventType: true,
+            actorType: true,
+            actorEmail: true,
+            createdAt: true,
+            payload: true,
+          },
+          orderBy: { seq: 'desc' },
+          take: 15,
+        }),
+      ]);
+      console.log(JSON.stringify({ agreement, signatureRequests, auditEvents }));
       break;
     }
 
@@ -224,6 +285,32 @@ async function main() {
         });
       }
       console.log(JSON.stringify({ ok: true, orgId, dayKey, count, orgDailyLimit: env.AI_QUOTA_ORG_PER_DAY }));
+      break;
+    }
+
+    case 'set-ai-enabled': {
+      const [orgId, enabledStr] = args;
+      const aiEnabled = enabledStr === 'true';
+      await prisma.organizationAiSetting.upsert({
+        where: { organizationId: orgId },
+        update: { aiEnabled },
+        create: { organizationId: orgId, aiEnabled, dataNoticeVersion: 'v1' },
+      });
+      console.log(JSON.stringify({ ok: true, orgId, aiEnabled }));
+      break;
+    }
+
+    case 'reset-notification-prefs': {
+      const [userId] = args;
+      await prisma.notificationPreference.updateMany({
+        where: { userId },
+        data: { inAppEnabled: true, emailEnabled: true },
+      });
+      await prisma.userNotificationSetting.updateMany({
+        where: { userId },
+        data: { quietHoursEnabled: false },
+      });
+      console.log(JSON.stringify({ ok: true, userId }));
       break;
     }
 
