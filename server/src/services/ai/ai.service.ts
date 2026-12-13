@@ -72,9 +72,9 @@ function deriveSummaryText(mode: AiMode, structured: Record<string, unknown>): s
 }
 
 export class AiService {
-  private providerOverride: AIProvider | null = null;
-  private clock: Clock = defaultClock;
-  private retryDelayMs = 250;
+  private readonly providerOverride: AIProvider | null = null;
+  private readonly clock: Clock = defaultClock;
+  private readonly retryDelayMs = 250;
 
   // Circuit breaker state
   private consecutiveFailures = 0;
@@ -84,31 +84,6 @@ export class AiService {
 
   // Fallback in-memory hourly counter if Redis is disconnected during isolated unit tests
   private memoryHourlyCounters = new Map<string, { count: number; expiresAt: number }>();
-
-  public setProviderForTests(provider: AIProvider | null): void {
-    this.providerOverride = provider;
-  }
-
-  public setClock(clock: Clock): void {
-    this.clock = clock;
-  }
-
-  public resetClock(): void {
-    this.clock = defaultClock;
-  }
-
-  public setRetryDelayMsForTests(ms: number): void {
-    this.retryDelayMs = ms;
-  }
-
-  public resetCircuitBreakerForTests(): void {
-    this.consecutiveFailures = 0;
-    this.circuitOpenUntilMs = 0;
-  }
-
-  public clearRateLimitCacheForTests(): void {
-    this.memoryHourlyCounters.clear();
-  }
 
   private getProvider(): AIProvider {
     return this.providerOverride ?? createConfiguredProvider();

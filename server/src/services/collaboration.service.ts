@@ -16,15 +16,7 @@ export interface SendAgreementInput {
 }
 
 export class CollaborationService {
-  constructor(private clock: Clock = systemClock) {}
-
-  public setClock(clock: Clock): void {
-    this.clock = clock;
-  }
-
-  public resetClock(): void {
-    this.clock = systemClock;
-  }
+  constructor(private readonly clock: Clock = systemClock) {}
 
   /**
    * Freezes agreement content and dispatches invitations for electronic signature.

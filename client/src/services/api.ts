@@ -244,8 +244,6 @@ export const apiClient = {
     return request<T>(endpoint, optionsOrHeaders ? { method: 'DELETE', headers: optionsOrHeaders } : { method: 'DELETE' });
   },
   getHealth: () => request('/health'),
-  sendTestEmail: (to: string, subject: string) =>
-    request('/dev/test-email', { method: 'POST', body: { to, subject } }),
 };
 
 export const httpAdapter = apiClient;

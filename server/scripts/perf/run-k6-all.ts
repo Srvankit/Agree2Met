@@ -8,7 +8,7 @@ import dotenv from 'dotenv';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import { execFileSync, execSync, spawn } from 'node:child_process';
-import { assertIsolatedTestEnvironment } from '../../src/utils/test-guard.js';
+import { assertIsolatedTestEnvironment } from '../../test-support/test-guard.js';
 
 dotenv.config({ path: path.resolve(process.cwd(), '.env.test') });
 assertIsolatedTestEnvironment('run-k6-all', {

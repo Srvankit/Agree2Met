@@ -25,15 +25,7 @@ function sanitizeErrorMessage(err: unknown): string {
 }
 
 export class ReminderService {
-  constructor(private clock: Clock = systemClock) {}
-
-  public setClock(clock: Clock): void {
-    this.clock = clock;
-  }
-
-  public resetClock(): void {
-    this.clock = systemClock;
-  }
+  constructor(private readonly clock: Clock = systemClock) {}
 
   public async getOrgReminderDefaults(organizationId: string) {
     const row = await prisma.organizationReminderDefault.findUnique({
