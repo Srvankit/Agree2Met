@@ -288,6 +288,32 @@ async function main() {
       break;
     }
 
+    case 'set-ai-enabled': {
+      const [orgId, enabledStr] = args;
+      const aiEnabled = enabledStr === 'true';
+      await prisma.organizationAiSetting.upsert({
+        where: { organizationId: orgId },
+        update: { aiEnabled },
+        create: { organizationId: orgId, aiEnabled, dataNoticeVersion: 'v1' },
+      });
+      console.log(JSON.stringify({ ok: true, orgId, aiEnabled }));
+      break;
+    }
+
+    case 'reset-notification-prefs': {
+      const [userId] = args;
+      await prisma.notificationPreference.updateMany({
+        where: { userId },
+        data: { inAppEnabled: true, emailEnabled: true },
+      });
+      await prisma.userNotificationSetting.updateMany({
+        where: { userId },
+        data: { quietHoursEnabled: false },
+      });
+      console.log(JSON.stringify({ ok: true, userId }));
+      break;
+    }
+
     case 'get-org-metrics': {
       const [orgId] = args;
       const [row] = await prisma.$queryRaw<

@@ -24,112 +24,117 @@ test.describe('Section 11F.5 / 11F.7 / 11F.8 / 11F.10 — Notifications, Reminde
   test('11F.5 Notifications bell/preferences/quiet hours/cadence reminders/cancel clears reminders/deadlines custom reminder', async ({
     page,
   }) => {
+    const { alexUserId } = testDb.getAcmeIds();
     await clearMailpit();
     const auth = new AuthPage(page);
     await auth.login('alex@agree2met.com', 'Demo@1234');
 
-    // Bell modal & mark read
-    await page.getByRole('button', { name: 'Open notifications' }).click();
-    const bellDlg = page.locator('dialog[aria-label="Notifications"][open]');
-    await expect(bellDlg).toBeVisible();
-    await page.keyboard.press('Escape');
+    try {
+      // Bell modal & mark read
+      await page.getByRole('button', { name: 'Open notifications' }).click();
+      const bellDlg = page.locator('dialog[aria-label="Notifications"][open]');
+      await expect(bellDlg).toBeVisible();
+      await page.keyboard.press('Escape');
 
-    // Settings -> Notifications: enable in-app, disable email for REMINDER_SENT, save
-    const settings = new SettingsPage(page);
-    await settings.goto('Notifications');
-    const remEmailCb = page.getByLabel(/Reminder.*email/i).first();
-    if (await remEmailCb.isChecked()) {
-      await remEmailCb.uncheck();
-    }
-    await saveNotificationPreferences(page);
+      // Settings -> Notifications: enable in-app, disable email for REMINDER_SENT, save
+      const settings = new SettingsPage(page);
+      await settings.goto('Notifications');
+      const remEmailCb = page.getByLabel(/Reminder.*email/i).first();
+      if (await remEmailCb.isChecked()) {
+        await remEmailCb.uncheck();
+      }
+      await saveNotificationPreferences(page);
 
-    // Quiet hours: configure quiet window -> verify saves cleanly
-    const qhToggle = page.getByLabel(/Enable quiet hours/i);
-    if (!(await qhToggle.isChecked())) {
-      await qhToggle.check();
-    }
-    await saveNotificationPreferences(page);
-    await qhToggle.uncheck();
-    await remEmailCb.check();
-    await saveNotificationPreferences(page);
+      // Quiet hours: configure quiet window -> verify saves cleanly
+      const qhToggle = page.getByLabel(/Enable quiet hours/i);
+      if (!(await qhToggle.isChecked())) {
+        await qhToggle.check();
+      }
+      await saveNotificationPreferences(page);
+      await qhToggle.uncheck();
+      await remEmailCb.check();
+      await saveNotificationPreferences(page);
 
-    // Custom reminder on Detail Reminders tab & Cancel agreement clears pending reminders
-    const wiz = new WizardPage(page);
-    await wiz.gotoNew();
-    const ts = Date.now();
-    const signerEmail = `rem-signer-${ts}@example.com`;
-    await wiz.fillStep0({ title: `E2E Reminder Cadence ${ts}` });
-    await wiz.fillPartiesAndAdvance([
-      { name: 'Reminder Recipient', email: signerEmail, role: 'COUNTERPARTY' },
-      { name: 'Viewer R', email: `rv-${ts}@example.com`, role: 'VIEWER' },
-    ]);
-    await wiz.advanceStepsToFinalization();
-    const agId = await wiz.saveDraftAndOpenDetail();
-
-    const detail = new DetailPage(page);
-    await detail.sendForSignature();
-    await detail.selectTab('Reminders');
-
-    // Create custom reminder on agreement
-    await page.getByLabel('Recipient type').selectOption('SIGNER');
-    await page
-      .getByLabel('Participant')
-      .selectOption({ label: `Reminder Recipient (${signerEmail})` });
-    const reminderLocalInput = await page.evaluate(() => {
-      const d = new Date(Date.now() + 60 * 60 * 1000);
-      const pad = (n: number) => String(n).padStart(2, '0');
-      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-    });
-    await page.getByLabel('Send reminder at').fill(reminderLocalInput);
-    const remInput = page.getByLabel(/Reminder message|Note|Title/i).first();
-    if (await remInput.isVisible()) {
-      await remInput.fill('Follow up on SLA exhibit');
-    }
-    const addRemBtn = page.getByRole('button', { name: /Schedule reminder|Add reminder/i }).first();
-    if (await addRemBtn.isVisible()) {
-      const [remRes] = await Promise.all([
-        page.waitForResponse(
-          (r) => r.url().includes(`/agreements/${agId}/reminders`) && r.request().method() === 'POST',
-          { timeout: 15_000 },
-        ),
-        addRemBtn.click(),
+      // Custom reminder on Detail Reminders tab & Cancel agreement clears pending reminders
+      const wiz = new WizardPage(page);
+      await wiz.gotoNew();
+      const ts = Date.now();
+      const signerEmail = `rem-signer-${ts}@example.com`;
+      await wiz.fillStep0({ title: `E2E Reminder Cadence ${ts}` });
+      await wiz.fillPartiesAndAdvance([
+        { name: 'Reminder Recipient', email: signerEmail, role: 'COUNTERPARTY' },
+        { name: 'Viewer R', email: `rv-${ts}@example.com`, role: 'VIEWER' },
       ]);
-      expect(remRes.ok()).toBe(true);
-      await expect(page.getByText(/Reminder scheduled|Scheduled:/i).first()).toBeVisible({ timeout: 10_000 });
+      await wiz.advanceStepsToFinalization();
+      const agId = await wiz.saveDraftAndOpenDetail();
+
+      const detail = new DetailPage(page);
+      await detail.sendForSignature();
+      await detail.selectTab('Reminders');
+
+      // Create custom reminder on agreement
+      await page.getByLabel('Recipient type').selectOption('SIGNER');
+      await page
+        .getByLabel('Participant')
+        .selectOption({ label: `Reminder Recipient (${signerEmail})` });
+      const reminderLocalInput = await page.evaluate(() => {
+        const d = new Date(Date.now() + 60 * 60 * 1000);
+        const pad = (n: number) => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      });
+      await page.getByLabel('Send reminder at').fill(reminderLocalInput);
+      const remInput = page.getByLabel(/Reminder message|Note|Title/i).first();
+      if (await remInput.isVisible()) {
+        await remInput.fill('Follow up on SLA exhibit');
+      }
+      const addRemBtn = page.getByRole('button', { name: /Schedule reminder|Add reminder/i }).first();
+      if (await addRemBtn.isVisible()) {
+        const [remRes] = await Promise.all([
+          page.waitForResponse(
+            (r) => r.url().includes(`/agreements/${agId}/reminders`) && r.request().method() === 'POST',
+            { timeout: 15_000 },
+          ),
+          addRemBtn.click(),
+        ]);
+        expect(remRes.ok()).toBe(true);
+        await expect(page.getByText(/Reminder scheduled|Scheduled:/i).first()).toBeVisible({ timeout: 10_000 });
+      }
+
+      // Trigger shortened reminder dispatch via guarded worker/service call -> verify Mailpit receives reminder email
+      await clearMailpit();
+      const triggerRes = testDb.triggerDueReminder(agId, signerEmail);
+      expect(triggerRes.updated, `Expected PENDING SIGNER reminder rows for ${agId}`).toBeGreaterThanOrEqual(1);
+      expect(
+        triggerRes.result.sent,
+        `Expected triggerDueReminder to send >=1 email (result=${JSON.stringify(triggerRes.result)}, reminders=${JSON.stringify(triggerRes.reminders)})`,
+      ).toBeGreaterThanOrEqual(1);
+      await waitForMailpitMessage(
+        (m) => (m.To || []).some((t: any) => String(t.Address).toLowerCase() === signerEmail.toLowerCase()),
+        15_000,
+        {
+          description: `Signature reminder email to ${signerEmail} for agreement ${agId}`,
+          agreementId: agId,
+          recipientEmail: signerEmail,
+        },
+      );
+
+      // Deadlines page renders scheduled deadlines cleanly
+      await page.goto('/app/deadlines');
+      await page.waitForLoadState('networkidle');
+      await expect(page.getByRole('heading', { name: 'Deadlines' })).toBeVisible();
+
+      // Cancelling agreement cancels pending reminders cleanly
+      await detail.goto(agId);
+      await page.getByRole('button', { name: 'Cancel agreement' }).first().click();
+      const cDlg = page.locator('dialog[open]').first();
+      await cDlg.locator('input, textarea').first().fill('Cancel reminder test');
+      await cDlg.getByRole('button', { name: /Confirm|Cancel agreement/i }).last().click();
+      await expect(page.getByText(/Cancelled/i).first()).toBeVisible({ timeout: 15_000 });
+      await detail.selectTab('Reminders');
+      await expect(page.getByText(/CANCELLED|No pending/i).first()).toBeVisible();
+    } finally {
+      testDb.resetNotificationPrefs(alexUserId);
     }
-
-    // Trigger shortened reminder dispatch via guarded worker/service call -> verify Mailpit receives reminder email
-    await clearMailpit();
-    const triggerRes = testDb.triggerDueReminder(agId, signerEmail);
-    expect(triggerRes.updated, `Expected PENDING SIGNER reminder rows for ${agId}`).toBeGreaterThanOrEqual(1);
-    expect(
-      triggerRes.result.sent,
-      `Expected triggerDueReminder to send >=1 email (result=${JSON.stringify(triggerRes.result)}, reminders=${JSON.stringify(triggerRes.reminders)})`,
-    ).toBeGreaterThanOrEqual(1);
-    await waitForMailpitMessage(
-      (m) => (m.To || []).some((t: any) => String(t.Address).toLowerCase() === signerEmail.toLowerCase()),
-      15_000,
-      {
-        description: `Signature reminder email to ${signerEmail} for agreement ${agId}`,
-        agreementId: agId,
-        recipientEmail: signerEmail,
-      },
-    );
-
-    // Deadlines page renders scheduled deadlines cleanly
-    await page.goto('/app/deadlines');
-    await page.waitForLoadState('networkidle');
-    await expect(page.getByRole('heading', { name: 'Deadlines' })).toBeVisible();
-
-    // Cancelling agreement cancels pending reminders cleanly
-    await detail.goto(agId);
-    await page.getByRole('button', { name: 'Cancel agreement' }).first().click();
-    const cDlg = page.locator('dialog[open]').first();
-    await cDlg.locator('input, textarea').first().fill('Cancel reminder test');
-    await cDlg.getByRole('button', { name: /Confirm|Cancel agreement/i }).last().click();
-    await expect(page.getByText(/Cancelled/i).first()).toBeVisible({ timeout: 15_000 });
-    await detail.selectTab('Reminders');
-    await expect(page.getByText(/CANCELLED|No pending/i).first()).toBeVisible();
   });
 
   test('11F.7 AI (fake provider): enable/disable org, all modes, disclaimer, insert without auto-save, quota exceeded, not-configured, delete conversation', async ({
@@ -140,81 +145,86 @@ test.describe('Section 11F.5 / 11F.7 / 11F.8 / 11F.10 — Notifications, Reminde
     await auth.login('alex@agree2met.com', 'Demo@1234');
     const settings = new SettingsPage(page);
 
-    // Disabled org check
-    await settings.ensureAiEnabled(false);
-    await page.goto('/app/ai');
-    await page.waitForLoadState('networkidle');
-    await expect(page.getByText(/AI Assistant is disabled for this organization/i)).toBeVisible();
-
-    // Enable org AI
-    await settings.ensureAiEnabled(true);
-    await page.goto('/app/ai');
-    await page.waitForLoadState('networkidle');
-
-    // Every mode works cleanly + disclaimer visible
-    const modes: Array<{ label: string; promptLabel?: string }> = [
-      { label: 'Explain clause', promptLabel: 'Clause text to explain' },
-      { label: 'Draft clause', promptLabel: 'Message AI assistant' },
-      { label: 'Summarize', promptLabel: 'Message AI assistant' },
-      { label: 'Review for risks', promptLabel: 'Message AI assistant' },
-      { label: 'Chat', promptLabel: 'Message AI assistant' },
-    ];
-    for (const m of modes) {
-      await page.getByLabel('Assistant mode').selectOption(m.label);
-      const box = m.promptLabel === 'Clause text to explain'
-        ? page.getByLabel('Clause text to explain')
-        : page.getByLabel('Message AI assistant');
-      await box.fill(`Analyze ${m.label} liability clause cleanly`);
-      await page.getByRole('button', { name: 'Send', exact: true }).click();
-      await expect(page.getByText(/Agree2Met AI provides informational assistance/i).first()).toBeVisible({
-        timeout: 15_000,
-      });
-    }
-
-    // Insert suggestion into Draft without auto-saving
-    await page.getByLabel('Assistant mode').selectOption('Draft clause');
-    await page.getByLabel('Message AI assistant').fill('Confidentiality survival clause');
-    await page.getByRole('button', { name: 'Send', exact: true }).click();
-    const insertBtn = page.getByRole('button', { name: /Insert into agreement/i }).first();
-    await expect(insertBtn).toBeVisible({ timeout: 15_000 });
-    await insertBtn.click();
-    await expect(page).toHaveURL(/\/app\/new/);
-    await expect(page.getByText('All changes saved')).toHaveCount(0);
-
-    // Quota exceeded state via guarded test helper
-    await page.goto('/app/ai');
-    await page.waitForLoadState('networkidle');
-    testDb.setAiQuotaUsed(acmeOrgId, 200);
     try {
-      await page.getByLabel('Assistant mode').selectOption('Chat');
-      await page.getByLabel('Message AI assistant').fill('Check quota exceeded error');
+      // Disabled org check
+      await settings.ensureAiEnabled(false);
+      await page.goto('/app/ai');
+      await page.waitForLoadState('networkidle');
+      await expect(page.getByText(/AI Assistant is disabled for this organization/i)).toBeVisible();
+
+      // Enable org AI
+      await settings.ensureAiEnabled(true);
+      await page.goto('/app/ai');
+      await page.waitForLoadState('networkidle');
+
+      // Every mode works cleanly + disclaimer visible
+      const modes: Array<{ label: string; promptLabel?: string }> = [
+        { label: 'Explain clause', promptLabel: 'Clause text to explain' },
+        { label: 'Draft clause', promptLabel: 'Message AI assistant' },
+        { label: 'Summarize', promptLabel: 'Message AI assistant' },
+        { label: 'Review for risks', promptLabel: 'Message AI assistant' },
+        { label: 'Chat', promptLabel: 'Message AI assistant' },
+      ];
+      for (const m of modes) {
+        await page.getByLabel('Assistant mode').selectOption(m.label);
+        const box = m.promptLabel === 'Clause text to explain'
+          ? page.getByLabel('Clause text to explain')
+          : page.getByLabel('Message AI assistant');
+        await box.fill(`Analyze ${m.label} liability clause cleanly`);
+        await page.getByRole('button', { name: 'Send', exact: true }).click();
+        await expect(page.getByText(/Agree2Met AI provides informational assistance/i).first()).toBeVisible({
+          timeout: 15_000,
+        });
+      }
+
+      // Insert suggestion into Draft without auto-saving
+      await page.getByLabel('Assistant mode').selectOption('Draft clause');
+      await page.getByLabel('Message AI assistant').fill('Confidentiality survival clause');
       await page.getByRole('button', { name: 'Send', exact: true }).click();
-      await expect(page.getByRole('alert')).toContainText(/quota|requests\/day/i);
+      const insertBtn = page.getByRole('button', { name: /Insert into agreement/i }).first();
+      await expect(insertBtn).toBeVisible({ timeout: 15_000 });
+      await insertBtn.click();
+      await expect(page).toHaveURL(/\/app\/new/);
+      await expect(page.getByText('All changes saved')).toHaveCount(0);
+
+      // Quota exceeded state via guarded test helper
+      await page.goto('/app/ai');
+      await page.waitForLoadState('networkidle');
+      testDb.setAiQuotaUsed(acmeOrgId, 200);
+      try {
+        await page.getByLabel('Assistant mode').selectOption('Chat');
+        await page.getByLabel('Message AI assistant').fill('Check quota exceeded error');
+        await page.getByRole('button', { name: 'Send', exact: true }).click();
+        await expect(page.getByRole('alert')).toContainText(/quota|requests\/day/i);
+      } finally {
+        testDb.setAiQuotaUsed(acmeOrgId, 0);
+      }
+
+      // Not-configured state handling
+      await page.route('**/api/v1/ai/**', async (route) => {
+        if (route.request().method() === 'POST') {
+          await route.fulfill({
+            status: 503,
+            contentType: 'application/json',
+            body: JSON.stringify({ error: { code: 'AI_NOT_CONFIGURED', message: 'AI provider is not configured.' } }),
+          });
+        } else {
+          await route.continue();
+        }
+      });
+      await page.getByLabel('Message AI assistant').fill('Check unconfigured state');
+      await page.getByRole('button', { name: 'Send', exact: true }).click();
+      await expect(page.getByRole('alert')).toContainText(/not configured/i);
+      await page.unroute('**/api/v1/ai/**');
+
+      // Delete conversation
+      await page.getByRole('button', { name: /^Delete /i }).first().click();
+      await page.getByRole('button', { name: 'Confirm delete' }).click();
+      await expect(page.getByText(/deleted|removed/i).first()).toBeVisible({ timeout: 10_000 });
     } finally {
       testDb.setAiQuotaUsed(acmeOrgId, 0);
+      testDb.setAiEnabled(acmeOrgId, false);
     }
-
-    // Not-configured state handling
-    await page.route('**/api/v1/ai/**', async (route) => {
-      if (route.request().method() === 'POST') {
-        await route.fulfill({
-          status: 503,
-          contentType: 'application/json',
-          body: JSON.stringify({ error: { code: 'AI_NOT_CONFIGURED', message: 'AI provider is not configured.' } }),
-        });
-      } else {
-        await route.continue();
-      }
-    });
-    await page.getByLabel('Message AI assistant').fill('Check unconfigured state');
-    await page.getByRole('button', { name: 'Send', exact: true }).click();
-    await expect(page.getByRole('alert')).toContainText(/not configured/i);
-    await page.unroute('**/api/v1/ai/**');
-
-    // Delete conversation
-    await page.getByRole('button', { name: /^Delete /i }).first().click();
-    await page.getByRole('button', { name: 'Confirm delete' }).click();
-    await expect(page.getByText(/deleted|removed/i).first()).toBeVisible({ timeout: 10_000 });
   });
 
   test('11F.8 Data consistency (Dashboard & Analytics UI match direct SQL counts) & 11F.10 Error/Resilience UX', async ({

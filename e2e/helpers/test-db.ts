@@ -64,6 +64,10 @@ export const testDb = {
     }>('inspect-mail-state', opts?.agreementId || '-', opts?.recipientEmail || '-'),
   setAiQuotaUsed: (orgId: string, count: number) =>
     runHelper<{ orgDailyLimit: number }>('set-ai-quota', orgId, String(count)),
+  setAiEnabled: (orgId: string, enabled: boolean) =>
+    runHelper<{ ok: boolean; orgId: string; aiEnabled: boolean }>('set-ai-enabled', orgId, String(enabled)),
+  resetNotificationPrefs: (userId: string) =>
+    runHelper<{ ok: boolean; userId: string }>('reset-notification-prefs', userId),
   getOrgMetrics: (orgId: string) =>
     runHelper<{
       total: number;
