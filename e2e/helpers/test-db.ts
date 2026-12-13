@@ -26,7 +26,18 @@ function runHelper<T = any>(cmd: string, ...args: string[]): T {
 
 export const testDb = {
   getAcmeIds: () => runHelper<{ acmeOrgId: string; globexOrgId: string; alexUserId: string }>('get-acme-ids'),
-  expireAgreement: (agreementId: string) => runHelper<{ expiredCount: number }>('expire-agreement', agreementId),
+  expireAgreement: (agreementId: string, simulatedIso?: string) =>
+    runHelper<{ ok: boolean; agreementId: string; simulatedNow: string; expiredCount: number }>(
+      'expire-agreement',
+      agreementId,
+      ...(simulatedIso ? [simulatedIso] : []),
+    ),
+  inspectSigningState: (agreementId: string) =>
+    runHelper<{
+      agreement: Record<string, any> | null;
+      signatureRequests: Array<Record<string, any>>;
+      auditEvents: Array<Record<string, any>>;
+    }>('inspect-signing-state', agreementId),
   tamperAgreement: (agreementId: string) => runHelper<{ ok: boolean; clauseId: string }>('tamper-agreement', agreementId),
   setStorageQuota: (orgId: string, bytes: number) =>
     runHelper<{ ok: boolean }>('set-storage-quota', orgId, String(bytes)),
