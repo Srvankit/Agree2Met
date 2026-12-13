@@ -1,0 +1,21 @@
+# syntax=docker/dockerfile:1.7
+ARG NODE_IMAGE=node:24-slim
+
+FROM ${NODE_IMAGE} AS runtime
+LABEL org.opencontainers.image.title="agree2met-migrate" \
+      org.opencontainers.image.description="Agree2Met One-Off Prisma Schema Migration Runner" \
+      org.opencontainers.image.vendor="Agree2Met"
+WORKDIR /app/server
+ENV NODE_ENV=production
+ENV PUPPETEER_SKIP_DOWNLOAD=true
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY server/package.json server/package-lock.json ./
+COPY server/prisma/schema.prisma ./prisma/schema.prisma
+COPY server/prisma/migrations ./prisma/migrations
+RUN npm ci --omit=dev \
+ && npm install --no-save prisma@5.22.0 \
+ && npx prisma generate \
+ && npm cache clean --force \
+ && chown -R node:node /app
+USER node
+CMD ["npx", "prisma", "migrate", "deploy"]
