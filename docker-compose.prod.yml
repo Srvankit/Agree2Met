@@ -351,6 +351,7 @@ services:
     environment:
       APP_DOMAIN: ${APP_DOMAIN:?APP_DOMAIN is required}
       API_DOMAIN: ${API_DOMAIN:?API_DOMAIN is required}
+      WWW_DOMAIN: ${WWW_DOMAIN:-www.localhost}
       ROOT_DOMAIN: ${ROOT_DOMAIN:-}
       ACME_EMAIL: ${ACME_EMAIL:-admin@example.com}
       TLS_DIRECTIVE: ${TLS_DIRECTIVE:-}

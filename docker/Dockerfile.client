@@ -30,6 +30,7 @@ ENV HOST=0.0.0.0
 COPY --chown=node:node --from=prod-deps /app/client/node_modules ./node_modules
 COPY --chown=node:node --from=build /app/client/dist ./dist
 COPY --chown=node:node client/server-prod.mjs ./server-prod.mjs
+COPY --chown=node:node client/server-prod-utils.mjs ./server-prod-utils.mjs
 COPY --chown=node:node client/package.json ./package.json
 USER node
 EXPOSE 3000

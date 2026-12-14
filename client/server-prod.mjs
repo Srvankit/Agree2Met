@@ -4,49 +4,19 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import ssrApp from './dist/server/server.js';
+import {
+  DEFAULT_MAX_SSR_SCRIPTS,
+  MIME_TYPES,
+  externalizeInlineScripts,
+  tryResolveStaticAsset,
+} from './server-prod-utils.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CLIENT_DIST = path.resolve(__dirname, 'dist', 'client');
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
-
-const MIME_TYPES = new Map([
-  ['.html', 'text/html; charset=utf-8'],
-  ['.js', 'application/javascript; charset=utf-8'],
-  ['.mjs', 'application/javascript; charset=utf-8'],
-  ['.css', 'text/css; charset=utf-8'],
-  ['.json', 'application/json; charset=utf-8'],
-  ['.svg', 'image/svg+xml'],
-  ['.png', 'image/png'],
-  ['.jpg', 'image/jpeg'],
-  ['.jpeg', 'image/jpeg'],
-  ['.webp', 'image/webp'],
-  ['.ico', 'image/x-icon'],
-  ['.woff', 'font/woff'],
-  ['.woff2', 'font/woff2'],
-  ['.wasm', 'application/wasm'],
-  ['.txt', 'text/plain; charset=utf-8'],
-]);
-
-function tryResolveStaticAsset(pathname) {
-  let decoded;
-  try {
-    decoded = decodeURIComponent(pathname);
-  } catch {
-    return null;
-  }
-  const cleanRel = decoded.replace(/^\/+/, '');
-  if (!cleanRel || cleanRel.endsWith('/')) return null;
-  const fullPath = path.resolve(CLIENT_DIST, cleanRel);
-  if (!fullPath.startsWith(CLIENT_DIST + path.sep)) return null;
-  try {
-    const st = fs.statSync(fullPath);
-    if (!st.isFile()) return null;
-    return { fullPath, size: st.size };
-  } catch {
-    return null;
-  }
-}
+const SSR_SCRIPT_ROUTE = /^\/_ssr-script\/([a-f0-9]{64})\.js$/;
+const ssrScriptStore = new Map();
 
 const server = http.createServer(async (req, res) => {
   try {
@@ -59,7 +29,26 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'GET' || req.method === 'HEAD') {
-      const staticAsset = tryResolveStaticAsset(reqUrl.pathname);
+      const ssrScriptMatch = SSR_SCRIPT_ROUTE.exec(reqUrl.pathname);
+      if (ssrScriptMatch) {
+        const scriptBody = ssrScriptStore.get(ssrScriptMatch[1]);
+        if (!scriptBody) {
+          res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+          res.end('Not Found');
+          return;
+        }
+        const buf = Buffer.from(scriptBody, 'utf8');
+        res.writeHead(200, {
+          'Content-Type': 'application/javascript; charset=utf-8',
+          'Content-Length': String(buf.byteLength),
+          'Cache-Control': 'public, max-age=31536000, immutable',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        res.end(req.method === 'HEAD' ? undefined : buf);
+        return;
+      }
+
+      const staticAsset = tryResolveStaticAsset(CLIENT_DIST, reqUrl.pathname);
       if (staticAsset) {
         const ext = path.extname(staticAsset.fullPath).toLowerCase();
         const contentType = MIME_TYPES.get(ext) || 'application/octet-stream';
@@ -99,13 +88,30 @@ const server = http.createServer(async (req, res) => {
     const resHeaders = {};
     webResponse.headers.forEach((value, key) => {
       if (key.toLowerCase() === 'set-cookie') return;
-      resHeaders[key] = value;
+      resHeaders[key.toLowerCase()] = value;
     });
     const setCookies = typeof webResponse.headers.getSetCookie === 'function'
       ? webResponse.headers.getSetCookie()
       : [];
     if (setCookies.length > 0) {
       res.setHeader('Set-Cookie', setCookies);
+    }
+
+    const contentType = (resHeaders['content-type'] || '').toLowerCase();
+    if (contentType.includes('text/html') && webResponse.body) {
+      const rawHtml = await webResponse.text();
+      const cspSafeHtml = externalizeInlineScripts(
+        rawHtml,
+        ssrScriptStore,
+        DEFAULT_MAX_SSR_SCRIPTS,
+      );
+      delete resHeaders['transfer-encoding'];
+      delete resHeaders['content-encoding'];
+      const htmlBuf = Buffer.from(cspSafeHtml, 'utf8');
+      resHeaders['content-length'] = String(htmlBuf.byteLength);
+      res.writeHead(webResponse.status, resHeaders);
+      res.end(req.method === 'HEAD' ? undefined : htmlBuf);
+      return;
     }
 
     res.writeHead(webResponse.status, resHeaders);
