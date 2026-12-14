@@ -81,8 +81,8 @@ const envSchema = z.object({
   // Reverse proxy trust setting (Phase 7 close-out / Phase 12 production requirement)
   TRUST_PROXY: z.string().optional().default('false'),
 
-  // AI Agreement Assistant (Phase 9)
-  AI_PROVIDER: z.enum(['gemini', 'fake']).default('gemini'),
+  // AI Agreement Assistant (Phase 9 / 12B.4)
+  AI_PROVIDER: z.enum(['gemini', 'fake', 'off']).default('off'),
   AI_API_KEY: z.string().max(256).optional().default(''),
   AI_MODEL: z.string().max(120).optional().default(''),
   AI_RATE_LIMIT_USER_PER_HOUR: z.coerce.number().int().min(1).max(1000).default(20),

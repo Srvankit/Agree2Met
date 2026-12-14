@@ -89,15 +89,30 @@ export class AiService {
     return this.providerOverride ?? createConfiguredProvider();
   }
 
-  private assertProviderConfigured(provider: AIProvider): void {
+  private isProviderConfigured(provider: AIProvider): boolean {
+    if (provider.name === 'off') {
+      return false;
+    }
     if (provider.name === 'gemini') {
-      if (!env.AI_API_KEY?.trim() || !env.AI_MODEL?.trim()) {
-        throw new AppError(
-          'AI assistant is not configured on this server (missing AI_API_KEY or AI_MODEL).',
-          503,
-          'AI_NOT_CONFIGURED',
-        );
-      }
+      return Boolean(env.AI_API_KEY?.trim() && env.AI_MODEL?.trim());
+    }
+    return true;
+  }
+
+  private assertProviderConfigured(provider: AIProvider): void {
+    if (provider.name === 'off') {
+      throw new AppError(
+        'AI assistant is not configured on this server (AI_PROVIDER=off).',
+        503,
+        'AI_NOT_CONFIGURED',
+      );
+    }
+    if (provider.name === 'gemini' && (!env.AI_API_KEY?.trim() || !env.AI_MODEL?.trim())) {
+      throw new AppError(
+        'AI assistant is not configured on this server (missing AI_API_KEY or AI_MODEL).',
+        503,
+        'AI_NOT_CONFIGURED',
+      );
     }
   }
 
@@ -109,6 +124,7 @@ export class AiService {
     return {
       organizationId,
       aiEnabled: row?.aiEnabled ?? false,
+      providerConfigured: this.isProviderConfigured(this.getProvider()),
       enabledBy: row?.enabledBy ?? null,
       enabledAt: row?.enabledAt?.toISOString() ?? null,
       dataNoticeVersion: row?.dataNoticeVersion ?? 'v1',

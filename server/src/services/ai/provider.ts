@@ -445,7 +445,23 @@ export class FakeProvider implements AIProvider {
   }
 }
 
+export class DisabledAiProvider implements AIProvider {
+  public readonly name = 'off';
+
+  public async generate(): Promise<AiGenerateResponse> {
+    throw new AiProviderError(
+      'AI assistant is not configured on this server (AI_PROVIDER=off).',
+      503,
+      'AI_NOT_CONFIGURED',
+      false,
+    );
+  }
+}
+
 export function createConfiguredProvider(): AIProvider {
+  if (env.AI_PROVIDER === 'off') {
+    return new DisabledAiProvider();
+  }
   if (env.AI_PROVIDER === 'fake') {
     return new FakeProvider();
   }
