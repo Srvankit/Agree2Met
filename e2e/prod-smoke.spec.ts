@@ -166,7 +166,9 @@ test.describe('Production Stack HTTPS Smoke, Cookies, CSP & Full E2E Flow', () =
     context,
     page,
   }) => {
-    test.skip(!OWNER_PASSWORD, 'INITIAL_OWNER_PASSWORD must be provided for prod-smoke verification');
+    if (!OWNER_PASSWORD) {
+      throw new Error('INITIAL_OWNER_PASSWORD must be provided for prod-smoke verification');
+    }
 
     const telemetry: TelemetryBucket = {
       consoleErrors: [],
