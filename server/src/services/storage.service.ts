@@ -7,6 +7,9 @@ import {
   CreateBucketCommand,
   PutBucketAclCommand,
   PutBucketCorsCommand,
+  GetBucketAclCommand,
+  GetBucketCorsCommand,
+  GetPublicAccessBlockCommand,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { createHash } from 'crypto';
@@ -111,14 +114,106 @@ export class StorageService {
     }
   }
 
+  /**
+   * Verifies that the configured object storage bucket exists, is not publicly
+   * exposed via ACL or PublicAccessBlock overrides, and has non-wildcard CORS
+   * matching clientOrigin.
+   */
+  public async verifyProductionBucketSecurity(clientOrigin: string): Promise<{
+    aclStatus: string;
+    corsMatched: boolean;
+  }> {
+    const normalizedClientOrigin = clientOrigin.trim().replace(/\/+$/, '');
+    await this.client.send(new HeadBucketCommand({ Bucket: this.bucket }));
+
+    let aclStatus = 'private-verified';
+    try {
+      const acl = await this.client.send(new GetBucketAclCommand({ Bucket: this.bucket }));
+      const publicGrant = (acl.Grants ?? []).find((grant) => {
+        const uri = grant.Grantee?.URI ?? '';
+        return uri.includes('AllUsers') || uri.includes('AuthenticatedUsers');
+      });
+      if (publicGrant) {
+        throw new Error(
+          `Bucket "${this.bucket}" has non-private ACL grant (${publicGrant.Grantee?.URI ?? 'unknown'})`,
+        );
+      }
+    } catch (err: any) {
+      const code = err?.name || err?.Code || '';
+      const status = err?.$metadata?.httpStatusCode;
+      if (
+        code === 'NotImplemented' ||
+        code === 'AccessControlListNotSupported' ||
+        status === 501
+      ) {
+        aclStatus = 'acl-unsupported-provider';
+      } else {
+        throw err;
+      }
+    }
+
+    try {
+      const pab = await this.client.send(
+        new GetPublicAccessBlockCommand({ Bucket: this.bucket }),
+      );
+      const cfg = pab.PublicAccessBlockConfiguration;
+      if (
+        cfg &&
+        (cfg.BlockPublicAcls === false ||
+          cfg.BlockPublicPolicy === false ||
+          cfg.IgnorePublicAcls === false ||
+          cfg.RestrictPublicBuckets === false)
+      ) {
+        throw new Error(`Bucket "${this.bucket}" PublicAccessBlock has public access enabled`);
+      }
+    } catch (err: any) {
+      const code = err?.name || err?.Code || '';
+      const status = err?.$metadata?.httpStatusCode;
+      if (
+        code !== 'NoSuchPublicAccessBlockConfiguration' &&
+        code !== 'NotImplemented' &&
+        status !== 404 &&
+        status !== 501
+      ) {
+        throw err;
+      }
+    }
+
+    const cors = await this.client.send(new GetBucketCorsCommand({ Bucket: this.bucket }));
+    const rules = cors.CORSRules ?? [];
+    if (rules.length === 0) {
+      throw new Error(`Bucket "${this.bucket}" has no CORS rules configured`);
+    }
+
+    const hasWildcard = rules.some((rule) =>
+      (rule.AllowedOrigins ?? []).some((origin) => origin.trim() === '*'),
+    );
+    if (hasWildcard) {
+      throw new Error(`Bucket "${this.bucket}" CORS configuration must not allow wildcard "*" in production`);
+    }
+
+    const corsMatched = rules.some((rule) =>
+      (rule.AllowedOrigins ?? []).some(
+        (origin) => origin.trim().replace(/\/+$/, '') === normalizedClientOrigin,
+      ),
+    );
+    if (!corsMatched) {
+      throw new Error(
+        `Bucket "${this.bucket}" CORS AllowedOrigins does not include ${normalizedClientOrigin}`,
+      );
+    }
+
+    return { aclStatus, corsMatched: true };
+  }
+
   private async ensureCorsBestEffort(): Promise<void> {
     try {
+      const originCandidates =
+        env.NODE_ENV === 'production'
+          ? [env.CLIENT_URL]
+          : [env.CLIENT_URL, 'http://localhost:5173', 'http://127.0.0.1:5173'];
       const origins = Array.from(
-        new Set(
-          [env.CLIENT_URL, 'http://localhost:5173', 'http://127.0.0.1:5173']
-            .filter(Boolean)
-            .map((o) => String(o).trim()),
-        ),
+        new Set(originCandidates.filter(Boolean).map((o) => String(o).trim().replace(/\/+$/, ''))),
       );
       const corsCmd = new PutBucketCorsCommand({
         Bucket: this.bucket,
