@@ -106,6 +106,7 @@ function parseCliArgs(argv) {
     templatePath: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.env.production.example'),
     force: false,
     rotateOnly: false,
+    ephemeral: false,
     keys: [...SECRET_KEYS],
   };
 
@@ -119,6 +120,8 @@ function parseCliArgs(argv) {
       opts.force = true;
     } else if (arg === '--rotate') {
       opts.rotateOnly = true;
+    } else if (arg === '--ephemeral' || arg === '--allow-ci-ephemeral') {
+      opts.ephemeral = true;
     } else if (arg === '--keys' && argv[i + 1]) {
       opts.keys = argv[++i].split(',').map((s) => s.trim()).filter(Boolean);
     }
@@ -131,13 +134,13 @@ const isMain =
   import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 
 if (isMain) {
-  if (process.env.CI === 'true' || process.env.GITHUB_ACTIONS === 'true') {
-    console.error('[generate-secrets] Refusing to generate production secrets inside a CI environment.');
+  const cli = parseCliArgs(process.argv.slice(2));
+  if ((process.env.CI === 'true' || process.env.GITHUB_ACTIONS === 'true') && !cli.ephemeral) {
+    console.error('[generate-secrets] Refusing to generate production secrets inside CI without --ephemeral.');
     process.exit(1);
   }
 
   try {
-    const cli = parseCliArgs(process.argv.slice(2));
     const result = writeSecretsEnvFile({
       outPath: cli.outPath,
       templatePath: cli.templatePath,

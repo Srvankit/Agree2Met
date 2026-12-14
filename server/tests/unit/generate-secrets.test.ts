@@ -53,5 +53,33 @@ describe('production CSPRNG secret generator (12B.3)', () => {
     expect(() =>
       writeSecretsEnvFile({ outPath, templatePath, force: false, rotateOnly: false }),
     ).toThrow(/Refusing to overwrite/);
+
+    // Refuses CI run without --ephemeral, allows CI run with --ephemeral (no secret output)
+    let ciRejected = false;
+    try {
+      execFileSync(process.execPath, [scriptPath, '--out', path.join(tempRoot, '.env.ci-refuse')], {
+        encoding: 'utf8',
+        env: { ...process.env, CI: 'true', GITHUB_ACTIONS: 'true' },
+      });
+    } catch {
+      ciRejected = true;
+    }
+    expect(ciRejected).toBe(true);
+
+    const ciOut = path.join(tempRoot, '.env.ci-ephemeral');
+    const ciStdout = execFileSync(
+      process.execPath,
+      [scriptPath, '--out', ciOut, '--template', templatePath, '--ephemeral'],
+      {
+        encoding: 'utf8',
+        env: { ...process.env, CI: 'true', GITHUB_ACTIONS: 'true' },
+      },
+    );
+    const ciWritten = fs.readFileSync(ciOut, 'utf8');
+    for (const key of SECRET_KEYS) {
+      const match = new RegExp(`^${key}=([a-f0-9]{128})$`, 'm').exec(ciWritten);
+      expect(match).not.toBeNull();
+      expect(ciStdout).not.toContain(match![1]);
+    }
   });
 });

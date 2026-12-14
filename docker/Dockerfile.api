@@ -29,6 +29,9 @@ RUN npx prisma generate \
       --external:pino --external:pino-http --external:thread-stream \
  && npx esbuild dist/ops/create-initial-owner.js --bundle --platform=node --target=node24 --format=cjs --minify --outfile=dist-bundled/ops/create-initial-owner.js \
       --external:argon2 --external:sharp --external:@img/* --external:@prisma/client --external:.prisma/client \
+      --external:pino --external:pino-http --external:thread-stream \
+ && npx esbuild dist/ops/requeue-failed-jobs.js --bundle --platform=node --target=node24 --format=cjs --minify --outfile=dist-bundled/ops/requeue-failed-jobs.js \
+      --external:argon2 --external:sharp --external:@img/* --external:@prisma/client --external:.prisma/client \
       --external:pino --external:pino-http --external:thread-stream
 
 FROM base-openssl AS prod-deps
@@ -58,28 +61,24 @@ RUN --mount=type=cache,target=/root/.npm,sharing=locked \
  && find node_modules -type f \( -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' -o -name '*.map' -o -name '*.md' -o -name '*.ts' -o -name 'CHANGELOG*' -o -name 'README*' -o -name 'LICENSE*' \) -delete \
  && find node_modules -type d \( -name 'test' -o -name 'tests' -o -name '__tests__' -o -name 'docs' -o -name 'example' -o -name 'examples' \) -prune -exec rm -rf '{}' +
 
-FROM base-openssl AS runtime-prep
+FROM base-openssl AS runtime
+LABEL org.opencontainers.image.title="agree2met-api" \
+      org.opencontainers.image.description="Agree2Met Production HTTP API & Prisma Migrate Image" \
+      org.opencontainers.image.vendor="Agree2Met"
 WORKDIR /app/server
+ENV NODE_ENV=production
+ENV PORT=5000
+ENV PUPPETEER_SKIP_DOWNLOAD=true
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
            /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
            /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn*
 COPY --chown=node:node --from=prod-deps /app/server/node_modules ./node_modules
 COPY --chown=node:node --from=build /app/server/dist-bundled ./dist
 COPY --chown=node:node ops/create-initial-owner.mjs ./ops/create-initial-owner.mjs
+COPY --chown=node:node ops/requeue-failed-jobs.mjs ./ops/requeue-failed-jobs.mjs
 COPY --chown=node:node server/package.json ./package.json
 COPY --chown=node:node server/prisma/schema.prisma ./prisma/schema.prisma
 COPY --chown=node:node server/prisma/migrations ./prisma/migrations
-
-FROM scratch AS runtime
-COPY --from=runtime-prep / /
-LABEL org.opencontainers.image.title="agree2met-api" \
-      org.opencontainers.image.description="Agree2Met Production HTTP API & Prisma Migrate Image" \
-      org.opencontainers.image.vendor="Agree2Met"
-WORKDIR /app/server
-ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-ENV NODE_ENV=production
-ENV PORT=5000
-ENV PUPPETEER_SKIP_DOWNLOAD=true
 USER node
 EXPOSE 5000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \

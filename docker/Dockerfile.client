@@ -10,6 +10,7 @@ ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
 COPY client/package.json client/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm,sharing=locked npm ci
 COPY client/tsconfig.json client/vite.config.ts ./
+COPY client/public ./public
 COPY client/src ./src
 RUN NODE_ENV=production npm run build
 
@@ -38,8 +39,14 @@ RUN --mount=type=cache,target=/root/.npm,sharing=locked \
  && find node_modules -type f \( -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' -o -name '*.map' -o -name '*.md' -o -name '*.ts' -o -name 'CHANGELOG*' -o -name 'README*' -o -name 'LICENSE*' \) -delete \
  && find node_modules -type d \( -name 'test' -o -name 'tests' -o -name '__tests__' -o -name 'docs' -o -name 'example' -o -name 'examples' \) -prune -exec rm -rf '{}' +
 
-FROM ${NODE_IMAGE} AS runtime-prep
+FROM ${NODE_IMAGE} AS runtime
+LABEL org.opencontainers.image.title="agree2met-client" \
+      org.opencontainers.image.description="Agree2Met TanStack Start Production SSR & Static Server" \
+      org.opencontainers.image.vendor="Agree2Met"
 WORKDIR /app/client
+ENV NODE_ENV=production
+ENV PORT=3000
+ENV HOST=0.0.0.0
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     apt-get update \
  && apt-get upgrade -y --no-install-recommends \
@@ -52,17 +59,6 @@ COPY --chown=node:node --from=build /app/client/dist ./dist
 COPY --chown=node:node client/server-prod.mjs ./server-prod.mjs
 COPY --chown=node:node client/server-prod-utils.mjs ./server-prod-utils.mjs
 COPY --chown=node:node client/package.json ./package.json
-
-FROM scratch AS runtime
-COPY --from=runtime-prep / /
-LABEL org.opencontainers.image.title="agree2met-client" \
-      org.opencontainers.image.description="Agree2Met TanStack Start Production SSR & Static Server" \
-      org.opencontainers.image.vendor="Agree2Met"
-WORKDIR /app/client
-ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-ENV NODE_ENV=production
-ENV PORT=3000
-ENV HOST=0.0.0.0
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=15s --retries=3 \
