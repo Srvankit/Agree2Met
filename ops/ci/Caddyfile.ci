@@ -1,0 +1,12 @@
+import /etc/caddy/Caddyfile.prod
+
+# CI-only local S3 endpoint proxied via Caddy TLS on port 443 so host ports stay limited to 80/443
+{$S3_DOMAIN:s3.agree2met.localhost} {
+	{$TLS_DIRECTIVE:}
+	encode zstd gzip
+	header {
+		-Server
+		X-Content-Type-Options "nosniff"
+	}
+	reverse_proxy local-s3:8000
+}
