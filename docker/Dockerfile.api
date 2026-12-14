@@ -33,6 +33,7 @@ ENV PUPPETEER_SKIP_DOWNLOAD=true
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY --chown=node:node --from=prod-deps /app/server/node_modules ./node_modules
 COPY --chown=node:node --from=build /app/server/dist ./dist
+COPY --chown=node:node ops/create-initial-owner.mjs ./ops/create-initial-owner.mjs
 COPY --chown=node:node server/package.json ./package.json
 COPY --chown=node:node server/prisma/schema.prisma ./prisma/schema.prisma
 COPY --chown=node:node server/prisma/migrations ./prisma/migrations

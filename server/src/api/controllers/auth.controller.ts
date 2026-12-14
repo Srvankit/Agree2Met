@@ -12,6 +12,14 @@ import {
 } from '../../validators/auth.validator.js';
 
 export class AuthController {
+  public async getRegistrationConfig(_req: Request, res: Response): Promise<void> {
+    sendSuccess(
+      res,
+      authService.getRegistrationConfig(),
+      'Registration configuration retrieved successfully.',
+    );
+  }
+
   public async register(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const parsed = registerSchema.safeParse(req.body);

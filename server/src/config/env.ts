@@ -61,6 +61,11 @@ const envSchema = z.object({
   RATE_LIMIT_MAX: z.coerce.number().default(100),
   RATE_LIMIT_WINDOW_MS: z.coerce.number().default(900000),
 
+  // Registration & Signup Control (Phase 12B.5)
+  REGISTRATION_MODE: z.enum(['open', 'invite-only', 'closed']).default('invite-only'),
+  ALLOWED_SIGNUP_EMAILS: z.string().optional().default(''),
+  ALLOWED_SIGNUP_DOMAINS: z.string().optional().default(''),
+
   // Authentication & JWT
   JWT_ACCESS_SECRET: z.string().default('agree2met_super_secret_jwt_access_key_min_32_characters!'),
   JWT_ACCESS_EXPIRATION: z.string().default('15m'),

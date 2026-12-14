@@ -81,12 +81,33 @@ export const authService = {
     };
   },
 
+  async getRegistrationConfig(): Promise<{
+    mode: 'open' | 'invite-only' | 'closed';
+    signupEnabled: boolean;
+    inviteRequired: boolean;
+  }> {
+    if (!isServiceReal('auth')) {
+      return { mode: 'open', signupEnabled: true, inviteRequired: false };
+    }
+    try {
+      const res = await apiClient.get('/auth/registration-config');
+      const cfg = res?.data;
+      if (cfg && (cfg.mode === 'open' || cfg.mode === 'invite-only' || cfg.mode === 'closed')) {
+        return cfg;
+      }
+    } catch {
+      // Fallback safely if endpoint unavailable in isolated UI harness
+    }
+    return { mode: 'open', signupEnabled: true, inviteRequired: false };
+  },
+
   async register(data: {
     firstName: string;
     lastName: string;
     email: string;
     password?: string;
     organizationName?: string;
+    inviteToken?: string;
   }): Promise<{ message: string }> {
     if (!isServiceReal('auth')) {
       const state = load();

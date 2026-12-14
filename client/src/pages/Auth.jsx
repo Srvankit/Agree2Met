@@ -51,6 +51,12 @@ export function Auth({ mode = 'login' }) {
   };
 
   const [token, setToken] = useState('');
+  const [inviteToken, setInviteToken] = useState('');
+  const [regConfig, setRegConfig] = useState({
+    mode: 'open',
+    signupEnabled: true,
+    inviteRequired: false,
+  });
 
   useEffect(() => {
     setError('');
@@ -58,6 +64,17 @@ export function Auth({ mode = 'login' }) {
     setShowResendBtn(false);
     const urlToken = getTokenFromUrl();
     setToken(urlToken);
+
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      setInviteToken(params.get('invite') || params.get('inviteToken') || '');
+    }
+
+    if (mode === 'register') {
+      authService.getRegistrationConfig().then((cfg) => {
+        if (cfg) setRegConfig(cfg);
+      });
+    }
 
     // Auto-verify if on verify-email route with token
     if (mode === 'verify-email' && urlToken) {
@@ -126,6 +143,7 @@ export function Auth({ mode = 'login' }) {
           lastName,
           email: email.trim(),
           password,
+          ...(inviteToken.trim() ? { inviteToken: inviteToken.trim() } : {}),
         });
 
         setMessage(res?.message || 'Account created! Please check your email inbox to verify your account before signing in.');
@@ -266,6 +284,16 @@ export function Auth({ mode = 'login' }) {
           </div>
         )}
 
+        {register && regConfig.mode === 'closed' ? (
+          <div className={s.stack} data-testid="registration-closed-notice">
+            <div role="status" className={s.notice}>
+              Self-registration is currently closed on this workspace. Ask an administrator to create or invite your account.
+            </div>
+            <Link to="/auth" className={s.textLink}>
+              Back to sign in →
+            </Link>
+          </div>
+        ) : (
         <form
           ref={formRef}
           className={s.stack}
@@ -277,6 +305,12 @@ export function Auth({ mode = 'login' }) {
             }
           }}
         >
+          {register && regConfig.mode === 'invite-only' && (
+            <div role="status" className={s.notice} data-testid="registration-invite-only-notice">
+              Registration is invite-only. Use your invitation link or sign up with an approved email address.
+            </div>
+          )}
+
           {register && (
             <Input
               label="Full name"
@@ -286,6 +320,14 @@ export function Auth({ mode = 'login' }) {
               aria-invalid={Boolean(error) || undefined}
               aria-describedby={error ? 'auth-form-error' : undefined}
               onChange={(e) => setName(e.target.value)}
+            />
+          )}
+
+          {register && regConfig.mode === 'invite-only' && (
+            <Input
+              label="Invitation token (optional for approved emails)"
+              value={inviteToken}
+              onChange={(e) => setInviteToken(e.target.value)}
             />
           )}
 
@@ -377,6 +419,7 @@ export function Auth({ mode = 'login' }) {
                         : 'Sign in'}
           </Button>
         </form>
+        )}
 
         {!register && !forgot && !reset && !verify && (
           <Link to="/forgot-password" className={s.textLink}>
