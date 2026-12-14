@@ -25,7 +25,13 @@ describe('AI_PROVIDER=off configuration and fail-closed behavior (12B.4)', () =>
 
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     await expect(
-      provider.generate(),
+      provider.generate({
+        system: 'test',
+        messages: [{ role: 'user', text: 'hi' }],
+        maxOutputTokens: 100,
+        temperature: 0.2,
+        timeoutMs: 1000,
+      }),
     ).rejects.toMatchObject({ statusCode: 503, code: 'AI_NOT_CONFIGURED' });
     expect(fetchSpy).not.toHaveBeenCalled();
   });
