@@ -234,13 +234,13 @@ services:
     security_opt:
       - no-new-privileges:true
       - seccomp=./docker/chromium-seccomp.json
-    pids_limit: 256
     stop_grace_period: 45s
     deploy:
       resources:
         limits:
           cpus: "1.0"
           memory: 1g
+          pids: 256
     logging: *log-rotation
 
   email-worker:

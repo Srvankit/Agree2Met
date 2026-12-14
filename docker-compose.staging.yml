@@ -1,0 +1,112 @@
+# Agree2Met Staging Stack Override (12A.4)
+# Usage:
+#   docker compose -p agree2met-staging -f docker-compose.prod.yml -f docker-compose.staging.yml --env-file .env.staging up -d
+
+x-staging-backend-env: &staging-backend-env
+  NODE_ENV: production
+  CLIENT_URL: ${STAGING_CLIENT_URL:?STAGING_CLIENT_URL is required}
+  COOKIE_DOMAIN: ${STAGING_COOKIE_DOMAIN:?STAGING_COOKIE_DOMAIN is required}
+  DATABASE_URL: postgresql://${STAGING_POSTGRES_USER:-agree2met_stg}:${STAGING_POSTGRES_PASSWORD}@postgres:5432/${STAGING_POSTGRES_DB:-agree2met_staging}?schema=public&connection_limit=15&pool_timeout=15
+  REDIS_URL: redis://:${STAGING_REDIS_PASSWORD}@redis:6379/0
+  REDIS_KEY_PREFIX: ${STAGING_REDIS_KEY_PREFIX:-agree2met_staging}
+  STORAGE_BUCKET: ${STAGING_STORAGE_BUCKET:-agree2met-staging}
+  JWT_ACCESS_SECRET: ${STAGING_JWT_ACCESS_SECRET:?STAGING_JWT_ACCESS_SECRET is required}
+  JWT_REFRESH_SECRET: ${STAGING_JWT_REFRESH_SECRET:?STAGING_JWT_REFRESH_SECRET is required}
+  OPS_TOKEN: ${STAGING_OPS_TOKEN:-}
+
+services:
+  postgres:
+    environment:
+      POSTGRES_USER: ${STAGING_POSTGRES_USER:-agree2met_stg}
+      POSTGRES_PASSWORD: ${STAGING_POSTGRES_PASSWORD:?STAGING_POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${STAGING_POSTGRES_DB:-agree2met_staging}
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 768m
+
+  redis:
+    command:
+      [
+        "redis-server",
+        "--requirepass",
+        "${STAGING_REDIS_PASSWORD:?STAGING_REDIS_PASSWORD is required}",
+        "--appendonly",
+        "yes",
+        "--appendfsync",
+        "everysec",
+      ]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=${STAGING_REDIS_PASSWORD} redis-cli ping | grep -q PONG"]
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 256m
+
+  clamav:
+    deploy:
+      resources:
+        limits:
+          cpus: "0.75"
+          memory: 1536m
+
+  migrate:
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${STAGING_POSTGRES_USER:-agree2met_stg}:${STAGING_POSTGRES_PASSWORD}@postgres:5432/${STAGING_POSTGRES_DB:-agree2met_staging}?schema=public
+
+  api:
+    environment:
+      <<: *staging-backend-env
+    deploy:
+      resources:
+        limits:
+          cpus: "0.75"
+          memory: 384m
+
+  pdf-worker:
+    environment:
+      <<: *staging-backend-env
+      WORKER_ROLE: pdf
+      HOME: /tmp
+    deploy:
+      resources:
+        limits:
+          cpus: "0.75"
+          memory: 768m
+
+  email-worker:
+    environment:
+      <<: *staging-backend-env
+      WORKER_ROLE: email
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 384m
+
+  cron-worker:
+    environment:
+      <<: *staging-backend-env
+      WORKER_ROLE: cron-scheduler,integrity
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 384m
+
+  caddy:
+    ports:
+      - "${STAGING_HTTP_PORT:-80}:80"
+      - "${STAGING_HTTPS_PORT:-443}:443"
+    environment:
+      APP_DOMAIN: ${STAGING_APP_DOMAIN:?STAGING_APP_DOMAIN is required}
+      API_DOMAIN: ${STAGING_API_DOMAIN:?STAGING_API_DOMAIN is required}
+      ROOT_DOMAIN: ${STAGING_ROOT_DOMAIN:-}
+      ACME_EMAIL: ${ACME_EMAIL:-admin@example.com}
+      TLS_DIRECTIVE: ${TLS_DIRECTIVE:-}
+      API_ORIGIN: ${STAGING_API_ORIGIN:?STAGING_API_ORIGIN is required}
+      STORAGE_ORIGIN: ${STAGING_STORAGE_ORIGIN:-https://*.r2.cloudflarestorage.com}
+      HSTS_HEADER: "max-age=300"
