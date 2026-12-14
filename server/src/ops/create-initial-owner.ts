@@ -195,7 +195,9 @@ function parseArgs(argv: string[]) {
   const args: Record<string, string | boolean> = {};
   for (let i = 0; i < argv.length; i += 1) {
     const token = argv[i];
-    if (token === '--skip-if-exists' || token === '--if-empty') {
+    if (token === '--help' || token === '-h') {
+      args.help = true;
+    } else if (token === '--skip-if-exists' || token === '--if-empty') {
       args.skipIfExists = true;
     } else if (token.startsWith('--') && i + 1 < argv.length) {
       args[token.slice(2)] = argv[++i];
@@ -207,6 +209,22 @@ function parseArgs(argv: string[]) {
 if (typeof require !== 'undefined' && require.main === module) {
   (async () => {
     const args = parseArgs(process.argv.slice(2));
+    if (args.help) {
+      console.log(
+        [
+          'Usage: node ops/create-initial-owner.mjs [options]',
+          '',
+          'Options / Env:',
+          '  --email <email>         (or INITIAL_OWNER_EMAIL)',
+          '  --first-name <name>     (or INITIAL_OWNER_FIRST_NAME)',
+          '  --last-name <name>      (or INITIAL_OWNER_LAST_NAME)',
+          '  --org <organization>    (or INITIAL_OWNER_ORG_NAME)',
+          '  --skip-if-exists        Do not fail if an owner already exists',
+          '  INITIAL_OWNER_PASSWORD  Password env var (prompts hidden if unset)',
+        ].join('\n'),
+      );
+      process.exit(0);
+    }
     const email =
       (typeof args.email === 'string' && args.email) ||
       process.env.INITIAL_OWNER_EMAIL ||

@@ -4,6 +4,10 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire('/app/server/package.json');
+const { PrismaClient } = require('@prisma/client');
+const IORedis = require('ioredis');
+const { Queue } = require('bullmq');
+const { S3Client, GetObjectCommand, DeleteObjectCommand } = require('@aws-sdk/client-s3');
 const { PDFDocument } = require('pdf-lib');
 
 const TRAP_URL = process.env.TRAP_URL || 'http://net-trap:8765';
@@ -13,13 +17,38 @@ async function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+async function readStreamToBuffer(stream) {
+  const chunks = [];
+  for await (const chunk of stream) {
+    chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
 async function main() {
-  const [{ prisma }, { redis }, { storageService }, { enqueuePdfGeneration }] = await Promise.all([
-    import('/app/server/dist/config/db.js'),
-    import('/app/server/dist/config/redis.js'),
-    import('/app/server/dist/services/storage.service.js'),
-    import('/app/server/dist/queues/index.js'),
-  ]);
+  const prisma = new PrismaClient();
+  const redis = new IORedis(process.env.REDIS_URL, {
+    maxRetriesPerRequest: null,
+  });
+  const prefix = (process.env.REDIS_KEY_PREFIX || '').replace(/:+$/, '').trim();
+  const queue = new Queue('pdf-generation-queue', {
+    connection: redis,
+    ...(prefix ? { prefix } : {}),
+  });
+
+  const s3Endpoint = `http://${process.env.STORAGE_ENDPOINT}:${process.env.STORAGE_PORT}`;
+  const bucket = process.env.STORAGE_BUCKET;
+  const s3 = new S3Client({
+    endpoint: s3Endpoint,
+    region: process.env.STORAGE_REGION || 'us-east-1',
+    credentials: {
+      accessKeyId: process.env.STORAGE_ACCESS_KEY,
+      secretAccessKey: process.env.STORAGE_SECRET_KEY,
+    },
+    forcePathStyle: process.env.STORAGE_FORCE_PATH_STYLE !== 'false',
+    requestChecksumCalculation: 'WHEN_REQUIRED',
+    responseChecksumValidation: 'WHEN_REQUIRED',
+  });
 
   let agreementId = null;
   let documentStorageKey = null;
@@ -125,7 +154,7 @@ async function main() {
       },
     });
 
-    await enqueuePdfGeneration({
+    await queue.add('generate-agreement-pdf', {
       documentId: docId,
       organizationId: orgId,
       agreementId: agreement.id,
@@ -156,7 +185,8 @@ async function main() {
     }
 
     documentStorageKey = completedDoc.storageKey;
-    const pdfBuffer = await storageService.getObject(documentStorageKey);
+    const getRes = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: documentStorageKey }));
+    const pdfBuffer = await readStreamToBuffer(getRes.Body);
     if (pdfBuffer.subarray(0, 5).toString('utf8') !== '%PDF-') {
       throw new Error('Downloaded worker artifact does not start with %PDF- magic bytes');
     }
@@ -192,7 +222,9 @@ async function main() {
     console.log('[verify-pdf-queue]', JSON.stringify(result));
   } finally {
     if (documentStorageKey) {
-      await storageService.deleteObject(documentStorageKey).catch(() => {});
+      await s3
+        .send(new DeleteObjectCommand({ Bucket: bucket, Key: documentStorageKey }))
+        .catch(() => {});
     }
     if (agreementId) {
       await prisma.auditEvent.deleteMany({ where: { agreementId } }).catch(() => {});
@@ -200,6 +232,7 @@ async function main() {
       await prisma.agreementVersion.deleteMany({ where: { agreementId } }).catch(() => {});
       await prisma.agreement.delete({ where: { id: agreementId } }).catch(() => {});
     }
+    await queue.close().catch(() => {});
     await Promise.allSettled([prisma.$disconnect(), redis.quit()]);
   }
 }
