@@ -124,14 +124,13 @@ export class PdfGenerationService {
         '--disable-dev-shm-usage',
         '--disable-gpu',
         '--disable-software-rasterizer',
-        '--no-zygote',
       ];
 
       if (allowNoSandbox) {
         if (isProd) {
           logger.warn('WARNING: Running Chromium with --no-sandbox in production (PDF_ALLOW_NO_SANDBOX_IN_PROD is active).');
         }
-        puppeteerArgs.push('--no-sandbox');
+        puppeteerArgs.push('--no-sandbox', '--no-zygote');
       }
 
       browser = await this.getSharedBrowser(puppeteerArgs);

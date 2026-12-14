@@ -1,27 +1,26 @@
 # syntax=docker/dockerfile:1.7
 ARG NODE_IMAGE=node:24-slim
 
-FROM ${NODE_IMAGE} AS deps
+FROM ${NODE_IMAGE} AS base-deps
 WORKDIR /app/server
 ENV PUPPETEER_SKIP_DOWNLOAD=true
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY server/package.json server/package-lock.json ./
+
+FROM base-deps AS deps
 RUN npm ci
 
 FROM deps AS build
-WORKDIR /app/server
 COPY server/tsconfig.json server/tsconfig.build.json ./
 COPY server/prisma/schema.prisma ./prisma/schema.prisma
 COPY server/src ./src
 RUN npx prisma generate && npm run build
 
-FROM ${NODE_IMAGE} AS prod-deps
-WORKDIR /app/server
-ENV PUPPETEER_SKIP_DOWNLOAD=true
+FROM base-deps AS prod-deps
 ENV NODE_ENV=production
-COPY server/package.json server/package-lock.json ./
+RUN npm ci --omit=dev && npm cache clean --force
 COPY server/prisma/schema.prisma ./prisma/schema.prisma
-RUN npm ci --omit=dev && npx prisma generate && npm cache clean --force
+RUN npx prisma generate
 
 FROM ${NODE_IMAGE} AS runtime
 LABEL org.opencontainers.image.title="agree2met-api" \
@@ -32,12 +31,11 @@ ENV NODE_ENV=production
 ENV PORT=5000
 ENV PUPPETEER_SKIP_DOWNLOAD=true
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
-COPY --from=prod-deps /app/server/node_modules ./node_modules
-COPY --from=build /app/server/dist ./dist
-COPY server/package.json ./package.json
-COPY server/prisma/schema.prisma ./prisma/schema.prisma
-COPY server/prisma/migrations ./prisma/migrations
-RUN chown -R node:node /app
+COPY --chown=node:node --from=prod-deps /app/server/node_modules ./node_modules
+COPY --chown=node:node --from=build /app/server/dist ./dist
+COPY --chown=node:node server/package.json ./package.json
+COPY --chown=node:node server/prisma/schema.prisma ./prisma/schema.prisma
+COPY --chown=node:node server/prisma/migrations ./prisma/migrations
 USER node
 EXPOSE 5000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \

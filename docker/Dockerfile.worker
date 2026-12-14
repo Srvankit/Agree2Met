@@ -1,31 +1,30 @@
 # syntax=docker/dockerfile:1.7
 ARG NODE_IMAGE=node:24-slim
 
-FROM ${NODE_IMAGE} AS deps
+FROM ${NODE_IMAGE} AS base-deps
 WORKDIR /app/server
-ENV PUPPETEER_SKIP_DOWNLOAD=true
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY server/package.json server/package-lock.json ./
+
+FROM base-deps AS deps
+ENV PUPPETEER_SKIP_DOWNLOAD=true
 RUN npm ci
 
 FROM deps AS build
-WORKDIR /app/server
 COPY server/tsconfig.json server/tsconfig.build.json ./
 COPY server/prisma/schema.prisma ./prisma/schema.prisma
 COPY server/src ./src
 RUN npx prisma generate && npm run build
 
-FROM ${NODE_IMAGE} AS prod-deps
-WORKDIR /app/server
+FROM base-deps AS prod-deps
 ENV NODE_ENV=production
 ENV PUPPETEER_CACHE_DIR=/opt/puppeteer-cache
-COPY server/package.json server/package-lock.json ./
-COPY server/prisma/schema.prisma ./prisma/schema.prisma
 RUN mkdir -p /opt/puppeteer-cache \
  && npm ci --omit=dev \
- && npx prisma generate \
  && npx puppeteer browsers install chrome \
  && npm cache clean --force
+COPY server/prisma/schema.prisma ./prisma/schema.prisma
+RUN npx prisma generate
 
 FROM ${NODE_IMAGE} AS runtime
 LABEL org.opencontainers.image.title="agree2met-worker" \
@@ -43,14 +42,14 @@ RUN apt-get update \
     libnspr4 libnss3 libpango-1.0-0 libpangocairo-1.0-0 libstdc++6 \
     libx11-6 libx11-xcb1 libxcb1 libxcomposite1 libxcursor1 libxdamage1 \
     libxext6 libxfixes3 libxi6 libxrandr2 libxrender1 libxshmfence1 libxss1 libxtst6 \
- && apt-get install -y --no-install-recommends libasound2t64 || apt-get install -y --no-install-recommends libasound2 \
+ && (apt-get install -y --no-install-recommends libasound2t64 || apt-get install -y --no-install-recommends libasound2) \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=prod-deps /opt/puppeteer-cache /opt/puppeteer-cache
-COPY --from=prod-deps /app/server/node_modules ./node_modules
-COPY --from=build /app/server/dist ./dist
-COPY server/package.json ./package.json
-COPY server/prisma/schema.prisma ./prisma/schema.prisma
-RUN chmod -R a+rX /opt/puppeteer-cache && chown -R node:node /app
+RUN chmod -R a+rX /opt/puppeteer-cache
+COPY --chown=node:node --from=prod-deps /app/server/node_modules ./node_modules
+COPY --chown=node:node --from=build /app/server/dist ./dist
+COPY --chown=node:node server/package.json ./package.json
+COPY --chown=node:node server/prisma/schema.prisma ./prisma/schema.prisma
 USER node
 HEALTHCHECK --interval=20s --timeout=5s --start-period=25s --retries=3 \
   CMD ["node", "-e", "const fs=require('fs'); const ts=Number(fs.readFileSync('/tmp/worker-heartbeat','utf8')); if(!ts || Date.now()-ts > 60000) process.exit(1);"]
