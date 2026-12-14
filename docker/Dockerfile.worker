@@ -1,53 +1,77 @@
 # syntax=docker/dockerfile:1.7
 ARG NODE_IMAGE=node:24-slim
 
-FROM ${NODE_IMAGE} AS base-deps
-WORKDIR /app/server
-RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
-COPY server/package.json server/package-lock.json ./
+FROM ${NODE_IMAGE} AS base-openssl
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    apt-get update \
+ && apt-get install -y --no-install-recommends openssl ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
 
-FROM base-deps AS deps
+FROM base-openssl AS deps
+WORKDIR /app/server
 ENV PUPPETEER_SKIP_DOWNLOAD=true
-RUN npm ci
+COPY server/package.json server/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm,sharing=locked npm ci
 
 FROM deps AS build
 COPY server/tsconfig.json server/tsconfig.build.json ./
 COPY server/prisma/schema.prisma ./prisma/schema.prisma
 COPY server/src ./src
-RUN npx prisma generate && npm run build
+RUN npx prisma generate \
+ && npm run build \
+ && mkdir -p dist-bundled/workers \
+ && npx esbuild dist/workers/index.js --bundle --platform=node --target=node24 --format=cjs --minify --outfile=dist-bundled/workers/index.js \
+      --external:argon2 --external:sharp --external:@img/* --external:@prisma/client --external:.prisma/client \
+      --external:puppeteer --external:puppeteer-core --external:pino --external:pino-http --external:thread-stream
 
-FROM base-deps AS prod-deps
+FROM base-openssl AS prod-deps
+WORKDIR /app/server
 ENV NODE_ENV=production
-ENV PUPPETEER_CACHE_DIR=/opt/puppeteer-cache
-RUN mkdir -p /opt/puppeteer-cache \
- && npm ci --omit=dev \
- && npx puppeteer browsers install chrome \
- && npm cache clean --force
+ENV PUPPETEER_SKIP_DOWNLOAD=true
+COPY server/package.json server/package-lock.json ./
 COPY server/prisma/schema.prisma ./prisma/schema.prisma
-RUN npx prisma generate
+RUN --mount=type=cache,target=/root/.npm,sharing=locked \
+    npm ci --omit=dev \
+ && npm install --no-save prisma@5.22.0 \
+ && npx prisma generate \
+ && rm -rf \
+      node_modules/prisma node_modules/@prisma/engines \
+      node_modules/@prisma/fetch-engine node_modules/chromium-bidi \
+      node_modules/pdf-lib node_modules/@pdf-lib \
+      node_modules/@aws-sdk node_modules/@smithy node_modules/@google \
+      node_modules/bullmq node_modules/luxon node_modules/nodemailer \
+      node_modules/zod node_modules/protobufjs node_modules/yauzl \
+      node_modules/express node_modules/helmet node_modules/cors \
+      node_modules/ioredis node_modules/cookie-parser node_modules/busboy \
+      node_modules/multer node_modules/jsonwebtoken node_modules/msgpackr \
+      node_modules/pako node_modules/@types \
+      node_modules/argon2/prebuilds node_modules/argon2/src node_modules/argon2/argon2 \
+      node_modules/argon2/build/Release/obj.target \
+      node_modules/@prisma/client/generator-build node_modules/@prisma/client/scripts \
+      node_modules/@img/sharp-libvips-linux-x64/include \
+      node_modules/.prisma/client/deno node_modules/.prisma/client/edge* \
+      node_modules/.prisma/client/wasm* node_modules/.prisma/client/index-browser* \
+      node_modules/@prisma/client/runtime/edge* node_modules/@prisma/client/runtime/*wasm* \
+      node_modules/@prisma/client/runtime/data-proxy* node_modules/@prisma/client/runtime/react-native* \
+ && find node_modules -type f \( -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' -o -name '*.map' -o -name '*.md' -o -name '*.ts' -o -name 'CHANGELOG*' -o -name 'README*' -o -name 'LICENSE*' \) -delete \
+ && find node_modules -type d \( -name 'test' -o -name 'tests' -o -name '__tests__' -o -name 'docs' -o -name 'example' -o -name 'examples' \) -prune -exec rm -rf '{}' +
 
-FROM ${NODE_IMAGE} AS runtime
+FROM base-openssl AS runtime
 LABEL org.opencontainers.image.title="agree2met-worker" \
-      org.opencontainers.image.description="Agree2Met Background Worker (role-split via WORKER_ROLE)" \
+      org.opencontainers.image.description="Agree2Met Slim Hardened Chromium & Background Worker" \
       org.opencontainers.image.vendor="Agree2Met"
 WORKDIR /app/server
 ENV NODE_ENV=production
 ENV WORKER_ROLE=all
-ENV PUPPETEER_CACHE_DIR=/opt/puppeteer-cache
-RUN apt-get update \
+ENV PUPPETEER_SKIP_DOWNLOAD=true
+ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-headless-shell
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    apt-get update \
  && apt-get install -y --no-install-recommends \
-    openssl ca-certificates fonts-liberation fonts-noto-color-emoji \
-    libatk-bridge2.0-0 libatk1.0-0 libc6 libcairo2 libcups2 libdbus-1-3 \
-    libdrm2 libexpat1 libfontconfig1 libgbm1 libgcc-s1 libglib2.0-0 libgtk-3-0 \
-    libnspr4 libnss3 libpango-1.0-0 libpangocairo-1.0-0 libstdc++6 \
-    libx11-6 libx11-xcb1 libxcb1 libxcomposite1 libxcursor1 libxdamage1 \
-    libxext6 libxfixes3 libxi6 libxrandr2 libxrender1 libxshmfence1 libxss1 libxtst6 \
- && (apt-get install -y --no-install-recommends libasound2t64 || apt-get install -y --no-install-recommends libasound2) \
+      chromium-headless-shell fonts-liberation fonts-noto-color-emoji \
  && rm -rf /var/lib/apt/lists/*
-COPY --from=prod-deps /opt/puppeteer-cache /opt/puppeteer-cache
-RUN chmod -R a+rX /opt/puppeteer-cache
 COPY --chown=node:node --from=prod-deps /app/server/node_modules ./node_modules
-COPY --chown=node:node --from=build /app/server/dist ./dist
+COPY --chown=node:node --from=build /app/server/dist-bundled ./dist
 COPY --chown=node:node server/package.json ./package.json
 COPY --chown=node:node server/prisma/schema.prisma ./prisma/schema.prisma
 USER node

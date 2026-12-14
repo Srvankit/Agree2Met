@@ -121,6 +121,7 @@ services:
 
   clamav:
     image: clamav/clamav:stable
+    profiles: ["clamav"]
     restart: unless-stopped
     volumes:
       - clamav_db:/var/lib/clamav
@@ -142,12 +143,8 @@ services:
     logging: *log-rotation
 
   migrate:
-    image: ${AGREE2MET_MIGRATE_IMAGE:-agree2met-migrate:phase12}
-    build:
-      context: .
-      dockerfile: docker/Dockerfile.migrate
-      args:
-        NODE_IMAGE: ${NODE_IMAGE:-node:24-slim}
+    image: ${AGREE2MET_API_IMAGE:-agree2met-api:phase12}
+    command: ["npx", "prisma", "migrate", "deploy"]
     restart: "no"
     environment:
       NODE_ENV: production
@@ -180,6 +177,7 @@ services:
         condition: service_healthy
       clamav:
         condition: service_healthy
+        required: false
       migrate:
         condition: service_completed_successfully
     healthcheck:

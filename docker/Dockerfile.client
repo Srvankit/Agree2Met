@@ -8,7 +8,7 @@ ARG VITE_API_BASE_URL=
 ENV VITE_USE_MOCK=${VITE_USE_MOCK}
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
 COPY client/package.json client/package-lock.json ./
-RUN npm ci
+RUN --mount=type=cache,target=/root/.npm,sharing=locked npm ci
 COPY client/tsconfig.json client/vite.config.ts ./
 COPY client/src ./src
 RUN NODE_ENV=production npm run build
@@ -17,7 +17,26 @@ FROM ${NODE_IMAGE} AS prod-deps
 WORKDIR /app/client
 ENV NODE_ENV=production
 COPY client/package.json client/package-lock.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+RUN --mount=type=cache,target=/root/.npm,sharing=locked \
+    npm ci --omit=dev \
+ && rm -rf \
+      node_modules/pdfjs-dist node_modules/recharts \
+      node_modules/date-fns node_modules/date-fns-jalali \
+      node_modules/react-day-picker node_modules/@fontsource* \
+      node_modules/zod node_modules/embla-carousel-react \
+      node_modules/input-otp node_modules/vaul node_modules/cmdk \
+      node_modules/react-hook-form node_modules/@hookform \
+      node_modules/react-resizable-panels node_modules/sonner \
+      node_modules/lodash node_modules/lucide-react \
+      node_modules/@napi-rs node_modules/@rolldown node_modules/prettier \
+      node_modules/lightningcss* node_modules/@babel node_modules/caniuse-lite \
+      node_modules/vite node_modules/jiti node_modules/@emnapi \
+      node_modules/victory-vendor node_modules/@oozcitak node_modules/esbuild \
+      node_modules/@esbuild node_modules/rollup node_modules/postcss* \
+      node_modules/autoprefixer node_modules/tailwindcss* node_modules/@tailwindcss* \
+      node_modules/nitro* node_modules/magic-string node_modules/tsconfck \
+ && find node_modules -type f \( -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' -o -name '*.map' -o -name '*.md' -o -name '*.ts' -o -name 'CHANGELOG*' -o -name 'README*' -o -name 'LICENSE*' \) -delete \
+ && find node_modules -type d \( -name 'test' -o -name 'tests' -o -name '__tests__' -o -name 'docs' -o -name 'example' -o -name 'examples' \) -prune -exec rm -rf '{}' +
 
 FROM ${NODE_IMAGE} AS runtime
 LABEL org.opencontainers.image.title="agree2met-client" \

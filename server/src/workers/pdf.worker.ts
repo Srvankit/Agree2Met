@@ -64,9 +64,12 @@ export class PdfGenerationService {
       return this.browserLaunchPromise;
     }
 
+    const executablePath = process.env.PUPPETEER_EXECUTABLE_PATH?.trim() || undefined;
+    const headlessMode = executablePath?.includes('headless-shell') ? 'shell' : true;
     const launchPromise = puppeteer
       .launch({
-        headless: true,
+        headless: headlessMode,
+        ...(executablePath ? { executablePath } : {}),
         args: puppeteerArgs,
       })
       .then((browser) => {

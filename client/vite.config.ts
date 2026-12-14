@@ -31,6 +31,9 @@ export default defineConfig(({ command, mode }) => {
           define: {
             "import.meta.env.VITE_ALLOW_DOCKER_HOST": JSON.stringify("false"),
           },
+          ssr: {
+            noExternal: ["lucide-react", "clsx", "tailwind-merge"],
+          },
         }
       : {}),
     plugins: [
