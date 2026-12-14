@@ -39,13 +39,15 @@ describe('production client SSR CSP script externalization & static path resolut
     expect(transformed).not.toContain('document.currentScript.remove()');
 
     // Three external script URLs emitted with SHA-256 hashes and stored in memory
-    const matches = Array.from(transformed.matchAll(/src="\/_ssr-script\/([a-f0-9]{64})\.js"/g));
+    const matches = Array.from(
+      transformed.matchAll(/src="\/_ssr-script\/([a-f0-9]{64})\.js"/g),
+    ) as RegExpMatchArray[];
     expect(matches).toHaveLength(3);
     expect(store.size).toBe(3);
 
     expect(transformed).toContain('data-tsr-stream-part="" src="/_ssr-script/');
     for (const m of matches) {
-      expect(store.get(m[1])).toBeTruthy();
+      expect(store.get(m[1]!)).toBeTruthy();
     }
   });
 
