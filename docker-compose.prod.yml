@@ -1,0 +1,390 @@
+# Agree2Met Production Stack (12A.3)
+# Only Caddy exposes ports 80/443. Stateful services & workers live on private networks.
+
+x-log-rotation: &log-rotation
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-common-backend-env: &common-backend-env
+  NODE_ENV: production
+  PORT: "5000"
+  CLIENT_URL: ${CLIENT_URL}
+  TRUST_PROXY: ${TRUST_PROXY:-1}
+  COOKIE_DOMAIN: ${COOKIE_DOMAIN}
+  DATABASE_URL: postgresql://${POSTGRES_USER:-agree2met}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-agree2met_prod}?schema=public&connection_limit=25&pool_timeout=15
+  REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+  REDIS_KEY_PREFIX: ${REDIS_KEY_PREFIX:-agree2met_prod}
+  STORAGE_ENDPOINT: ${STORAGE_ENDPOINT}
+  STORAGE_PORT: ${STORAGE_PORT:-443}
+  STORAGE_USE_SSL: ${STORAGE_USE_SSL:-true}
+  STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY}
+  STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY}
+  STORAGE_BUCKET: ${STORAGE_BUCKET}
+  STORAGE_REGION: ${STORAGE_REGION:-auto}
+  STORAGE_FORCE_PATH_STYLE: ${STORAGE_FORCE_PATH_STYLE:-true}
+  STORAGE_PUBLIC_ENDPOINT: ${STORAGE_PUBLIC_ENDPOINT:-}
+  STORAGE_SEND_ACL: ${STORAGE_SEND_ACL:-false}
+  SMTP_HOST: ${SMTP_HOST}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_SECURE: ${SMTP_SECURE:-false}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASS: ${SMTP_PASS:-}
+  SMTP_FROM: ${SMTP_FROM}
+  JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
+  JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
+  JWT_ACCESS_EXPIRATION: ${JWT_ACCESS_EXPIRATION:-15m}
+  JWT_REFRESH_EXPIRATION: ${JWT_REFRESH_EXPIRATION:-14d}
+  SCANNER_MODE: ${SCANNER_MODE:-clamav}
+  CLAMAV_HOST: clamav
+  CLAMAV_PORT: "3310"
+  CLAMAV_TIMEOUT_MS: ${CLAMAV_TIMEOUT_MS:-15000}
+  PDF_ALLOW_NO_SANDBOX: ${PDF_ALLOW_NO_SANDBOX:-false}
+  PDF_ALLOW_NO_SANDBOX_IN_PROD: ${PDF_ALLOW_NO_SANDBOX_IN_PROD:-false}
+  AI_PROVIDER: ${AI_PROVIDER:-off}
+  AI_API_KEY: ${AI_API_KEY:-}
+  AI_MODEL: ${AI_MODEL:-}
+  AI_RATE_LIMIT_USER_PER_HOUR: ${AI_RATE_LIMIT_USER_PER_HOUR:-20}
+  AI_QUOTA_ORG_PER_DAY: ${AI_QUOTA_ORG_PER_DAY:-200}
+  AI_TIMEOUT_MS: ${AI_TIMEOUT_MS:-45000}
+  AI_MAX_INPUT_CHARS: ${AI_MAX_INPUT_CHARS:-60000}
+  RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-100}
+  RATE_LIMIT_WINDOW_MS: ${RATE_LIMIT_WINDOW_MS:-900000}
+  REGISTRATION_MODE: ${REGISTRATION_MODE:-invite-only}
+  ALLOWED_SIGNUP_EMAILS: ${ALLOWED_SIGNUP_EMAILS:-}
+  ALLOWED_SIGNUP_DOMAINS: ${ALLOWED_SIGNUP_DOMAINS:-}
+  OPS_TOKEN: ${OPS_TOKEN:-}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    command:
+      [
+        "postgres",
+        "-c",
+        "shared_preload_libraries=pg_stat_statements",
+        "-c",
+        "pg_stat_statements.track=all",
+      ]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-agree2met}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-agree2met_prod}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - internal_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-agree2met} -d ${POSTGRES_DB:-agree2met_prod}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 1g
+    logging: *log-rotation
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command:
+      [
+        "redis-server",
+        "--requirepass",
+        "${REDIS_PASSWORD:?REDIS_PASSWORD is required}",
+        "--appendonly",
+        "yes",
+        "--appendfsync",
+        "everysec",
+      ]
+    volumes:
+      - redis_data:/data
+    networks:
+      - internal_net
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=${REDIS_PASSWORD} redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    stop_grace_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 384m
+    logging: *log-rotation
+
+  clamav:
+    image: clamav/clamav:stable
+    restart: unless-stopped
+    volumes:
+      - clamav_db:/var/lib/clamav
+    networks:
+      - internal_net
+      - egress_net
+    healthcheck:
+      test: ["CMD-SHELL", "clamdcheck.sh || exit 1"]
+      interval: 20s
+      timeout: 10s
+      retries: 12
+      start_period: 120s
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 2g
+    logging: *log-rotation
+
+  migrate:
+    image: ${AGREE2MET_MIGRATE_IMAGE:-agree2met-migrate:phase12}
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.migrate
+      args:
+        NODE_IMAGE: ${NODE_IMAGE:-node:24-slim}
+    restart: "no"
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-agree2met}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-agree2met_prod}?schema=public
+    networks:
+      - internal_net
+    depends_on:
+      postgres:
+        condition: service_healthy
+    logging: *log-rotation
+
+  api:
+    image: ${AGREE2MET_API_IMAGE:-agree2met-api:phase12}
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.api
+      args:
+        NODE_IMAGE: ${NODE_IMAGE:-node:24-slim}
+    restart: unless-stopped
+    environment:
+      <<: *common-backend-env
+    networks:
+      - internal_net
+      - egress_net
+      - proxy_net
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      clamav:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5000/health/live').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512m
+    logging: *log-rotation
+
+  pdf-worker:
+    image: ${AGREE2MET_WORKER_IMAGE:-agree2met-worker:phase12}
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.worker
+      args:
+        NODE_IMAGE: ${NODE_IMAGE:-node:24-slim}
+    restart: unless-stopped
+    environment:
+      <<: *common-backend-env
+      WORKER_ROLE: pdf
+      HOME: /tmp
+    networks:
+      - internal_net
+      - egress_net
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=128m
+      - /dev/shm:rw,nosuid,nodev,size=128m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=./docker/chromium-seccomp.json
+    pids_limit: 256
+    stop_grace_period: 45s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1g
+    logging: *log-rotation
+
+  email-worker:
+    image: ${AGREE2MET_WORKER_IMAGE:-agree2met-worker:phase12}
+    restart: unless-stopped
+    environment:
+      <<: *common-backend-env
+      WORKER_ROLE: email
+    networks:
+      - internal_net
+      - egress_net
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512m
+    logging: *log-rotation
+
+  cron-worker:
+    image: ${AGREE2MET_WORKER_IMAGE:-agree2met-worker:phase12}
+    restart: unless-stopped
+    environment:
+      <<: *common-backend-env
+      WORKER_ROLE: cron-scheduler,integrity
+    networks:
+      - internal_net
+      - egress_net
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512m
+    logging: *log-rotation
+
+  client:
+    image: ${AGREE2MET_CLIENT_IMAGE:-agree2met-client:phase12}
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.client
+      args:
+        NODE_IMAGE: ${NODE_IMAGE:-node:24-slim}
+        VITE_USE_MOCK: "false"
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOST: "0.0.0.0"
+    networks:
+      - proxy_net
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 384m
+    logging: *log-rotation
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?APP_DOMAIN is required}
+      API_DOMAIN: ${API_DOMAIN:?API_DOMAIN is required}
+      ROOT_DOMAIN: ${ROOT_DOMAIN:-}
+      ACME_EMAIL: ${ACME_EMAIL:-admin@example.com}
+      TLS_DIRECTIVE: ${TLS_DIRECTIVE:-}
+      API_ORIGIN: ${API_ORIGIN:?API_ORIGIN is required}
+      STORAGE_ORIGIN: ${STORAGE_ORIGIN:-https://*.r2.cloudflarestorage.com}
+      HSTS_HEADER: ${HSTS_HEADER:-max-age=31536000; includeSubDomains}
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - proxy_net
+    depends_on:
+      client:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    stop_grace_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256m
+    logging: *log-rotation
+
+volumes:
+  postgres_data:
+  redis_data:
+  clamav_db:
+  caddy_data:
+  caddy_config:
+
+networks:
+  internal_net:
+    internal: true
+  egress_net:
+  proxy_net:

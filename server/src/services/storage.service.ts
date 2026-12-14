@@ -14,15 +14,39 @@ import { env } from '../config/env.js';
 import { logger } from '../utils/logger.js';
 import { Readable } from 'stream';
 
+export function buildS3EndpointUrl(endpoint: string, useSsl: boolean, port: number): string {
+  const trimmed = (endpoint || '').trim().replace(/\/+$/, '');
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed;
+  }
+  const protocol = useSsl ? 'https' : 'http';
+  const isDefaultPort = (useSsl && port === 443) || (!useSsl && port === 80) || !port;
+  return isDefaultPort ? `${protocol}://${trimmed}` : `${protocol}://${trimmed}:${port}`;
+}
+
+export function resolveStorageForcePathStyle(forcePathStyle: boolean): boolean {
+  return forcePathStyle;
+}
+
+export function shouldSendCannedPrivateAcl(region: string, sendAclFlag?: string): boolean {
+  if (sendAclFlag === 'false') return false;
+  if (sendAclFlag === 'true') return true;
+  // Cloudflare R2 uses region "auto" and bucket-level private access without S3 ACL headers
+  return region.trim().toLowerCase() !== 'auto';
+}
+
 export class StorageService {
   private client: S3Client;
+  private presignClient: S3Client;
   private bucket: string;
   private bucketChecked: boolean = false;
+  private sendPrivateAcl: boolean;
 
   constructor() {
     this.bucket = env.STORAGE_BUCKET;
-    const protocol = env.STORAGE_USE_SSL ? 'https' : 'http';
-    const endpoint = `${protocol}://${env.STORAGE_ENDPOINT}:${env.STORAGE_PORT}`;
+    const endpoint = buildS3EndpointUrl(env.STORAGE_ENDPOINT, env.STORAGE_USE_SSL, env.STORAGE_PORT);
+    const forcePathStyle = resolveStorageForcePathStyle(env.STORAGE_FORCE_PATH_STYLE);
+    this.sendPrivateAcl = shouldSendCannedPrivateAcl(env.STORAGE_REGION, env.STORAGE_SEND_ACL);
 
     this.client = new S3Client({
       endpoint,
@@ -31,10 +55,27 @@ export class StorageService {
         accessKeyId: env.STORAGE_ACCESS_KEY,
         secretAccessKey: env.STORAGE_SECRET_KEY,
       },
-      forcePathStyle: true, // Crucial for S3-compatible local services (MinIO, Zenko)
+      forcePathStyle,
       requestChecksumCalculation: 'WHEN_REQUIRED',
       responseChecksumValidation: 'WHEN_REQUIRED',
     });
+
+    if (env.STORAGE_PUBLIC_ENDPOINT?.trim()) {
+      const publicEndpoint = buildS3EndpointUrl(env.STORAGE_PUBLIC_ENDPOINT, env.STORAGE_USE_SSL, env.STORAGE_PORT);
+      this.presignClient = new S3Client({
+        endpoint: publicEndpoint,
+        region: env.STORAGE_REGION,
+        credentials: {
+          accessKeyId: env.STORAGE_ACCESS_KEY,
+          secretAccessKey: env.STORAGE_SECRET_KEY,
+        },
+        forcePathStyle,
+        requestChecksumCalculation: 'WHEN_REQUIRED',
+        responseChecksumValidation: 'WHEN_REQUIRED',
+      });
+    } else {
+      this.presignClient = this.client;
+    }
   }
 
   public async ensureBucket(): Promise<void> {
@@ -48,13 +89,14 @@ export class StorageService {
         logger.info(`Bucket '${this.bucket}' not found. Creating private bucket...`);
         try {
           await this.client.send(new CreateBucketCommand({ Bucket: this.bucket }));
-          // Ensure private ACL
-          try {
-            await this.client.send(
-              new PutBucketAclCommand({ Bucket: this.bucket, ACL: 'private' }),
-            );
-          } catch {
-            // Ignore if ACL command is unsupported on mock server
+          if (this.sendPrivateAcl) {
+            try {
+              await this.client.send(
+                new PutBucketAclCommand({ Bucket: this.bucket, ACL: 'private' }),
+              );
+            } catch {
+              // Ignore if ACL command is unsupported on provider (e.g., Cloudflare R2 / mock server)
+            }
           }
           await this.ensureCorsBestEffort();
           this.bucketChecked = true;
@@ -124,7 +166,7 @@ export class StorageService {
       Key: key,
       Body: body,
       ContentType: contentType,
-      ACL: 'private',
+      ...(this.sendPrivateAcl ? { ACL: 'private' } : {}),
     });
     await this.client.send(command);
   }
@@ -143,7 +185,7 @@ export class StorageService {
       Body: stream,
       ContentLength: contentLength,
       ContentType: contentType,
-      ACL: 'private',
+      ...(this.sendPrivateAcl ? { ACL: 'private' } : {}),
     });
     await this.client.send(command, abortSignal ? { abortSignal } : undefined);
   }
@@ -197,7 +239,7 @@ export class StorageService {
         ? { ResponseContentDisposition: options.responseContentDisposition }
         : {}),
     });
-    return getSignedUrl(this.client, command, { expiresIn: ttl });
+    return getSignedUrl(this.presignClient, command, { expiresIn: ttl });
   }
 
   public async getPresignedUploadUrl(
@@ -210,9 +252,9 @@ export class StorageService {
       Bucket: this.bucket,
       Key: key,
       ContentType: contentType,
-      ACL: 'private',
+      ...(this.sendPrivateAcl ? { ACL: 'private' } : {}),
     });
-    return getSignedUrl(this.client, command, { expiresIn: expiresInSeconds });
+    return getSignedUrl(this.presignClient, command, { expiresIn: expiresInSeconds });
   }
 
   public async checkStorageHealth(): Promise<boolean> {

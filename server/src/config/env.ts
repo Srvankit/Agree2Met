@@ -28,7 +28,7 @@ const envSchema = z.object({
   REDIS_URL: z.string().min(1, 'REDIS_URL is required'),
   REDIS_KEY_PREFIX: z.string().max(64).optional().default(''),
 
-  // S3 / MinIO Storage
+  // S3 / R2 Object Storage
   STORAGE_ENDPOINT: z.string().default('localhost'),
   STORAGE_PORT: z.coerce.number().default(9000),
   STORAGE_USE_SSL: z
@@ -39,6 +39,12 @@ const envSchema = z.object({
   STORAGE_SECRET_KEY: z.string().default('minioadmin'),
   STORAGE_BUCKET: z.string().default('agree2met-dev'),
   STORAGE_REGION: z.string().default('us-east-1'),
+  STORAGE_FORCE_PATH_STYLE: z
+    .string()
+    .transform((val) => val !== 'false')
+    .default('true'),
+  STORAGE_PUBLIC_ENDPOINT: z.string().optional().default(''),
+  STORAGE_SEND_ACL: z.string().optional().default(''),
 
   // SMTP Email
   SMTP_HOST: z.string().default('localhost'),
