@@ -4,6 +4,7 @@ ARG NODE_IMAGE=node:24-slim
 FROM ${NODE_IMAGE} AS base-openssl
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
  && apt-get install -y --no-install-recommends openssl ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 
@@ -69,7 +70,10 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     apt-get update \
  && apt-get install -y --no-install-recommends \
       chromium-headless-shell fonts-liberation fonts-noto-color-emoji \
- && rm -rf /var/lib/apt/lists/*
+ && rm -rf /var/lib/apt/lists/* \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+           /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+           /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn*
 COPY --chown=node:node --from=prod-deps /app/server/node_modules ./node_modules
 COPY --chown=node:node --from=build /app/server/dist-bundled ./dist
 COPY --chown=node:node server/package.json ./package.json

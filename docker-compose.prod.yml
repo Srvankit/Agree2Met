@@ -144,7 +144,7 @@ services:
 
   migrate:
     image: ${AGREE2MET_API_IMAGE:-agree2met-api:phase12}
-    command: ["npx", "prisma", "migrate", "deploy"]
+    command: ["node", "node_modules/prisma/build/index.js", "migrate", "deploy"]
     restart: "no"
     environment:
       NODE_ENV: production
