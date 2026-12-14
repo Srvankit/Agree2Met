@@ -122,7 +122,7 @@ export function createApp(trustProxyOverride?: string | boolean | number): Expre
     const guardPath = path.join(supportDir, 'test-guard.ts');
     const devRoutesPath = path.join(supportDir, 'dev.routes.ts');
     if (fs.existsSync(guardPath) && fs.existsSync(devRoutesPath)) {
-      app.post('/api/v1/dev/test-email', async (req, res, next) => {
+      app.use('/api/v1', async (req, res, next) => {
         try {
           if (env.NODE_ENV !== 'test' || process.env.NODE_ENV !== 'test') {
             next();
@@ -131,8 +131,8 @@ export function createApp(trustProxyOverride?: string | boolean | number): Expre
           const guardMod = await import(/* @vite-ignore */ pathToFileURL(guardPath).href);
           guardMod.assertIsolatedTestEnvironment('express-test-routes', process.env);
           const devMod = await import(/* @vite-ignore */ pathToFileURL(devRoutesPath).href);
-          if (devMod?.handleDevTestEmail) {
-            await devMod.handleDevTestEmail(req, res);
+          if (devMod?.devRoutes) {
+            devMod.devRoutes(req, res, next);
             return;
           }
           next();
