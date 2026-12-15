@@ -3,6 +3,7 @@ import { deleteAccount } from '../services/account.functions';
 import { userService } from '../services/userService';
 import { authService } from '../services/authService';
 import { useWorkspace } from '../context/Workspace';
+import { isRealMode } from '../services/serviceMode';
 import { Button, Input, Modal } from '../components/demo/ui';
 import s from './pages.module.css';
 
@@ -206,7 +207,7 @@ export function Account() {
               </div>
             </div>
 
-            <Input label="Email" value={user?.email ?? 'alex@agree2met.com'} readOnly />
+            <Input label="Email" value={isRealMode() ? (user?.email ?? '') : (user?.email ?? 'alex@agree2met.com')} readOnly />
             <Button type="submit" variant="primary" disabled={busy}>
               Save profile
             </Button>
