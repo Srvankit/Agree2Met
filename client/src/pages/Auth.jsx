@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import { ArrowRight, Mail, Eye, EyeOff } from 'lucide-react';
 import { useWorkspace } from '../context/Workspace';
 import { authService } from '../services/authService';
@@ -38,22 +38,36 @@ export function Auth({ mode = 'login' }) {
   const forgot = mode === 'forgot-password';
   const verify = mode === 'verify-email';
 
+  const routerSearch = useRouterState({
+    select: (r) => {
+      if (r.location.searchStr) return r.location.searchStr;
+      if (r.location.search && typeof r.location.search === 'object') {
+        const params = new URLSearchParams();
+        for (const [k, v] of Object.entries(r.location.search)) {
+          if (typeof v === 'string') params.set(k, v);
+        }
+        const sStr = params.toString();
+        return sStr ? `?${sStr}` : '';
+      }
+      return '';
+    },
+  });
+
   // Avoid reading window.location during SSR initial render to prevent hydration mismatch
   const getTokenFromUrl = () => {
-    if (typeof window === 'undefined') return '';
-    const params = new URLSearchParams(window.location.search);
-    return params.get('token') || '';
+    const raw = routerSearch || (typeof window !== 'undefined' ? window.location.search : '');
+    return new URLSearchParams(raw).get('token') || '';
   };
 
   const getSafeRedirect = () => {
-    if (typeof window === 'undefined') return '/app';
-    const redir = new URLSearchParams(window.location.search).get('redirect') || '';
+    const raw = routerSearch || (typeof window !== 'undefined' ? window.location.search : '');
+    const redir = new URLSearchParams(raw).get('redirect') || '';
     return validateSafeRedirect(redir, '/app');
   };
 
   const getReasonBanner = () => {
-    if (typeof window === 'undefined') return '';
-    const reason = new URLSearchParams(window.location.search).get('reason');
+    const raw = routerSearch || (typeof window !== 'undefined' ? window.location.search : '');
+    const reason = new URLSearchParams(raw).get('reason');
     return getAuthReasonMessage(reason);
   };
 
@@ -66,11 +80,11 @@ export function Auth({ mode = 'login' }) {
     if (mode === 'login' || mode === 'register') {
       navigate({ href: getSafeRedirect(), replace: true });
     }
-  }, [sessionChecked, user, mode, navigate]);
+  }, [sessionChecked, user, mode, routerSearch, navigate]);
 
   useEffect(() => {
     setReasonNotice(mode === 'login' ? getReasonBanner() : '');
-  }, [mode]);
+  }, [mode, routerSearch]);
 
   useEffect(() => {
     let active = true;
