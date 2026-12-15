@@ -16,7 +16,7 @@ export function validateSafeRedirect(
     return fallback;
   }
 
-  let candidate = raw.trim();
+  const candidate = raw.trim();
   if (!candidate) {
     return fallback;
   }
@@ -33,6 +33,11 @@ export function validateSafeRedirect(
     }
   }
 
+  const hasControlChars = Array.from(decoded).some((ch) => {
+    const code = ch.charCodeAt(0);
+    return code < 32 || code === 127;
+  });
+
   // Must start cleanly with single '/' (never '//', '/\', '\\', control chars, or scheme)
   if (
     !candidate.startsWith('/') ||
@@ -41,7 +46,7 @@ export function validateSafeRedirect(
     decoded.startsWith('//') ||
     decoded.startsWith('/\\') ||
     decoded.includes('\\') ||
-    /[\u0000-\u001F\u007F]/.test(decoded) ||
+    hasControlChars ||
     /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(decoded)
   ) {
     return fallback;

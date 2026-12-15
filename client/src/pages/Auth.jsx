@@ -3,7 +3,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { ArrowRight, Mail, Eye, EyeOff } from 'lucide-react';
 import { useWorkspace } from '../context/Workspace';
 import { authService } from '../services/authService';
-import { isFullDemoMode } from '../services/serviceMode';
+import { isServiceReal } from '../services/serviceMode';
 import { getAuthReasonMessage, validateSafeRedirect } from '../lib/redirect';
 import { Button, Input, IconButton } from '../components/demo/ui';
 import { Logo } from '../components/demo/Logo';
@@ -20,7 +20,7 @@ export function passwordStrength(password) {
 }
 
 export function Auth({ mode = 'login' }) {
-  const { user, sessionChecked, toast, login } = useWorkspace();
+  const { user, sessionChecked, toast, login, switchRole } = useWorkspace();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -196,7 +196,7 @@ export function Auth({ mode = 'login' }) {
       } else {
         // Login mode
         if (!email || !password) {
-          if (isFullDemoMode()) {
+          if (!isServiceReal('auth')) {
             await login(email || 'alex@agree2met.com', password || 'Demo@1234');
             toast('Signed in to Agree2Met');
             navigate({ href: getSafeRedirect(), replace: true });
@@ -246,7 +246,24 @@ export function Auth({ mode = 'login' }) {
           ? 'Check your inbox'
           : 'Welcome back';
 
-  const fullDemo = isFullDemoMode();
+  const demoAuthEnabled = !isServiceReal('auth');
+
+  async function handleDemoPresetLogin(presetRole) {
+    setBusy(true);
+    setError('');
+    try {
+      if (typeof switchRole === 'function') {
+        switchRole(presetRole);
+      }
+      await login('alex@agree2met.com', 'Demo@1234');
+      toast(`Signed in to demo workspace as ${presetRole}`);
+      navigate({ href: getSafeRedirect(), replace: true });
+    } catch (e) {
+      setError(e?.message || 'Unable to launch demo session.');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <main className={s.auth}>
@@ -269,6 +286,12 @@ export function Auth({ mode = 'login' }) {
                     : 'Sign in to your Agree2Met account.'}
           </p>
         </div>
+
+        {demoAuthEnabled && !forgot && !reset && (
+          <div role="status" className={s.notice} data-testid="auth-demo-banner">
+            Demo mode · Sample accounts and data stay local to this browser.
+          </div>
+        )}
 
         {user && !reset && (
           <div className={s.success}>
@@ -469,11 +492,30 @@ export function Auth({ mode = 'login' }) {
           </p>
         )}
 
-        {fullDemo && (
-          <>
-            <Button onClick={() => navigate({ to: '/' })}>Explore the demo workspace</Button>
-            {!forgot && !reset && <p>Demo login: alex@agree2met.com / Demo@1234</p>}
-          </>
+        {demoAuthEnabled && (
+          <div className={s.stack} data-testid="auth-demo-presets">
+            <Button type="button" onClick={() => handleDemoPresetLogin('Owner')} disabled={busy}>
+              Explore the demo workspace
+            </Button>
+            {!forgot && !reset && (
+              <>
+                <p>Demo login: alex@agree2met.com / Demo@1234</p>
+                <div className={s.flex} style={{ flexWrap: 'wrap' }}>
+                  {['Owner', 'Admin', 'Member', 'Viewer'].map((presetRole) => (
+                    <Button
+                      key={presetRole}
+                      type="button"
+                      variant="ghost"
+                      disabled={busy}
+                      onClick={() => handleDemoPresetLogin(presetRole)}
+                    >
+                      Demo {presetRole}
+                    </Button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
         )}
 
         <Link to="/" className={s.textLink}>
