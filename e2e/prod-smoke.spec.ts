@@ -161,7 +161,7 @@ async function drawSignatureOnCanvas(page: Page): Promise<void> {
 }
 
 test.describe('Production Stack HTTPS Smoke, Cookies, CSP & Full E2E Flow', () => {
-  test('verifies invite-only registration, subdomain cookies, CSP=0, attachments (PDF+PNG), signing -> executed PDF, AI off, and notifications', async ({
+  test('verifies landing-first auth flow, invite-only registration, subdomain cookies, CSP=0, attachments (PDF+PNG), signing -> executed PDF, AI off, notifications, and logout', async ({
     browser,
     context,
     page,
@@ -179,9 +179,52 @@ test.describe('Production Stack HTTPS Smoke, Cookies, CSP & Full E2E Flow', () =
     };
     await attachTelemetry(page, telemetry);
 
+    // 0a. Public Landing (/) renders cleanly when logged out, loads webfonts, toggles theme with 0 CSP violations
+    await page.goto(`${APP_URL}/`);
+    await page.waitForLoadState('networkidle');
+    expect(new URL(page.url()).pathname).toBe('/');
+    await expect(
+      page.getByRole('heading', { level: 1, name: /Clear agreements, from first draft to signature/i }),
+    ).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Log in' }).first()).toBeVisible();
+    await expect(page.getByTestId('landing-invite-only-note')).toHaveText(
+      /Registration is by invitation during the beta/i,
+    );
+    await expect(page.getByRole('link', { name: /Have an invitation\? Sign up/i }).first()).toBeVisible();
+    await expect(page.getByText(/Demo mode/i)).toHaveCount(0);
+    await expect(page.getByText(/No access token provided/i)).toHaveCount(0);
+
+    const landingFonts = await page.evaluate(async () => {
+      await document.fonts.ready;
+      return document.fonts.size;
+    });
+    expect(landingFonts).toBeGreaterThan(0);
+
+    await page.getByRole('button', { name: /Switch to dark theme/i }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await page.getByRole('button', { name: /Switch to light theme/i }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await collectCspViolations(page, telemetry);
+
+    // 0b. Unauthenticated /app redirects to /login?redirect=%2Fapp without "No access token provided" or demo leakage
+    await page.goto(`${APP_URL}/app`);
+    await page.waitForURL((url) => url.origin === APP_URL && url.pathname === '/login');
+    expect(new URL(page.url()).searchParams.get('redirect')).toBe('/app');
+    await expect(page.getByTestId('auth-redirect-reason')).toHaveText(/Please log in to continue/i);
+    await expect(page.getByTestId('auth-demo-banner')).toHaveCount(0);
+    await expect(page.getByText(/alex@agree2met\.com/i)).toHaveCount(0);
+    await expect(page.getByText(/No access token provided/i)).toHaveCount(0);
+
     // 1. Invite-only registration mode + anti-enumeration parity check
+    const modeRes = await page.request.get(`${API_URL}/api/v1/auth/registration-mode`);
+    expect(modeRes.status()).toBe(200);
+    expect(await modeRes.json()).toMatchObject({ mode: 'invite-only' });
+
     await page.goto(`${APP_URL}/register`);
     await page.waitForLoadState('networkidle');
+    await expect(
+      page.getByRole('heading', { level: 1, name: /Have an invitation\? Sign up/i }),
+    ).toBeVisible();
     await expect(page.getByTestId('registration-invite-only-notice')).toBeVisible();
     await expect(page.getByLabel('Invitation token (optional for approved emails)')).toBeVisible();
 
@@ -203,14 +246,16 @@ test.describe('Production Stack HTTPS Smoke, Cookies, CSP & Full E2E Flow', () =
     expect(String(probeRegJson?.message || '')).toMatch(/If this email is eligible/i);
     await collectCspViolations(page, telemetry);
 
-    // 2. Login via HTTPS UI -> verify cross-subdomain cookies & persistence across reload
+    // 2. Login via HTTPS UI -> verify /app landing, cross-subdomain cookies & persistence across reload
     await page.goto(`${APP_URL}/login`);
     await page.waitForLoadState('networkidle');
     await page.getByLabel('Email address').fill(OWNER_EMAIL);
     await page.getByLabel('Password', { exact: true }).fill(OWNER_PASSWORD);
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await page.waitForURL((url) => url.origin === APP_URL && url.pathname === '/');
+    await page.waitForURL((url) => url.origin === APP_URL && url.pathname === '/app');
     await page.waitForLoadState('networkidle');
+    await expect(page.getByText(/No access token provided/i)).toHaveCount(0);
+    await expect(page.getByText(/Demo mode/i)).toHaveCount(0);
 
     const appCookies = await context.cookies([APP_URL, API_URL, `${API_URL}/api/v1/auth`]);
     const accessCookie = appCookies.find((c) => c.name === 'access_token');
@@ -238,10 +283,14 @@ test.describe('Production Stack HTTPS Smoke, Cookies, CSP & Full E2E Flow', () =
     expect(csrfCookie!.path).toBe('/');
     expect(csrfCookie!.domain).toBe(EXPECTED_COOKIE_DOMAIN);
 
-    // Session persistence across hard reload + webfont load verification
+    // Session persistence across hard reload + authenticated Landing CTA check + webfont load verification
     await page.reload();
     await page.waitForLoadState('networkidle');
     await expect(page.getByRole('button', { name: 'Open notifications' })).toBeVisible();
+    await page.goto(`${APP_URL}/`);
+    await page.waitForLoadState('networkidle');
+    expect(new URL(page.url()).pathname).toBe('/');
+    await expect(page.getByRole('link', { name: 'Go to dashboard' }).first()).toBeVisible();
     const loadedFonts = await page.evaluate(async () => {
       await document.fonts.ready;
       return document.fonts.size;
@@ -458,6 +507,14 @@ test.describe('Production Stack HTTPS Smoke, Cookies, CSP & Full E2E Flow', () =
     expect(countBefore).toBeGreaterThanOrEqual(1);
     await markReadBtns.first().click();
     await expect(markReadBtns).toHaveCount(countBefore - 1);
+
+    // Logout -> returns to / Landing and blocks /app again
+    await page.locator('aside details summary').click();
+    await page.locator('aside').getByRole('button', { name: 'Sign out' }).click();
+    await page.waitForURL((url) => url.origin === APP_URL && url.pathname === '/');
+    await expect(page.getByRole('link', { name: 'Log in' }).first()).toBeVisible();
+    await page.goto(`${APP_URL}/app`);
+    await page.waitForURL((url) => url.origin === APP_URL && url.pathname === '/login');
 
     await collectCspViolations(page, telemetry);
 
