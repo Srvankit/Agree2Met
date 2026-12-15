@@ -66,6 +66,7 @@ describe('Phase 8 Frontend UI — Notifications Bell/Feed/Polling, Preferences, 
 
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.stubEnv('VITE_APP_MODE', 'real');
     currentOrg = 'org-1111';
     currentRole = 'Owner';
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -77,6 +78,7 @@ describe('Phase 8 Frontend UI — Notifications Bell/Feed/Polling, Preferences, 
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.useRealTimers();
   });
 

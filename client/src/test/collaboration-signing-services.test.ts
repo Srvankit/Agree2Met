@@ -6,9 +6,11 @@ import { signingService } from '../services/signingService';
 describe('Phase 7 Collaboration & Signing Services', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.stubEnv('VITE_APP_MODE', 'real');
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 

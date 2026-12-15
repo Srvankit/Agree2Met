@@ -68,7 +68,7 @@ export default defineConfig({
       timeout: 60_000,
       env: {
         ...process.env,
-        VITE_USE_MOCK: 'false',
+        VITE_APP_MODE: 'real',
         VITE_API_BASE_URL: 'http://localhost:5000/api/v1',
       },
     },

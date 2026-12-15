@@ -31,7 +31,7 @@ describe('Phase 11A.3 — Client Services Unit & Branch Coverage', () => {
 
   it('covers authService mock and real branches', async () => {
     const modeSpy = vi.spyOn(serviceMode, 'isServiceReal').mockReturnValue(false);
-    expect(serviceMode.isFullDemoMode()).toBe(false);
+    expect(serviceMode.isFullDemoMode()).toBe(true);
     expect((await authService.getSession())?.email).toBe('alex@agree2met.com');
     const mockLogin = await authService.login('alex@agree2met.com');
     expect(mockLogin.user.email).toBe('alex@agree2met.com');

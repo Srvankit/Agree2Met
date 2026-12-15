@@ -6,9 +6,11 @@ import { categoriesService } from '../services/categoriesService';
 describe('Phase 5 Agreement Creation & Categories Services', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.stubEnv('VITE_APP_MODE', 'real');
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
