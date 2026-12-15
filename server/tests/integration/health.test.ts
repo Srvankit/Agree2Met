@@ -59,25 +59,57 @@ describe('GET /api/v1/health Integration', () => {
     storageSpy.mockRestore();
   });
 
-  it('readiness (/health/ready) stays 200 when only SMTP degrades, and returns 503 when Postgres, Redis, or S3 fails', async () => {
-    const okRes = await request(app).get('/api/v1/health/ready');
-    expect(okRes.status).toBe(200);
-    expect(okRes.body.data.status).toBe('ready');
+  it('readiness (/health/ready) stays minimal publicly and exposes detailed services only with valid OPS_TOKEN', async () => {
+    const prevOps = process.env.OPS_TOKEN;
+    process.env.OPS_TOKEN = 'test-ops-token-health-readiness-64bytes-check';
+    try {
+      const publicOkRes = await request(app).get('/api/v1/health/ready');
+      expect(publicOkRes.status).toBe(200);
+      expect(publicOkRes.body.data).toEqual({ status: 'ready' });
+      expect(publicOkRes.body.data.services).toBeUndefined();
 
-    const smtpDown = vi.spyOn(emailService, 'checkSmtpHealth').mockResolvedValueOnce(false);
-    const degSmtpRes = await request(app).get('/health/ready');
-    expect(degSmtpRes.status).toBe(200);
-    expect(degSmtpRes.body.data.status).toBe('ready_degraded_smtp');
-    expect(degSmtpRes.body.data.services.smtp).toBe(false);
-    smtpDown.mockRestore();
+      const wrongTokRes = await request(app)
+        .get('/health/ready')
+        .set('Authorization', 'Bearer wrong-token');
+      expect(wrongTokRes.status).toBe(200);
+      expect(wrongTokRes.body.data).toEqual({ status: 'ready' });
+      expect(wrongTokRes.body.data.services).toBeUndefined();
 
-    const redisDown = vi.spyOn(redisConfig, 'checkRedisHealth').mockResolvedValueOnce(false);
-    const notReadyRes = await request(app).get('/api/v1/health/ready');
-    expect(notReadyRes.status).toBe(503);
-    expect(notReadyRes.body.error.code).toBe('SERVICE_UNAVAILABLE');
-    expect(notReadyRes.body.error.details[0].status).toBe('not_ready');
-    expect(notReadyRes.body.error.details[0].services.redis).toBe(false);
-    redisDown.mockRestore();
+      const smtpDownPublic = vi.spyOn(emailService, 'checkSmtpHealth').mockResolvedValueOnce(false);
+      const degSmtpPublicRes = await request(app).get('/health/ready');
+      expect(degSmtpPublicRes.status).toBe(200);
+      expect(degSmtpPublicRes.body.data).toEqual({ status: 'ready' });
+      smtpDownPublic.mockRestore();
+
+      const smtpDown = vi.spyOn(emailService, 'checkSmtpHealth').mockResolvedValueOnce(false);
+      const degSmtpOpsRes = await request(app)
+        .get('/health/ready')
+        .set('Authorization', `Bearer ${process.env.OPS_TOKEN}`);
+      expect(degSmtpOpsRes.status).toBe(200);
+      expect(degSmtpOpsRes.body.data.status).toBe('ready_degraded_smtp');
+      expect(degSmtpOpsRes.body.data.services.smtp).toBe(false);
+      smtpDown.mockRestore();
+
+      const redisDownPublic = vi.spyOn(redisConfig, 'checkRedisHealth').mockResolvedValueOnce(false);
+      const notReadyPublicRes = await request(app).get('/api/v1/health/ready');
+      expect(notReadyPublicRes.status).toBe(503);
+      expect(notReadyPublicRes.body.error.code).toBe('SERVICE_UNAVAILABLE');
+      expect(notReadyPublicRes.body.error.details).toEqual([]);
+      redisDownPublic.mockRestore();
+
+      const redisDownOps = vi.spyOn(redisConfig, 'checkRedisHealth').mockResolvedValueOnce(false);
+      const notReadyOpsRes = await request(app)
+        .get('/api/v1/health/ready')
+        .set('Authorization', `Bearer ${process.env.OPS_TOKEN}`);
+      expect(notReadyOpsRes.status).toBe(503);
+      expect(notReadyOpsRes.body.error.code).toBe('SERVICE_UNAVAILABLE');
+      expect(notReadyOpsRes.body.error.details[0].status).toBe('not_ready');
+      expect(notReadyOpsRes.body.error.details[0].services.redis).toBe(false);
+      redisDownOps.mockRestore();
+    } finally {
+      if (prevOps === undefined) delete process.env.OPS_TOKEN;
+      else process.env.OPS_TOKEN = prevOps;
+    }
   });
 
   it('propagates X-Request-Id from HTTP API into BullMQ job data and worker Pino log context', async () => {
