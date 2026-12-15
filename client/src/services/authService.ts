@@ -122,6 +122,9 @@ export const authService = {
 
   async logout(): Promise<void> {
     if (!isServiceReal('auth')) {
+      const state = load();
+      state.profile = null;
+      persist(state);
       return;
     }
     try {

@@ -5,6 +5,7 @@ import { seed, load, persist, appendAudit, MOCK_STORAGE_KEY } from '../services/
 import { authService } from '../services/authService';
 import { isRealMode, isServiceReal } from '../services/serviceMode';
 import { clearDemoStorage, createEmptyRealWorkspace } from '../services/sessionHygiene';
+import { resetSessionExpiredFlag } from '../services/api';
 import { transition } from '../domain/lifecycle';
 import { aiService } from '../services/aiService';
 import { notificationsService } from '../services/notificationsService';
@@ -26,6 +27,8 @@ export function WorkspaceProvider({ children }) {
   });
   const [ready, setReady] = useState(false);
   const [sessionChecked, setSessionChecked] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
   const [theme, setThemeState] = useState('system');
@@ -160,6 +163,20 @@ export function WorkspaceProvider({ children }) {
   }, [theme, ready]);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const onSessionExpired = () => {
+      setSessionExpired(true);
+      setUser(null);
+      setProfile(null);
+      query.clear();
+      aiService.clearCache();
+      notificationsService.clearCache();
+    };
+    window.addEventListener('agree2met:session-expired', onSessionExpired);
+    return () => window.removeEventListener('agree2met:session-expired', onSessionExpired);
+  }, [query]);
+
+  useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(''), 4500);
     return () => clearTimeout(timer);
@@ -188,10 +205,14 @@ export function WorkspaceProvider({ children }) {
   }
 
   async function login(email, password) {
+    setLoggingOut(false);
+    setSessionExpired(false);
+    resetSessionExpiredFlag();
     const res = await authService.login(email, password);
     const session = await authService.getSession().catch(() => null);
     const activeUser = session || res.user;
     applySessionToWorkspace(activeUser);
+    setSessionChecked(true);
     setToast('Signed in successfully');
     return activeUser;
   }
@@ -221,14 +242,23 @@ export function WorkspaceProvider({ children }) {
   }
 
   async function logout() {
+    setLoggingOut(true);
+    setSessionExpired(false);
+    resetSessionExpiredFlag();
     await query.cancelQueries();
     query.clear();
     aiService.clearCache();
     notificationsService.clearCache();
     await authService.logout();
+    if (isRealMode()) {
+      clearDemoStorage();
+      setData(createEmptyRealWorkspace());
+    }
     setUser(null);
     setProfile(null);
-    navigate({ to: '/auth', replace: true });
+    setSessionChecked(true);
+    await navigate({ to: '/', replace: true });
+    setLoggingOut(false);
   }
 
   function openAiDrawer(launchOpts = null) {
@@ -279,6 +309,8 @@ export function WorkspaceProvider({ children }) {
         update,
         ready,
         sessionChecked,
+        loggingOut,
+        sessionExpired,
         error,
         toast: setToast,
         theme,

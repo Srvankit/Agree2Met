@@ -4,6 +4,7 @@ import { ArrowRight, Mail, Eye, EyeOff } from 'lucide-react';
 import { useWorkspace } from '../context/Workspace';
 import { authService } from '../services/authService';
 import { isFullDemoMode } from '../services/serviceMode';
+import { getAuthReasonMessage, validateSafeRedirect } from '../lib/redirect';
 import { Button, Input, IconButton } from '../components/demo/ui';
 import { Logo } from '../components/demo/Logo';
 import s from './pages.module.css';
@@ -19,7 +20,7 @@ export function passwordStrength(password) {
 }
 
 export function Auth({ mode = 'login' }) {
-  const { user, toast, login } = useWorkspace();
+  const { user, sessionChecked, toast, login } = useWorkspace();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -45,13 +46,31 @@ export function Auth({ mode = 'login' }) {
   };
 
   const getSafeRedirect = () => {
-    if (typeof window === 'undefined') return '/';
+    if (typeof window === 'undefined') return '/app';
     const redir = new URLSearchParams(window.location.search).get('redirect') || '';
-    return redir.startsWith('/') && !redir.startsWith('//') ? redir : '/';
+    return validateSafeRedirect(redir, '/app');
+  };
+
+  const getReasonBanner = () => {
+    if (typeof window === 'undefined') return '';
+    const reason = new URLSearchParams(window.location.search).get('reason');
+    return getAuthReasonMessage(reason);
   };
 
   const [token, setToken] = useState('');
   const [registrationMode, setRegistrationMode] = useState('open');
+  const [reasonNotice, setReasonNotice] = useState('');
+
+  useEffect(() => {
+    if (!sessionChecked || !user) return;
+    if (mode === 'login' || mode === 'register') {
+      navigate({ href: getSafeRedirect(), replace: true });
+    }
+  }, [sessionChecked, user, mode, navigate]);
+
+  useEffect(() => {
+    setReasonNotice(mode === 'login' ? getReasonBanner() : '');
+  }, [mode]);
 
   useEffect(() => {
     let active = true;
@@ -180,7 +199,7 @@ export function Auth({ mode = 'login' }) {
           if (isFullDemoMode()) {
             await login(email || 'alex@agree2met.com', password || 'Demo@1234');
             toast('Signed in to Agree2Met');
-            navigate({ to: '/' });
+            navigate({ href: getSafeRedirect(), replace: true });
             return;
           }
           throw new Error('Please enter your email and password.');
@@ -190,11 +209,7 @@ export function Auth({ mode = 'login' }) {
           await login(email.trim(), password);
           toast('Signed in to Agree2Met');
           const nextDest = getSafeRedirect();
-          if (nextDest !== '/' && typeof window !== 'undefined') {
-            window.location.assign(nextDest);
-          } else {
-            navigate({ to: '/' });
-          }
+          navigate({ href: nextDest, replace: true });
         } catch (loginErr) {
           if (loginErr?.code === 'EMAIL_NOT_VERIFIED') {
             setShowResendBtn(true);
@@ -257,7 +272,13 @@ export function Auth({ mode = 'login' }) {
 
         {user && !reset && (
           <div className={s.success}>
-            You’re signed in. <Link to="/account">Open your account →</Link>
+            You’re signed in. <Link to="/app">Go to dashboard →</Link>
+          </div>
+        )}
+
+        {reasonNotice && !error && !message && (
+          <div role="status" className={s.notice} data-testid="auth-redirect-reason">
+            {reasonNotice}
           </div>
         )}
 
@@ -455,7 +476,7 @@ export function Auth({ mode = 'login' }) {
           </>
         )}
 
-        <Link to="/landing" className={s.textLink}>
+        <Link to="/" className={s.textLink}>
           About Agree2Met →
         </Link>
       </div>
