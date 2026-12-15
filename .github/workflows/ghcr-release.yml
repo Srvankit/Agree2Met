@@ -1,0 +1,234 @@
+name: Build, Scan & Push Production Images (GHCR)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+concurrency:
+  group: ghcr-release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ci-gates:
+    name: Pre-Release Quality, Build & History Scans
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository (full history)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed5d3fdee5af # v4.1.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            client/package-lock.json
+            server/package-lock.json
+
+      - name: Install client & server dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --prefix client
+          npm ci --prefix server
+          npm --prefix server run prisma:generate
+
+      - name: Lint, typecheck & test client; verify VITE_APP_MODE=real production bundle
+        env:
+          NODE_ENV: production
+          VITE_APP_MODE: real
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm --prefix client run lint
+          npm --prefix client run typecheck
+          npm --prefix client test
+          npm --prefix client run build
+          node ops/verify-client-prod-bundle.mjs client/dist
+          npm --prefix client test -- src/test/server-prod-csp.test.ts src/test/vite-security.test.ts
+
+      - name: Lint, typecheck & run standalone server unit security checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm --prefix server run lint
+          npm --prefix server run lint:e2e
+          npm --prefix server run typecheck
+          npm --prefix server test -- \
+            tests/unit/preflight-prod.test.ts \
+            tests/unit/prod-isolation.test.ts \
+            tests/unit/registration-mode.test.ts \
+            tests/unit/health-ready-ops-token.test.ts \
+            tests/unit/ai-off.test.ts \
+            tests/unit/storage-config.test.ts \
+            tests/unit/worker-roles.test.ts \
+            tests/unit/pdf-sandbox-guard.test.ts \
+            tests/unit/generate-secrets.test.ts \
+            tests/unit/requeue-failed-jobs.test.ts
+
+      - name: Gitleaks full-history secret scan
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ci-reports
+          docker run --rm \
+            -e GIT_CONFIG_COUNT=1 \
+            -e GIT_CONFIG_KEY_0=safe.directory \
+            -e GIT_CONFIG_VALUE_0=/code \
+            -v "${PWD}:/code:ro" \
+            -v "${PWD}/ci-reports:/out" \
+            ghcr.io/gitleaks/gitleaks:v8.24.2 \
+            git /code --redact --exit-code 1 --report-format sarif --report-path /out/gitleaks.sarif
+
+      - name: OSV-Scanner lockfile vulnerability scan
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ci-reports
+          docker run --rm \
+            -v "${PWD}:/src:ro" \
+            -v "${PWD}/ci-reports:/out" \
+            ghcr.io/google/osv-scanner:v1.9.2 \
+            --lockfile=/src/package-lock.json \
+            --lockfile=/src/server/package-lock.json \
+            --lockfile=/src/client/package-lock.json \
+            --format=sarif \
+            --output=/out/osv-scanner.sarif
+
+  build-and-push-ghcr:
+    name: Build, Trivy Scan & Push Private GHCR SHA Images
+    needs: ci-gates
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Resolve immutable GHCR image names (lowercase owner, commit SHA tag only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          OWNER_LOWER="$(printf '%s' "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          SHA_TAG="${{ github.sha }}"
+          echo "GHCR_OWNER=${OWNER_LOWER}" >> "$GITHUB_ENV"
+          echo "SHA_TAG=${SHA_TAG}" >> "$GITHUB_ENV"
+          echo "API_IMAGE=ghcr.io/${OWNER_LOWER}/agree2met-api:${SHA_TAG}" >> "$GITHUB_ENV"
+          echo "WORKER_IMAGE=ghcr.io/${OWNER_LOWER}/agree2met-worker:${SHA_TAG}" >> "$GITHUB_ENV"
+          echo "CLIENT_IMAGE=ghcr.io/${OWNER_LOWER}/agree2met-client:${SHA_TAG}" >> "$GITHUB_ENV"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@b5ca514318bd6ebac0fb2aedd5d36ec1b1923cb5 # v3.7.1
+
+      - name: Build agree2met-api (${{ env.SHA_TAG }})
+        uses: docker/build-push-action@4f58ea79222b3b96d48e0a699fbc2b4f9719372c # v6.10.0
+        with:
+          context: .
+          file: docker/Dockerfile.api
+          load: true
+          push: false
+          tags: ${{ env.API_IMAGE }}
+          cache-from: type=gha,scope=prod-api
+          cache-to: type=gha,scope=prod-api,mode=max
+          build-args: |
+            NODE_IMAGE=node:24-slim
+
+      - name: Build agree2met-worker (${{ env.SHA_TAG }})
+        uses: docker/build-push-action@4f58ea79222b3b96d48e0a699fbc2b4f9719372c # v6.10.0
+        with:
+          context: .
+          file: docker/Dockerfile.worker
+          load: true
+          push: false
+          tags: ${{ env.WORKER_IMAGE }}
+          cache-from: type=gha,scope=prod-worker
+          cache-to: type=gha,scope=prod-worker,mode=max
+          build-args: |
+            NODE_IMAGE=node:24-slim
+
+      - name: Build agree2met-client (${{ env.SHA_TAG }}, VITE_APP_MODE=real)
+        uses: docker/build-push-action@4f58ea79222b3b96d48e0a699fbc2b4f9719372c # v6.10.0
+        with:
+          context: .
+          file: docker/Dockerfile.client
+          load: true
+          push: false
+          tags: ${{ env.CLIENT_IMAGE }}
+          cache-from: type=gha,scope=prod-client
+          cache-to: type=gha,scope=prod-client,mode=max
+          build-args: |
+            NODE_IMAGE=node:24-slim
+            VITE_APP_MODE=real
+
+      - name: Verify in-image hardening & zero mock/test code before publishing
+        shell: bash
+        run: bash ops/ci/verify-images.sh
+
+      - name: Trivy scan agree2met-api (fail on fixable HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@162529949633e6f9829437299a4c84db239f1c7d # 0.35.0
+        with:
+          image-ref: ${{ env.API_IMAGE }}
+          format: sarif
+          output: trivy-api.sarif
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+          exit-code: '1'
+
+      - name: Trivy scan agree2met-worker (fail on fixable HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@162529949633e6f9829437299a4c84db239f1c7d # 0.35.0
+        with:
+          image-ref: ${{ env.WORKER_IMAGE }}
+          format: sarif
+          output: trivy-worker.sarif
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+          exit-code: '1'
+
+      - name: Trivy scan agree2met-client (fail on fixable HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@162529949633e6f9829437299a4c84db239f1c7d # 0.35.0
+        with:
+          image-ref: ${{ env.CLIENT_IMAGE }}
+          format: sarif
+          output: trivy-client.sarif
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+          exit-code: '1'
+
+      - name: Log in to GitHub Container Registry (private package)
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Push SHA-tagged images (never latest) & record digests in Summary
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "### Published Private GHCR Release Images (Commit \`${SHA_TAG}\`)"
+            echo ""
+            echo "| Image | Immutable Digest |"
+            echo "|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          for img in "${API_IMAGE}" "${WORKER_IMAGE}" "${CLIENT_IMAGE}"; do
+            docker push "${img}"
+            digest="$(docker inspect --format '{{index .RepoDigests 0}}' "${img}" || true)"
+            echo "Pushed ${img} -> ${digest}"
+            echo "| \`${img}\` | \`${digest}\` |" >> "$GITHUB_STEP_SUMMARY"
+          done

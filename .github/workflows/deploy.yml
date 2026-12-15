@@ -1,0 +1,271 @@
+name: Deploy to Staging & Production
+
+# Only semantic release tags v*.*.* (never phase-*) or explicit manual dispatch trigger deploys.
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target deployment environment
+        type: choice
+        required: true
+        default: staging
+        options:
+          - staging
+          - production
+      image_sha:
+        description: Full 40-character git commit SHA of the GHCR images to deploy (never latest)
+        type: string
+        required: true
+
+concurrency:
+  group: deploy-${{ inputs.environment || 'release' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  resolve-target:
+    name: Validate Release SHA & Target
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      image_sha: ${{ steps.resolve.outputs.image_sha }}
+      run_staging: ${{ steps.resolve.outputs.run_staging }}
+      run_production: ${{ steps.resolve.outputs.run_production }}
+    steps:
+      - id: resolve
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" == "push" ]]; then
+            REF_NAME="${{ github.ref_name }}"
+            if [[ ! "${REF_NAME}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+              echo "ERROR: Tag '${REF_NAME}' is not a valid semver v*.*.* tag; refusing deploy."
+              exit 1
+            fi
+            TARGET_SHA="${{ github.sha }}"
+            echo "run_staging=true" >> "$GITHUB_OUTPUT"
+            echo "run_production=true" >> "$GITHUB_OUTPUT"
+          else
+            TARGET_SHA="${{ inputs.image_sha }}"
+            if [[ ! "${TARGET_SHA}" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "ERROR: image_sha must be an exact 40-character lowercase git commit SHA (got '${TARGET_SHA}')."
+              exit 1
+            fi
+            if [[ "${{ inputs.environment }}" == "staging" ]]; then
+              echo "run_staging=true" >> "$GITHUB_OUTPUT"
+              echo "run_production=false" >> "$GITHUB_OUTPUT"
+            else
+              echo "run_staging=false" >> "$GITHUB_OUTPUT"
+              echo "run_production=true" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+          echo "image_sha=${TARGET_SHA}" >> "$GITHUB_OUTPUT"
+
+  deploy-staging:
+    name: Deploy to Staging Environment
+    needs: resolve-target
+    if: needs.resolve-target.outputs.run_staging == 'true'
+    environment: staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout deploy scripts
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Verify required staging secrets & pinned SSH host key
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+          OPS_TOKEN: ${{ secrets.OPS_TOKEN }}
+          SMOKE_OWNER_EMAIL: ${{ secrets.SMOKE_OWNER_EMAIL }}
+          SMOKE_OWNER_PASSWORD: ${{ secrets.SMOKE_OWNER_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for v in DEPLOY_HOST DEPLOY_USER DEPLOY_SSH_KEY DEPLOY_SSH_KNOWN_HOSTS OPS_TOKEN SMOKE_OWNER_EMAIL SMOKE_OWNER_PASSWORD; do
+            if [[ -z "${!v:-}" ]]; then
+              echo "ERROR: Staging secret ${v} is not configured in GitHub Environment 'staging'."
+              exit 1
+            fi
+          done
+
+      - name: Configure SSH with restricted deploy key & pinned known_hosts
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "${DEPLOY_SSH_KEY}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "${DEPLOY_SSH_KNOWN_HOSTS}" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Run remote SHA deploy & auto-rollback gate on Staging
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ vars.DEPLOY_SSH_PORT || '22' }}
+          DEPLOY_APP_DIR: ${{ vars.DEPLOY_APP_DIR || '/opt/agree2met/app' }}
+          IMAGE_SHA: ${{ needs.resolve-target.outputs.image_sha }}
+          OWNER_LOWER: ${{ github.repository_owner }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+          OPS_TOKEN: ${{ secrets.OPS_TOKEN }}
+          SMOKE_OWNER_EMAIL: ${{ secrets.SMOKE_OWNER_EMAIL }}
+          SMOKE_OWNER_PASSWORD: ${{ secrets.SMOKE_OWNER_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          trap 'rm -f ~/.ssh/deploy_key' EXIT
+          OWNER_LC="$(printf '%s' "${OWNER_LOWER}" | tr '[:upper:]' '[:lower:]')"
+          B64_PASS="$(printf '%s' "${SMOKE_OWNER_PASSWORD}" | base64 -w0)"
+          ssh -i ~/.ssh/deploy_key \
+            -p "${DEPLOY_PORT}" \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile=~/.ssh/known_hosts \
+            -o IdentitiesOnly=yes \
+            -o BatchMode=yes \
+            "${DEPLOY_USER}@${DEPLOY_HOST}" \
+            "DEPLOY_ENV=staging APP_DIR='${DEPLOY_APP_DIR}' IMAGE_TAG='${IMAGE_SHA}' GHCR_OWNER='${OWNER_LC}' bash -s" <<EOF_REMOTE
+          set -euo pipefail
+          export GHCR_USER='${GHCR_USER}'
+          export GHCR_TOKEN='${GHCR_TOKEN}'
+          export OPS_TOKEN='${OPS_TOKEN}'
+          export SMOKE_OWNER_EMAIL='${SMOKE_OWNER_EMAIL}'
+          SMOKE_OWNER_PASSWORD="\$(printf '%s' '${B64_PASS}' | base64 -d)"
+          export SMOKE_OWNER_PASSWORD
+          exec "\${APP_DIR}/ops/deploy.sh" --env "\${DEPLOY_ENV}" --sha "\${IMAGE_TAG}" --app-dir "\${APP_DIR}"
+          EOF_REMOTE
+
+  zap-baseline-staging:
+    name: OWASP ZAP Baseline (Staging Post-Deploy)
+    needs: deploy-staging
+    if: success()
+    environment: staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Verify STAGING_APP_URL is configured
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${{ vars.STAGING_APP_URL }}" ]]; then
+            echo "ERROR: vars.STAGING_APP_URL is required for ZAP staging baseline."
+            exit 1
+          fi
+
+      - name: Run OWASP ZAP baseline scan against staging URL
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p zap-report
+          docker run --rm \
+            -v "${PWD}/zap-report:/zap/wrk:rw" \
+            ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py \
+            -t "${{ vars.STAGING_APP_URL }}" \
+            -m 5 \
+            -r zap-baseline.html \
+            -J zap-baseline.json \
+            -I
+
+      - name: Upload OWASP ZAP staging report artifact
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: zap-staging-baseline-${{ needs.resolve-target.outputs.image_sha }}
+          path: zap-report/
+          if-no-files-found: warn
+
+  deploy-production:
+    name: Deploy to Production Environment (Requires Approval)
+    needs: [resolve-target, deploy-staging, zap-baseline-staging]
+    if: |
+      always() &&
+      needs.resolve-target.result == 'success' &&
+      needs.resolve-target.outputs.run_production == 'true' &&
+      (github.event_name == 'workflow_dispatch' || (needs.deploy-staging.result == 'success' && needs.zap-baseline-staging.result == 'success'))
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Verify required production secrets & pinned SSH host key
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+          OPS_TOKEN: ${{ secrets.OPS_TOKEN }}
+          SMOKE_OWNER_EMAIL: ${{ secrets.SMOKE_OWNER_EMAIL }}
+          SMOKE_OWNER_PASSWORD: ${{ secrets.SMOKE_OWNER_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for v in DEPLOY_HOST DEPLOY_USER DEPLOY_SSH_KEY DEPLOY_SSH_KNOWN_HOSTS OPS_TOKEN SMOKE_OWNER_EMAIL SMOKE_OWNER_PASSWORD; do
+            if [[ -z "${!v:-}" ]]; then
+              echo "ERROR: Production secret ${v} is not configured in GitHub Environment 'production'."
+              exit 1
+            fi
+          done
+
+      - name: Configure SSH with restricted deploy key & pinned known_hosts
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "${DEPLOY_SSH_KEY}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "${DEPLOY_SSH_KNOWN_HOSTS}" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Run remote SHA deploy & auto-rollback gate on Production
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ vars.DEPLOY_SSH_PORT || '22' }}
+          DEPLOY_APP_DIR: ${{ vars.DEPLOY_APP_DIR || '/opt/agree2met/app' }}
+          IMAGE_SHA: ${{ needs.resolve-target.outputs.image_sha }}
+          OWNER_LOWER: ${{ github.repository_owner }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+          OPS_TOKEN: ${{ secrets.OPS_TOKEN }}
+          SMOKE_OWNER_EMAIL: ${{ secrets.SMOKE_OWNER_EMAIL }}
+          SMOKE_OWNER_PASSWORD: ${{ secrets.SMOKE_OWNER_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          trap 'rm -f ~/.ssh/deploy_key' EXIT
+          OWNER_LC="$(printf '%s' "${OWNER_LOWER}" | tr '[:upper:]' '[:lower:]')"
+          B64_PASS="$(printf '%s' "${SMOKE_OWNER_PASSWORD}" | base64 -w0)"
+          ssh -i ~/.ssh/deploy_key \
+            -p "${DEPLOY_PORT}" \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile=~/.ssh/known_hosts \
+            -o IdentitiesOnly=yes \
+            -o BatchMode=yes \
+            "${DEPLOY_USER}@${DEPLOY_HOST}" \
+            "DEPLOY_ENV=production APP_DIR='${DEPLOY_APP_DIR}' IMAGE_TAG='${IMAGE_SHA}' GHCR_OWNER='${OWNER_LC}' bash -s" <<EOF_REMOTE
+          set -euo pipefail
+          export GHCR_USER='${GHCR_USER}'
+          export GHCR_TOKEN='${GHCR_TOKEN}'
+          export OPS_TOKEN='${OPS_TOKEN}'
+          export SMOKE_OWNER_EMAIL='${SMOKE_OWNER_EMAIL}'
+          SMOKE_OWNER_PASSWORD="\$(printf '%s' '${B64_PASS}' | base64 -d)"
+          export SMOKE_OWNER_PASSWORD
+          exec "\${APP_DIR}/ops/deploy.sh" --env "\${DEPLOY_ENV}" --sha "\${IMAGE_TAG}" --app-dir "\${APP_DIR}"
+          EOF_REMOTE

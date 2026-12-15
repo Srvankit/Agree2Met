@@ -65,6 +65,7 @@ describe('GET /api/v1/health Integration', () => {
     try {
       const publicOkRes = await request(app).get('/api/v1/health/ready');
       expect(publicOkRes.status).toBe(200);
+      expect(publicOkRes.headers['x-api-version']).toBe('1.0.0');
       expect(publicOkRes.body.data).toEqual({ status: 'ready' });
       expect(publicOkRes.body.data.services).toBeUndefined();
 
