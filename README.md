@@ -287,6 +287,12 @@ npm --prefix server run ai:eval
 | **Accessibility & Responsive Report** | WCAG 2.2 AA `axe-core` audit, keyboard-only E2E, responsive layout verification (`375..1440px`), cross-browser results, and known limitations. | [docs/ACCESSIBILITY_REPORT.md](./docs/ACCESSIBILITY_REPORT.md) |
 | **Acceptance Audit** | Complete traceability across Phases 3–10 & Modules A–L mapping acceptance criteria to named tests and gaps. | [docs/ACCEPTANCE_AUDIT.md](./docs/ACCEPTANCE_AUDIT.md) |
 | **Reliability & Recovery Report** | Backup/restore drill timings & RPO/RTO targets, 8 live failure drills, health probes, `requestId` queue traces, and `phase-09-complete` migration upgrade drill. | [docs/RELIABILITY_REPORT.md](./docs/RELIABILITY_REPORT.md) |
+| **CI Container Verification** | Architecture and job-summary guide for `.github/workflows/prod-images.yml` (`build-and-scan` + `prod-stack-smoke`). | [docs/CI_VERIFICATION.md](./docs/CI_VERIFICATION.md) |
+| **Secret Generation & Rotation** | Host CSPRNG generation (`ops/generate-secrets.mjs`) and per-secret rotation impact matrix. | [docs/SECRET_ROTATION.md](./docs/SECRET_ROTATION.md) |
+| **Deployment Guide** | Step-by-step Ubuntu VPS setup, DNS, SPF/DKIM/DMARC, Cloudflare R2 durability, GitHub Environments, hardening, initial owner & invite flow, timers. | [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md) |
+| **Operations Runbook** | Expand/contract migrations, rollback/failed migration recovery, plain-node queue requeue, backup/restore, `requestId` log tracing, incident checklist. | [docs/RUNBOOK.md](./docs/RUNBOOK.md) |
+| **Pre-Launch Gate Checklist** | Required CI, staging load/soak, ZAP, R2/backup drill, monitoring, and legal sign-off gates before live launch. | [docs/LAUNCH_CHECKLIST.md](./docs/LAUNCH_CHECKLIST.md) |
+| **Pre-Launch Legal Guide** | Non-legal-advice counsel review checklist: placeholder Terms/Privacy replacement, sub-processors, retention, e-sign jurisdictions. | [docs/PRELAUNCH_LEGAL.md](./docs/PRELAUNCH_LEGAL.md) |
 
 ---
 
