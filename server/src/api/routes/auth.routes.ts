@@ -10,6 +10,7 @@ import {
 export const authRouter = Router();
 
 // Public Authentication Flow
+authRouter.get('/registration-mode', authRateLimiter, authController.getRegistrationMode);
 authRouter.post('/register', authRateLimiter, authController.register);
 authRouter.post('/login', loginRateLimiter, authController.login);
 authRouter.post('/refresh-token', authRateLimiter, authController.refreshToken);

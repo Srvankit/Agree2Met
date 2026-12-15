@@ -51,6 +51,22 @@ export function Auth({ mode = 'login' }) {
   };
 
   const [token, setToken] = useState('');
+  const [registrationMode, setRegistrationMode] = useState('open');
+
+  useEffect(() => {
+    let active = true;
+    authService
+      .getRegistrationMode()
+      .then((regMode) => {
+        if (active) setRegistrationMode(regMode);
+      })
+      .catch(() => {
+        if (active) setRegistrationMode('open');
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     setError('');
@@ -204,7 +220,9 @@ export function Auth({ mode = 'login' }) {
   }
 
   const title = register
-    ? 'Create your account'
+    ? registrationMode === 'closed'
+      ? 'Registration closed'
+      : 'Create account'
     : forgot
       ? 'Forgot your password?'
       : reset
@@ -266,17 +284,33 @@ export function Auth({ mode = 'login' }) {
           </div>
         )}
 
-        <form
-          ref={formRef}
-          className={s.stack}
-          onSubmit={submit}
-          onInvalid={(e) => {
-            const firstInvalid = formRef.current?.querySelector('input:invalid, select:invalid, textarea:invalid');
-            if (firstInvalid === e.target && typeof firstInvalid.focus === 'function') {
-              firstInvalid.focus();
-            }
-          }}
-        >
+        {register && registrationMode === 'invite-only' && (
+          <div role="status" className={s.notice} data-testid="registration-invite-only-notice">
+            Registration is by invitation during the beta. Have an invitation? Complete sign-up below or use your invite email link.
+          </div>
+        )}
+
+        {register && registrationMode === 'closed' ? (
+          <div className={s.stack} data-testid="registration-closed-notice">
+            <div role="status" className={s.notice}>
+              New account registration is currently closed. Please log in with an existing account.
+            </div>
+            <Link to="/login" className={s.textLink}>
+              Log in to your account →
+            </Link>
+          </div>
+        ) : (
+          <form
+            ref={formRef}
+            className={s.stack}
+            onSubmit={submit}
+            onInvalid={(e) => {
+              const firstInvalid = formRef.current?.querySelector('input:invalid, select:invalid, textarea:invalid');
+              if (firstInvalid === e.target && typeof firstInvalid.focus === 'function') {
+                firstInvalid.focus();
+              }
+            }}
+          >
           {register && (
             <Input
               label="Full name"
@@ -367,7 +401,9 @@ export function Auth({ mode = 'login' }) {
               : cooldown
                 ? `Resend in ${cooldown}s`
                 : register
-                  ? 'Create account'
+                  ? registrationMode === 'invite-only'
+                    ? 'Have an invitation? Sign up'
+                    : 'Create account'
                   : forgot
                     ? 'Send reset link'
                     : reset
@@ -376,7 +412,8 @@ export function Auth({ mode = 'login' }) {
                         ? 'Resend confirmation'
                         : 'Sign in'}
           </Button>
-        </form>
+          </form>
+        )}
 
         {!register && !forgot && !reset && !verify && (
           <Link to="/forgot-password" className={s.textLink}>
@@ -384,23 +421,32 @@ export function Auth({ mode = 'login' }) {
           </Link>
         )}
 
-        <p>
-          {register ? (
-            <>
-              Already have an account?{' '}
-              <Link to="/auth" className={s.textLink}>
-                Sign in
-              </Link>
-            </>
-          ) : (
-            <>
-              New to Agree2Met?{' '}
-              <Link to="/register" className={s.textLink}>
-                Create an account
-              </Link>
-            </>
-          )}
-        </p>
+        {!(register && registrationMode === 'closed') && (
+          <p>
+            {register ? (
+              <>
+                Already have an account?{' '}
+                <Link to="/login" className={s.textLink}>
+                  Sign in
+                </Link>
+              </>
+            ) : registrationMode === 'closed' ? null : registrationMode === 'invite-only' ? (
+              <>
+                Registration is by invitation during the beta.{' '}
+                <Link to="/register" className={s.textLink}>
+                  Have an invitation? Sign up
+                </Link>
+              </>
+            ) : (
+              <>
+                New to Agree2Met?{' '}
+                <Link to="/register" className={s.textLink}>
+                  Create account
+                </Link>
+              </>
+            )}
+          </p>
+        )}
 
         {fullDemo && (
           <>

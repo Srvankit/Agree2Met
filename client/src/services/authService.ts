@@ -2,6 +2,8 @@ import { load, persist } from './mock/mockStore';
 import { apiClient } from './api';
 import { isServiceReal } from './serviceMode';
 
+export type RegistrationMode = 'open' | 'invite-only' | 'closed';
+
 export interface UserSession {
   id: string;
   name: string;
@@ -18,6 +20,22 @@ export interface UserSession {
 }
 
 export const authService = {
+  async getRegistrationMode(): Promise<RegistrationMode> {
+    if (!isServiceReal('auth')) {
+      return 'open';
+    }
+    try {
+      const res = await apiClient.get('/auth/registration-mode');
+      const mode = res?.data?.mode ?? res?.mode;
+      if (mode === 'open' || mode === 'invite-only' || mode === 'closed') {
+        return mode;
+      }
+      return 'open';
+    } catch {
+      return 'open';
+    }
+  },
+
   async getSession(): Promise<UserSession | null> {
     if (!isServiceReal('auth')) {
       const state = load();

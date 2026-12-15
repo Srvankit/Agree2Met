@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import {
   FileText,
@@ -19,6 +20,7 @@ import { Badge, IconButton, uiStyles } from '../components/demo/ui';
 import { Logo } from '../components/demo/Logo';
 import { ActivityChart, StatusDonut } from '../components/demo/Charts';
 import { useWorkspace } from '../context/Workspace';
+import { authService } from '../services/authService';
 import { aiDisclaimer } from '../domain/lifecycle';
 import s from './pages.module.css';
 
@@ -95,6 +97,23 @@ const SECURITY_CONTROLS = [
 
 export function Landing() {
   const { user, theme, setTheme } = useWorkspace();
+  const [registrationMode, setRegistrationMode] = useState('open');
+
+  useEffect(() => {
+    let active = true;
+    authService
+      .getRegistrationMode()
+      .then((mode) => {
+        if (active) setRegistrationMode(mode);
+      })
+      .catch(() => {
+        if (active) setRegistrationMode('open');
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const resolvedDark =
     theme === 'dark' ||
     (theme === 'system' &&
@@ -105,6 +124,9 @@ export function Landing() {
   const toggleTheme = () => {
     setTheme(resolvedDark ? 'light' : 'dark');
   };
+
+  const signupLabel =
+    registrationMode === 'invite-only' ? 'Have an invitation? Sign up' : 'Create account';
 
   return (
     <div className={s.landing}>
@@ -146,10 +168,12 @@ export function Landing() {
                 <Link to="/login" className={uiStyles.button}>
                   Log in
                 </Link>
-                <Link to="/register" className={`${uiStyles.button} ${uiStyles.primary}`}>
-                  Get started
-                  <ArrowRight size={16} />
-                </Link>
+                {registrationMode !== 'closed' && (
+                  <Link to="/register" className={`${uiStyles.button} ${uiStyles.primary}`}>
+                    {registrationMode === 'invite-only' ? 'Have an invitation? Sign up' : 'Get started'}
+                    <ArrowRight size={16} />
+                  </Link>
+                )}
               </>
             )}
           </div>
@@ -172,16 +196,23 @@ export function Landing() {
               </Link>
             ) : (
               <>
-                <Link to="/register" className={`${uiStyles.button} ${uiStyles.primary}`}>
-                  Get started
-                  <ArrowRight size={16} />
-                </Link>
-                <Link to="/login" className={uiStyles.button}>
+                {registrationMode !== 'closed' && (
+                  <Link to="/register" className={`${uiStyles.button} ${uiStyles.primary}`}>
+                    {signupLabel}
+                    <ArrowRight size={16} />
+                  </Link>
+                )}
+                <Link to="/login" className={registrationMode === 'closed' ? `${uiStyles.button} ${uiStyles.primary}` : uiStyles.button}>
                   Log in
                 </Link>
               </>
             )}
           </div>
+          {!user && registrationMode === 'invite-only' && (
+            <p className={s.muted} style={{ fontSize: 13, marginTop: 12 }} data-testid="landing-invite-only-note">
+              Registration is by invitation during the beta.
+            </p>
+          )}
         </section>
 
         <section className={s.landingPreviewSection} aria-label="Workspace product preview">
