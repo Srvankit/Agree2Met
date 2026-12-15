@@ -51,7 +51,7 @@ export const navItems = [
 
 export function AppLink({ page, children, ...props }) {
   return page === 'dashboard' ? (
-    <Link to="/" {...props}>
+    <Link to="/app" {...props}>
       {children}
     </Link>
   ) : (
@@ -73,7 +73,7 @@ export function Shell({ children }) {
   const { data, update, theme, setTheme, user, profile, logout, switchOrg, aiDrawerOpen, setAiDrawerOpen } = useWorkspace();
   const path = useRouterState({ select: (r) => r.location.pathname });
   const navigate = useNavigate();
-  const active = path === '/' || path === '/app' ? 'dashboard' : (path.split('/')[2] ?? 'dashboard');
+  const active = path === '/app' || path === '/app/' ? 'dashboard' : (path.split('/')[2] ?? 'dashboard');
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobile, setMobile] = useState(false);
@@ -224,7 +224,7 @@ export function Shell({ children }) {
     <div className={`${s.shell} ${collapsed ? s.mini : ''} ${mobile ? s.mobileOpen : ''}`}>
       <button className={s.overlay} aria-label="Close navigation" onClick={() => setMobile(false)} />
       <aside className={s.sidebar}>
-        <Link to="/" className={s.brand}>
+        <Link to="/app" className={s.brand}>
           <Logo />
           <span>
             Agree<em>2</em>Met<span style={{ fontSize: 9, verticalAlign: 'top' }}>®</span>
@@ -297,7 +297,7 @@ export function Shell({ children }) {
           ))}
         </nav>
         <div className={s.sidebarBottom}>
-          <Link to="/landing" className={s.help}>
+          <Link to="/" className={s.help}>
             <HelpCircle />
             Help & getting started
             <ArrowUpRight size={12} />
@@ -316,7 +316,7 @@ export function Shell({ children }) {
                   Sign out
                 </Button>
               ) : (
-                <Button variant="ghost" onClick={() => navigate({ to: '/auth' })}>
+                <Button variant="ghost" onClick={() => navigate({ to: '/login' })}>
                   Sign in / Register
                 </Button>
               )}
