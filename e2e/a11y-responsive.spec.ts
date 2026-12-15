@@ -5,7 +5,8 @@ import path from 'node:path';
 import { clearMailpit, waitForMailpitMessage } from './helpers/mailpit.js';
 
 const PUBLIC_ROUTES = [
-  { name: 'landing', path: '/landing' },
+  { name: 'landing', path: '/' },
+  { name: 'landing-alias', path: '/landing' },
   { name: 'login', path: '/login' },
   { name: 'register', path: '/register' },
   { name: 'forgot-password', path: '/forgot-password' },
@@ -19,7 +20,7 @@ const PUBLIC_ROUTES = [
 ];
 
 const AUTH_ROUTES = [
-  { name: 'dashboard', path: '/' },
+  { name: 'dashboard', path: '/app' },
   { name: 'agreements', path: '/app/agreements' },
   { name: 'archive', path: '/app/archive' },
   { name: 'wizard-new', path: '/app/new' },
@@ -35,7 +36,7 @@ const AUTH_ROUTES = [
   { name: 'account', path: '/app/account' },
 ] as const;
 
-const ZOOM_REFLOW_ROUTES = ['/landing', '/login', '/', '/app/agreements', '/app/new'] as const;
+const ZOOM_REFLOW_ROUTES = ['/', '/login', '/app', '/app/agreements', '/app/new'] as const;
 
 const AXE_WIDTHS = [375, 768, 1280] as const;
 const RESPONSIVE_WIDTHS = [375, 768, 1024, 1280, 1440] as const;
@@ -67,7 +68,7 @@ async function loginAsAlex(page: Page) {
   await page.getByLabel('Email address').fill('alex@agree2met.com');
   await page.getByLabel('Password', { exact: true }).fill('Demo@1234');
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.waitForURL('**/');
+  await page.waitForURL('**/app');
   await page.waitForLoadState('networkidle');
 }
 
@@ -283,7 +284,7 @@ test.describe('Section 11E — Accessibility & Responsive Audit', () => {
       await page.setViewportSize({ width: 1280, height: 800 });
 
       await test.step('01-landing', async () => {
-        await page.goto('/landing');
+        await page.goto('/');
         await page.waitForLoadState('networkidle');
         await expect(page).toHaveScreenshot('01-landing.png', snapOpts);
       });
@@ -493,7 +494,7 @@ test.describe('Section 11E — Accessibility & Responsive Audit', () => {
     await page.getByLabel('Email address').fill('alex@agree2met.com');
     await page.getByLabel('Password', { exact: true }).fill('Demo@1234');
     await page.keyboard.press('Enter');
-    await page.waitForURL('**/');
+    await page.waitForURL('**/app');
     await page.waitForLoadState('networkidle');
 
     // 2. Programmatic contrast check of theme token pairs in light & dark

@@ -6,9 +6,11 @@ import { agreementsService } from '../services/agreementsService';
 describe('Phase 6 Agreement Management & Documents Services', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.stubEnv('VITE_APP_MODE', 'real');
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 

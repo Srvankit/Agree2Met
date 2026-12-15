@@ -3,11 +3,17 @@ import { describe, it, expect, afterEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import viteConfigFn from '../../vite.config';
-import { isProductionBuildContext, resolveDockerHostOptions } from '../lib/vite-security';
+import {
+  isProductionBuildContext,
+  resolveDockerHostOptions,
+  resolveProductionAppModeGuard,
+} from '../lib/vite-security';
 
 describe('Phase 12.0.5 — Production build guard for VITE_ALLOW_DOCKER_HOST & canary isolation', () => {
   const origAllowDocker = process.env['VITE_ALLOW_DOCKER_HOST'];
   const origNodeEnv = process.env['NODE_ENV'];
+
+  const origAppMode = process.env['VITE_APP_MODE'];
 
   afterEach(() => {
     if (origAllowDocker === undefined) delete process.env['VITE_ALLOW_DOCKER_HOST'];
@@ -15,6 +21,9 @@ describe('Phase 12.0.5 — Production build guard for VITE_ALLOW_DOCKER_HOST & c
 
     if (origNodeEnv === undefined) delete process.env['NODE_ENV'];
     else process.env['NODE_ENV'] = origNodeEnv;
+
+    if (origAppMode === undefined) delete process.env['VITE_APP_MODE'];
+    else process.env['VITE_APP_MODE'] = origAppMode;
   });
 
   it('disables VITE_ALLOW_DOCKER_HOST whenever command is build or mode/NODE_ENV is production', async () => {
@@ -82,5 +91,34 @@ describe('Phase 12.0.5 — Production build guard for VITE_ALLOW_DOCKER_HOST & c
     };
     scanDir(clientSrcDir);
     expect(matches).toEqual([]);
+  });
+
+  it('enforces real mode in production builds and fails the build if VITE_APP_MODE=demo', async () => {
+    expect(
+      resolveProductionAppModeGuard({
+        command: 'serve',
+        mode: 'development',
+        nodeEnv: 'development',
+      }),
+    ).toBe('demo');
+
+    expect(() =>
+      resolveProductionAppModeGuard({
+        command: 'build',
+        mode: 'production',
+        nodeEnv: 'production',
+        appModeEnv: 'demo',
+      }),
+    ).toThrow(/VITE_APP_MODE=demo is forbidden/);
+
+    process.env['VITE_APP_MODE'] = 'demo';
+    process.env['NODE_ENV'] = 'production';
+    expect(() => (viteConfigFn as any)({ command: 'build', mode: 'production' })).toThrow(
+      /VITE_APP_MODE=demo is forbidden/,
+    );
+
+    delete process.env['VITE_APP_MODE'];
+    const prodConfig = await (viteConfigFn as any)({ command: 'build', mode: 'production' });
+    expect(prodConfig.define?.['import.meta.env.VITE_APP_MODE']).toBe(JSON.stringify('real'));
   });
 });

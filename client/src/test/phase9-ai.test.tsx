@@ -80,6 +80,7 @@ describe('Phase 9D — AI Assistant Frontend Service & UI Integration Suite', ()
 
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.stubEnv('VITE_APP_MODE', 'real');
     aiService.clearCache();
     sessionStorage.clear();
     currentOrg = 'org-1111';
@@ -90,6 +91,7 @@ describe('Phase 9D — AI Assistant Frontend Service & UI Integration Suite', ()
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
     aiService.clearCache();
   });

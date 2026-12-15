@@ -2,6 +2,8 @@
 // Enforces HttpOnly cookies, CSRF double-submit headers, standard response envelopes,
 // and single-flight token refresh retry on 401.
 
+import { sanitizeAuthErrorMessage } from '../lib/redirect';
+
 export function resolveApiBaseUrl(): string {
   const configured =
     import.meta.env?.['VITE_API_URL'] ||
@@ -18,6 +20,11 @@ export function resolveApiBaseUrl(): string {
 }
 
 export const BASE_URL = resolveApiBaseUrl();
+
+let sessionExpiredDispatched = false;
+export function resetSessionExpiredFlag(): void {
+  sessionExpiredDispatched = false;
+}
 
 export class ApiError extends Error {
   statusCode: number;
@@ -143,11 +150,23 @@ export async function request<T = any>(
       if (response.status === 401 && !isRetry && !isAuthEndpoint) {
         const refreshed = await executeSingleFlightRefresh();
         if (refreshed) {
+          sessionExpiredDispatched = false;
           return request<T>(endpoint, options, true);
+        }
+        if (
+          typeof window !== 'undefined' &&
+          !endpoint.includes('/auth/me') &&
+          !sessionExpiredDispatched
+        ) {
+          sessionExpiredDispatched = true;
+          window.dispatchEvent(
+            new CustomEvent('agree2met:session-expired', { detail: { endpoint } }),
+          );
         }
       }
 
-      const errorMsg = data?.error?.message || `Request failed with status ${response.status}`;
+      const rawErrorMsg = data?.error?.message || `Request failed with status ${response.status}`;
+      const errorMsg = sanitizeAuthErrorMessage(rawErrorMsg, response.status);
       const errorCode = data?.error?.code || 'HTTP_ERROR';
       const details = data?.error?.details || [];
       const retryHeader = response.headers?.get?.('Retry-After');

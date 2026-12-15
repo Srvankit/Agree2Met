@@ -8,6 +8,8 @@ import { AgreementLink } from '../components/demo/Shell';
 import { statuses, canWrite } from '../domain/lifecycle';
 import { download as mockDownload, money, dateLabel } from '../services/mock';
 import { isServiceReal } from '../services/serviceMode';
+import { isAuthRequiredError, sanitizeAuthErrorMessage } from '../lib/redirect';
+import { SessionRequiredState } from '../components/demo/RequireAuth';
 import { agreementsService } from '../services/agreementsService';
 import { analyticsService } from '../services/analyticsService';
 import s from './pages.module.css';
@@ -124,7 +126,11 @@ export function Agreements({ archive = false }) {
       setRealCategories(categoriesRes);
     } catch (err) {
       console.warn('Failed to load real agreements:', err);
-      setFetchError(err?.message || 'Unable to load agreements.');
+      setFetchError(
+        isAuthRequiredError(err)
+          ? '__AUTH_REQUIRED__'
+          : sanitizeAuthErrorMessage(err?.message || 'Unable to load agreements.', err?.statusCode),
+      );
     } finally {
       setLoading(false);
     }
@@ -370,7 +376,9 @@ export function Agreements({ archive = false }) {
         </div>
       )}
 
-      {fetchError ? (
+      {fetchError === '__AUTH_REQUIRED__' ? (
+        <SessionRequiredState redirectTo={archive ? '/app/archive' : '/app/agreements'} />
+      ) : fetchError ? (
         <section className={s.panel}>
           <div className={s.panelBody}>
             <div className={s.error} role="alert" style={{ marginBottom: 12 }}>

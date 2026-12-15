@@ -196,7 +196,7 @@ jobs:
             label: Core Flows
             browsers: chromium
             projects: --project=chromium
-            specs: e2e/core-flows.spec.ts e2e/phase10-regressions.spec.ts e2e/dead-control-audit.spec.ts
+            specs: e2e/landing-auth-flow.spec.ts e2e/core-flows.spec.ts e2e/phase10-regressions.spec.ts e2e/dead-control-audit.spec.ts
           - slug: workflows
             label: Workflows
             browsers: chromium

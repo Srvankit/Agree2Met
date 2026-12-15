@@ -263,7 +263,7 @@ test.describe('Section 11F.5 / 11F.7 / 11F.8 / 11F.10 — Notifications, Reminde
 
     // 11F.10 API unreachable shows error state + Retry works after unroute
     await page.route('**/api/v1/dashboard/**', (route) => route.abort());
-    await page.goto('/');
+    await page.goto('/app');
     await expect(page.getByRole('alert')).toBeVisible({ timeout: 15_000 });
     const retryBtn = page.getByRole('button', { name: 'Retry' });
     await expect(retryBtn).toBeVisible();

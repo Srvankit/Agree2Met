@@ -359,7 +359,7 @@ export function Settings() {
                 <Monitor />
                 <div>
                   <h3>Current browser</h3>
-                  <p>{user ? 'Signed-in session' : 'Demo mode · not authenticated'}</p>
+                  <p>{user ? 'Signed-in session' : isServiceReal('auth') ? 'Not signed in' : 'Demo mode · not authenticated'}</p>
                 </div>
                 {user && (
                   <Button icon={LogOut} onClick={logout}>

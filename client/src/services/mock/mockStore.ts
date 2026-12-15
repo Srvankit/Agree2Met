@@ -2,6 +2,8 @@
 // Guarantees stable schema versioning, array return invariants, and zero undefined .map() calls
 
 import { transition } from '../../domain/lifecycle';
+import { isRealMode } from '../serviceMode';
+import { clearDemoStorage, createEmptyRealWorkspace } from '../sessionHygiene';
 
 export const MOCK_STORE_VERSION = 4;
 export const MOCK_STORAGE_KEY = 'agree2met-demo-v4';
@@ -152,6 +154,10 @@ export function seed() {
 }
 
 export function load() {
+  if (isRealMode()) {
+    clearDemoStorage();
+    return createEmptyRealWorkspace();
+  }
   try {
     if (typeof localStorage !== 'undefined') {
       // Clean up legacy storage keys
@@ -187,6 +193,10 @@ export function load() {
 }
 
 export function persist(data: any) {
+  if (isRealMode()) {
+    clearDemoStorage();
+    return;
+  }
   try {
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem(MOCK_STORAGE_KEY, JSON.stringify(data));

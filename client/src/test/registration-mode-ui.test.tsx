@@ -15,12 +15,14 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
       </a>
     ),
     useNavigate: () => mockNavigate,
+    useRouterState: ({ select }: any) => select({ location: { searchStr: '', search: {} } }),
   };
 });
 
 vi.mock('../context/Workspace', () => ({
   useWorkspace: () => ({
     user: null,
+    sessionChecked: true,
     toast: vi.fn(),
     login: vi.fn(),
   }),

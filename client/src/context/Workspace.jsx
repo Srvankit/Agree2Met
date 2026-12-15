@@ -3,7 +3,9 @@ import { useRouter, useNavigate } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { seed, load, persist, appendAudit, MOCK_STORAGE_KEY } from '../services/mock';
 import { authService } from '../services/authService';
-import { isServiceReal } from '../services/serviceMode';
+import { isRealMode, isServiceReal } from '../services/serviceMode';
+import { clearDemoStorage, createEmptyRealWorkspace } from '../services/sessionHygiene';
+import { resetSessionExpiredFlag } from '../services/api';
 import { transition } from '../domain/lifecycle';
 import { aiService } from '../services/aiService';
 import { notificationsService } from '../services/notificationsService';
@@ -13,11 +15,20 @@ import { X, CheckCircle2 } from 'lucide-react';
 const Context = createContext(null);
 
 export function WorkspaceProvider({ children }) {
+  const realAuth = isServiceReal('auth');
+  const fullRealMode = isRealMode();
   const [data, setData] = useState(() => {
+    if (fullRealMode) {
+      clearDemoStorage();
+      return createEmptyRealWorkspace();
+    }
     const initial = seed();
-    return isServiceReal('auth') ? { ...initial, org: '', orgName: '' } : initial;
+    return realAuth ? { ...initial, org: '', orgName: '' } : initial;
   });
   const [ready, setReady] = useState(false);
+  const [sessionChecked, setSessionChecked] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
   const [theme, setThemeState] = useState('system');
@@ -41,11 +52,11 @@ export function WorkspaceProvider({ children }) {
       Array.isArray(session.organizations) && session.organizations.length > 0
         ? session.organizations
         : null;
-    const saved = load();
+    const saved = isRealMode() ? null : load();
     const targetOrgId =
-      isServiceReal('auth') && (!saved.org || saved.org === 'studio' || saved.org === 'northstar')
-        ? ''
-        : saved.org || currentData.current.org;
+      isServiceReal('auth') && (!saved?.org || saved.org === 'studio' || saved.org === 'northstar')
+        ? currentData.current.org || ''
+        : saved?.org || currentData.current.org;
     const matchedOrg = orgs ? orgs.find((o) => o.id === targetOrgId) || orgs[0] : null;
     const resolvedRole = matchedOrg?.role || session.role || 'Owner';
     setUser({ ...session, role: resolvedRole });
@@ -64,46 +75,66 @@ export function WorkspaceProvider({ children }) {
   }, []);
 
   useEffect(() => {
+    let active = true;
     try {
-      const loaded = load();
-      if (isServiceReal('auth') && (!loaded.org || loaded.org === 'studio' || loaded.org === 'northstar')) {
-        loaded.org = '';
-      }
-      setData(loaded);
       setThemeState(localStorage.getItem('agree2met-theme') ?? 'system');
-      if (loaded.profile && !isServiceReal('auth')) {
-        setUser({
-          id: 'usr-demo-01',
-          name: loaded.profile.name || 'Alex Morgan',
-          email: loaded.profile.email || 'alex@agree2met.com',
-          role: loaded.demoRole || 'Owner',
-        });
-        setProfile({
-          display_name: loaded.profile.name || 'Alex Morgan',
-          avatar_url: '',
-        });
+      if (isRealMode()) {
+        clearDemoStorage();
+        setData(createEmptyRealWorkspace());
+      } else {
+        const loaded = load();
+        if (isServiceReal('auth') && (!loaded.org || loaded.org === 'studio' || loaded.org === 'northstar')) {
+          loaded.org = '';
+        }
+        setData(loaded);
+        if (loaded.profile && !isServiceReal('auth')) {
+          setUser({
+            id: 'usr-demo-01',
+            name: loaded.profile.name || 'Alex Morgan',
+            email: loaded.profile.email || 'alex@agree2met.com',
+            role: loaded.demoRole || 'Owner',
+          });
+          setProfile({
+            display_name: loaded.profile.name || 'Alex Morgan',
+            avatar_url: '',
+          });
+        }
       }
     } catch (e) {
       setError(e.message);
     }
     setReady(true);
 
-    // If real session exists, restore it seamlessly
-    authService.getSession().then((session) => {
-      if (session) {
-        applySessionToWorkspace(session);
-      } else if (isServiceReal('auth')) {
-        setUser(null);
-      }
-    }).catch(() => {
-      if (isServiceReal('auth')) {
-        setUser(null);
-      }
-    });
+    // Resolve session cookie (real mode) or mock session (demo mode); missing/expired cookie => logged out
+    authService
+      .getSession()
+      .then((session) => {
+        if (!active) return;
+        if (session) {
+          applySessionToWorkspace(session);
+        } else if (isRealMode() || isServiceReal('auth')) {
+          setUser(null);
+          setProfile(null);
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        if (isRealMode() || isServiceReal('auth')) {
+          setUser(null);
+          setProfile(null);
+        }
+      })
+      .finally(() => {
+        if (active) setSessionChecked(true);
+      });
+
+    return () => {
+      active = false;
+    };
   }, [applySessionToWorkspace]);
 
   useEffect(() => {
-    if (ready && !error) {
+    if (ready && !error && !isRealMode()) {
       try {
         persist(data);
       } catch {
@@ -130,6 +161,20 @@ export function WorkspaceProvider({ children }) {
     m.addEventListener('change', apply);
     return () => m.removeEventListener('change', apply);
   }, [theme, ready]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const onSessionExpired = () => {
+      setSessionExpired(true);
+      setUser(null);
+      setProfile(null);
+      query.clear();
+      aiService.clearCache();
+      notificationsService.clearCache();
+    };
+    window.addEventListener('agree2met:session-expired', onSessionExpired);
+    return () => window.removeEventListener('agree2met:session-expired', onSessionExpired);
+  }, [query]);
 
   useEffect(() => {
     if (!toast) return;
@@ -160,10 +205,14 @@ export function WorkspaceProvider({ children }) {
   }
 
   async function login(email, password) {
+    setLoggingOut(false);
+    setSessionExpired(false);
+    resetSessionExpiredFlag();
     const res = await authService.login(email, password);
     const session = await authService.getSession().catch(() => null);
     const activeUser = session || res.user;
     applySessionToWorkspace(activeUser);
+    setSessionChecked(true);
     setToast('Signed in successfully');
     return activeUser;
   }
@@ -193,14 +242,23 @@ export function WorkspaceProvider({ children }) {
   }
 
   async function logout() {
+    setLoggingOut(true);
+    setSessionExpired(false);
+    resetSessionExpiredFlag();
     await query.cancelQueries();
     query.clear();
     aiService.clearCache();
     notificationsService.clearCache();
     await authService.logout();
+    if (isRealMode()) {
+      clearDemoStorage();
+      setData(createEmptyRealWorkspace());
+    }
     setUser(null);
     setProfile(null);
-    navigate({ to: '/auth', replace: true });
+    setSessionChecked(true);
+    await navigate({ to: '/', replace: true });
+    setLoggingOut(false);
   }
 
   function openAiDrawer(launchOpts = null) {
@@ -250,6 +308,9 @@ export function WorkspaceProvider({ children }) {
         data,
         update,
         ready,
+        sessionChecked,
+        loggingOut,
+        sessionExpired,
         error,
         toast: setToast,
         theme,

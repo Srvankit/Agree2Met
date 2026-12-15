@@ -43,6 +43,8 @@ import { AppLink } from '../components/demo/Shell';
 import { validActions, canEdit, canWrite } from '../domain/lifecycle';
 import { money, dateLabel, download as mockDownload, documentText, verifyAudit } from '../services/mock';
 import { isServiceReal } from '../services/serviceMode';
+import { isAuthRequiredError, sanitizeAuthErrorMessage } from '../lib/redirect';
+import { SessionRequiredState } from '../components/demo/RequireAuth';
 import { agreementsService } from '../services/agreementsService';
 import { documentsService } from '../services/documentsService';
 import { attachmentsService } from '../services/attachmentsService';
@@ -185,7 +187,13 @@ export function Detail({ id }) {
       loadIntegrityChecks();
     } catch (err) {
       console.warn('Failed to load agreement detail:', err);
-      setError(err.message || 'Agreement not found or access denied.');
+      setError({
+        isAuth: isAuthRequiredError(err),
+        message: sanitizeAuthErrorMessage(
+          err?.message || 'Agreement not found or access denied.',
+          err?.statusCode,
+        ),
+      });
     } finally {
       setLoading(false);
     }
@@ -381,11 +389,14 @@ export function Detail({ id }) {
   }
 
   if (!a) {
+    if (error && typeof error === 'object' && error.isAuth) {
+      return <SessionRequiredState redirectTo={`/app/agreements/${id}`} />;
+    }
     return (
       <main className={s.page}>
         <EmptyState
           title="Agreement not found"
-          text={error || 'It may have been deleted or belongs to another workspace.'}
+          text={(typeof error === 'object' ? error?.message : error) || 'It may have been deleted or belongs to another workspace.'}
         >
           {error && isReal && (
             <Button onClick={loadRealDetail}>Retry</Button>

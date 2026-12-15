@@ -114,6 +114,7 @@ describe('Phase 10D — Advanced Document Management & Integrity UI', () => {
 
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.stubEnv('VITE_APP_MODE', 'real');
     mockToast.mockReset();
     currentOrg = 'org-1111';
     currentRole = 'Owner';
@@ -148,6 +149,7 @@ describe('Phase 10D — Advanced Document Management & Integrity UI', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     cleanup();
     vi.restoreAllMocks();
   });

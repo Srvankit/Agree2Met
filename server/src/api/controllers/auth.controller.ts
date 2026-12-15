@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import { env } from '../../config/env.js';
 import { authService } from '../../services/auth.service.js';
 import { sendSuccess, sendError } from '../../utils/response.js';
 import { setAuthCookies, clearAuthCookies } from '../../utils/cookie.util.js';
@@ -17,6 +18,14 @@ export class AuthController {
       res,
       authService.getRegistrationConfig(),
       'Registration configuration retrieved successfully.',
+    );
+  }
+
+  public async getRegistrationMode(_req: Request, res: Response): Promise<void> {
+    sendSuccess(
+      res,
+      { mode: env.REGISTRATION_MODE },
+      'Registration mode retrieved.',
     );
   }
 
