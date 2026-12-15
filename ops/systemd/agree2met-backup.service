@@ -1,0 +1,13 @@
+[Unit]
+Description=Agree2Met Nightly Encrypted Backup (pg_dump + storage manifest + restic check)
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/agree2met/app/ops/backup.sh --env-file /etc/agree2met/backup.env
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=6
+StandardOutput=journal
+StandardError=journal
