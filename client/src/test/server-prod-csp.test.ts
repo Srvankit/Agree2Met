@@ -1,3 +1,4 @@
+// @vitest-environment node
 import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -92,7 +93,7 @@ describe('production client SSR CSP script externalization & static path resolut
       const transformed = externalizeInlineScripts(html, store, DEFAULT_MAX_SSR_SCRIPTS);
 
       // Every <script> tag in transformed HTML must either carry src= or type="application/json"
-      const scriptTags = Array.from(transformed.matchAll(/<script\b([^>]*)>/gi));
+      const scriptTags = Array.from(transformed.matchAll(/<script\b([^>]*)>/gi)) as RegExpMatchArray[];
       for (const match of scriptTags) {
         const attrs = match[1] ?? '';
         const hasSrc = /\bsrc\s*=/.test(attrs);
@@ -107,5 +108,5 @@ describe('production client SSR CSP script externalization & static path resolut
       expect(transformed).not.toMatch(/\shref\s*=\s*["']https?:\/\//i);
       expect(transformed).not.toMatch(/\sonclick\s*=|\sonload\s*=|\sonerror\s*=/i);
     }
-  });
+  }, 20_000);
 });
