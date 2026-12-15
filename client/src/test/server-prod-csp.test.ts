@@ -69,4 +69,43 @@ describe('production client SSR CSP script externalization & static path resolut
     expect(tryResolveStaticAsset(tempRoot, '/%2e%2e/package.json')).toBeNull();
     expect(tryResolveStaticAsset(tempRoot, '/assets/')).toBeNull();
   });
+
+  it('externalizes all executable SSR inline scripts on built /, /login, and /register routes with zero external origins', async () => {
+    const serverEntry = path.resolve(process.cwd(), 'dist', 'server', 'server.js');
+    if (!fs.existsSync(serverEntry)) {
+      return;
+    }
+
+    const { pathToFileURL } = await import('node:url');
+    const mod = await import(/* @vite-ignore */ pathToFileURL(serverEntry).href);
+    const ssrApp = mod.default;
+
+    for (const pathname of ['/', '/login', '/register']) {
+      const res = await ssrApp.fetch(new Request(`https://app.agree2met.localhost${pathname}`), {}, {});
+      expect(res.status).toBe(200);
+      const html = await res.text();
+      if (pathname === '/') {
+        expect(html).toContain('Clear agreements, from first draft to signature.');
+      }
+
+      const store = new Map<string, string>();
+      const transformed = externalizeInlineScripts(html, store, DEFAULT_MAX_SSR_SCRIPTS);
+
+      // Every <script> tag in transformed HTML must either carry src= or type="application/json"
+      const scriptTags = Array.from(transformed.matchAll(/<script\b([^>]*)>/gi));
+      for (const match of scriptTags) {
+        const attrs = match[1] ?? '';
+        const hasSrc = /\bsrc\s*=/.test(attrs);
+        const isJsonData = /\btype\s*=\s*["']application\/json["']/i.test(attrs);
+        expect(hasSrc || isJsonData, `Unexpected inline script in ${pathname}: <script${attrs}>`).toBe(true);
+        if (hasSrc) {
+          expect(attrs).not.toMatch(/src\s*=\s*["']https?:\/\//i);
+        }
+      }
+
+      // No external stylesheet/font/CDN links or inline event attributes
+      expect(transformed).not.toMatch(/\shref\s*=\s*["']https?:\/\//i);
+      expect(transformed).not.toMatch(/\sonclick\s*=|\sonload\s*=|\sonerror\s*=/i);
+    }
+  });
 });

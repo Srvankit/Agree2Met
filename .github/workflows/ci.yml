@@ -80,6 +80,7 @@ jobs:
         run: |
           npm --prefix client run build
           node ops/verify-client-prod-bundle.mjs client/dist
+          npm --prefix client test -- src/test/server-prod-csp.test.ts src/test/vite-security.test.ts
 
       - name: Upload client coverage artifact
         if: always()
