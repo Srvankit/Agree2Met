@@ -135,6 +135,11 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  client:
+    build:
+      args:
+        VITE_APP_MODE: "real"
+
   caddy:
     command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile.ci", "--adapter", "caddyfile"]
     volumes:

@@ -115,7 +115,7 @@ jobs:
           cache-to: type=gha,scope=prod-client,mode=max
           build-args: |
             NODE_IMAGE=node:24-slim
-            VITE_USE_MOCK=false
+            VITE_APP_MODE=real
 
       - name: Record Client build duration
         shell: bash

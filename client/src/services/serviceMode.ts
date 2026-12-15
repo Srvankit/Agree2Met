@@ -100,14 +100,23 @@ function defaultWarnOnce(message: string): void {
 }
 
 export function getAppMode(): AppMode {
+  if (import.meta.env.PROD && import.meta.env.VITE_APP_MODE === 'real') {
+    return 'real';
+  }
   return resolveAppModeState(readRuntimeEnv(), defaultWarnOnce).mode;
 }
 
 export function isRealMode(): boolean {
+  if (import.meta.env.PROD && import.meta.env.VITE_APP_MODE === 'real') {
+    return true;
+  }
   return getAppMode() === 'real';
 }
 
 export function isServiceReal(serviceName: string): boolean {
+  if (import.meta.env.PROD && import.meta.env.VITE_APP_MODE === 'real') {
+    return true;
+  }
   const state = resolveAppModeState(readRuntimeEnv(), defaultWarnOnce);
   if (state.mode === 'real') {
     return true;
@@ -119,6 +128,9 @@ export function isServiceReal(serviceName: string): boolean {
 }
 
 export function isFullDemoMode(): boolean {
+  if (import.meta.env.PROD && import.meta.env.VITE_APP_MODE === 'real') {
+    return false;
+  }
   const state = resolveAppModeState(readRuntimeEnv(), defaultWarnOnce);
   return state.mode === 'demo' && !state.isMixedMode;
 }

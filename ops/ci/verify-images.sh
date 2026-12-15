@@ -76,6 +76,21 @@ for img in "${API_IMAGE}" "${WORKER_IMAGE}" "${CLIENT_IMAGE}"; do
 done
 
 echo ""
+echo "--- Verifying production-only client bundle inside ${CLIENT_IMAGE} (0 mock keys / 0 demo defaults) ---"
+docker run --rm --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m --entrypoint node "${CLIENT_IMAGE}" -e '
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const bad = ["agree2met-demo-v4","agree2met-demo-v1","agree2met-demo-v2","agree2met-demo-v3","agree2met_mock_db","Studio Collective","Northstar Labs","VITE_USE_MOCK"];
+  const demoRe = /(?:VITE_APP_MODE|appMode)["`:=\s]+["`]demo["`]/;
+  const realRe = /["`]?VITE_APP_MODE["`]?\s*:\s*["`]real["`]/;
+  let sawReal = false, count = 0;
+  function walk(d){for(const e of fs.readdirSync(d,{withFileTypes:true})){const p=path.join(d,e.name);if(e.isDirectory())walk(p);else if(p.endsWith(".js")){count++;const t=fs.readFileSync(p,"utf8");for(const b of bad){if(t.includes(b))throw new Error(p+" has "+b);}if(demoRe.test(t))throw new Error(p+" has demo mode");if(realRe.test(t))sawReal=true;}}}
+  walk("/app/client/dist");
+  if(!count||!sawReal)throw new Error("Missing built dist or VITE_APP_MODE=real");
+  console.log("OK: client image /app/client/dist verified ("+count+" JS files, VITE_APP_MODE=real, 0 mock keys)");
+'
+
+echo ""
 echo "--- Verifying plain-node ops CLIs in ${API_IMAGE} (zero npm) ---"
 docker run --rm --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m --entrypoint /bin/sh "${API_IMAGE}" -lc '
   set -eu

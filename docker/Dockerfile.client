@@ -3,16 +3,16 @@ ARG NODE_IMAGE=node:24-slim
 
 FROM ${NODE_IMAGE} AS build
 WORKDIR /app/client
-ARG VITE_USE_MOCK=false
+ARG VITE_APP_MODE=real
 ARG VITE_API_BASE_URL=
-ENV VITE_USE_MOCK=${VITE_USE_MOCK}
+ENV VITE_APP_MODE=${VITE_APP_MODE}
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
 COPY client/package.json client/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm,sharing=locked npm ci
 COPY client/tsconfig.json client/vite.config.ts ./
 COPY client/public ./public
 COPY client/src ./src
-RUN NODE_ENV=production npm run build
+RUN test "${VITE_APP_MODE}" = "real" && NODE_ENV=production VITE_APP_MODE=real npm run build
 
 FROM ${NODE_IMAGE} AS prod-deps
 WORKDIR /app/client

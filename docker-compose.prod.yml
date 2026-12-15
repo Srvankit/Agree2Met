@@ -310,7 +310,7 @@ services:
       dockerfile: docker/Dockerfile.client
       args:
         NODE_IMAGE: ${NODE_IMAGE:-node:24-slim}
-        VITE_USE_MOCK: "false"
+        VITE_APP_MODE: "real"
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:-}
     restart: unless-stopped
     environment:

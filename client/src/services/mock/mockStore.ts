@@ -6,7 +6,7 @@ import { isRealMode } from '../serviceMode';
 import { clearDemoStorage, createEmptyRealWorkspace } from '../sessionHygiene';
 
 export const MOCK_STORE_VERSION = 4;
-export const MOCK_STORAGE_KEY = 'agree2met-demo-v4';
+export const MOCK_STORAGE_KEY = import.meta.env.PROD ? '' : 'agree2met-demo-v4';
 
 export const categories = [
   'Service Agreement',
@@ -79,6 +79,9 @@ export function normalizeAgreement(a: any) {
 }
 
 export function seed() {
+  if (import.meta.env.PROD) {
+    return createEmptyRealWorkspace();
+  }
   const pattern = [
     'Awaiting Signatures', 'Completed', 'Draft', 'Partially Signed', 'Pending Review', 'Completed',
     'Sent', 'Expired', 'Rejected', 'Cancelled', 'Completed', 'Awaiting Signatures',
@@ -154,7 +157,7 @@ export function seed() {
 }
 
 export function load() {
-  if (isRealMode()) {
+  if (import.meta.env.PROD || isRealMode()) {
     clearDemoStorage();
     return createEmptyRealWorkspace();
   }
@@ -193,7 +196,7 @@ export function load() {
 }
 
 export function persist(data: any) {
-  if (isRealMode()) {
+  if (import.meta.env.PROD || isRealMode()) {
     clearDemoStorage();
     return;
   }

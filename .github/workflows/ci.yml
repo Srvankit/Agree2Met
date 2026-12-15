@@ -75,7 +75,11 @@ jobs:
         run: npm --prefix client run test:coverage
 
       - name: Build client production bundle
-        run: npm --prefix client run build
+        env:
+          VITE_APP_MODE: real
+        run: |
+          npm --prefix client run build
+          node ops/verify-client-prod-bundle.mjs client/dist
 
       - name: Upload client coverage artifact
         if: always()
