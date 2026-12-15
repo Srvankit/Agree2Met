@@ -31,7 +31,16 @@ export interface QueueLike {
   name: string;
   getFailed: (start?: number, end?: number) => Promise<FailedJobLike[]>;
   getJob?: (id: string) => Promise<FailedJobLike | undefined>;
+  getJobCounts?: (...types: string[]) => Promise<Record<string, number>>;
   close?: () => Promise<void>;
+}
+
+export interface QueueDepthCounts {
+  queue: string;
+  waiting: number;
+  active: number;
+  delayed: number;
+  failed: number;
 }
 
 export interface SanitizedFailedJobSummary {
@@ -165,9 +174,46 @@ async function promptInteractiveConfirmation(message: string): Promise<boolean> 
   });
 }
 
+export async function getQueueDepthSummary(
+  queues: Record<string, QueueLike>,
+  options: { queue?: string } = {},
+): Promise<{
+  queues: QueueDepthCounts[];
+  totals: { waiting: number; active: number; delayed: number; failed: number };
+}> {
+  const targetNames = options.queue ? [options.queue] : Object.keys(queues);
+  const items: QueueDepthCounts[] = [];
+  const totals = { waiting: 0, active: 0, delayed: 0, failed: 0 };
+
+  for (const queueName of targetNames) {
+    const queue = queues[queueName];
+    if (!queue) {
+      throw new Error(`Unknown queue "${queueName}". Valid queues: ${Object.keys(queues).join(', ')}`);
+    }
+    const raw = queue.getJobCounts
+      ? await queue.getJobCounts('wait', 'active', 'delayed', 'failed')
+      : { wait: 0, active: 0, delayed: 0, failed: (await queue.getFailed(0, 499)).length };
+    const entry: QueueDepthCounts = {
+      queue: queueName,
+      waiting: Number(raw.wait ?? raw.waiting ?? 0),
+      active: Number(raw.active ?? 0),
+      delayed: Number(raw.delayed ?? 0),
+      failed: Number(raw.failed ?? 0),
+    };
+    totals.waiting += entry.waiting;
+    totals.active += entry.active;
+    totals.delayed += entry.delayed;
+    totals.failed += entry.failed;
+    items.push(entry);
+  }
+
+  return { queues: items, totals };
+}
+
 function parseCliArgs(argv: string[]) {
   const opts: {
     list: boolean;
+    counts: boolean;
     queue?: string;
     requeueId?: string;
     requeueAll: boolean;
@@ -176,6 +222,7 @@ function parseCliArgs(argv: string[]) {
     limit: number;
   } = {
     list: false,
+    counts: false,
     requeueAll: false,
     confirm: false,
     json: false,
@@ -185,6 +232,7 @@ function parseCliArgs(argv: string[]) {
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--list') opts.list = true;
+    else if (arg === '--counts') opts.counts = true;
     else if (arg === '--queue' && argv[i + 1]) opts.queue = argv[++i];
     else if (arg === '--requeue' && argv[i + 1]) opts.requeueId = argv[++i];
     else if (arg === '--requeue-all') opts.requeueAll = true;
@@ -193,7 +241,7 @@ function parseCliArgs(argv: string[]) {
     else if (arg === '--limit' && argv[i + 1]) opts.limit = Number(argv[++i]) || 100;
   }
 
-  if (!opts.requeueId && !opts.requeueAll) {
+  if (!opts.requeueId && !opts.requeueAll && !opts.counts) {
     opts.list = true;
   }
   return opts;
@@ -207,6 +255,23 @@ if (typeof require !== 'undefined' && require.main === module) {
     }
     const queues = createRuntimeQueues();
     try {
+      if (cli.counts) {
+        const summary = await getQueueDepthSummary(queues, { queue: cli.queue });
+        if (cli.json) {
+          console.log(JSON.stringify(summary));
+        } else {
+          for (const q of summary.queues) {
+            console.log(
+              `[${q.queue}] waiting=${q.waiting} active=${q.active} delayed=${q.delayed} failed=${q.failed}`,
+            );
+          }
+          console.log(
+            `[totals] waiting=${summary.totals.waiting} active=${summary.totals.active} delayed=${summary.totals.delayed} failed=${summary.totals.failed}`,
+          );
+        }
+        return;
+      }
+
       if (cli.list) {
         const items = await listFailedJobs(queues, { queue: cli.queue, limit: cli.limit });
         if (cli.json) {

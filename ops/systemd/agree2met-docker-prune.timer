@@ -1,0 +1,9 @@
+[Unit]
+Description=Weekly Docker image prune (keeps active & recent 7-day rollback SHA images)
+
+[Timer]
+OnCalendar=Sun *-*-* 03:30:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

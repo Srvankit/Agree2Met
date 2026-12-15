@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   QueueLike,
+  getQueueDepthSummary,
   listFailedJobs,
   requeueFailedJobs,
   sanitizeFailureReason,
@@ -85,5 +86,19 @@ describe('ops/requeue-failed-jobs dead-letter CLI (1D / 12E.4)', () => {
     expect(all.requeued).toHaveLength(2);
     expect(retryA).toHaveBeenCalledTimes(2);
     expect(retryB).toHaveBeenCalledTimes(1);
+
+    const summary = await getQueueDepthSummary({
+      'pdf-generation-queue': {
+        name: 'pdf-generation-queue',
+        getFailed: async () => [],
+        getJobCounts: async () => ({ wait: 4, active: 1, delayed: 2, failed: 0 }),
+      },
+      'transactional-email-queue': {
+        name: 'transactional-email-queue',
+        getFailed: async () => [],
+        getJobCounts: async () => ({ wait: 1, active: 0, delayed: 0, failed: 3 }),
+      },
+    });
+    expect(summary.totals).toEqual({ waiting: 5, active: 1, delayed: 2, failed: 3 });
   });
 });
