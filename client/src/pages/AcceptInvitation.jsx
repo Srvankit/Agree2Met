@@ -37,7 +37,7 @@ export function AcceptInvitation() {
       }
       setDoneMsg(res?.message || 'Invitation accepted! Redirecting to workspace…');
       toast('Joined organization successfully');
-      navigate({ to: '/' });
+      navigate({ to: '/app' });
     } catch (err) {
       setError(err?.message || 'Failed to accept invitation.');
     } finally {

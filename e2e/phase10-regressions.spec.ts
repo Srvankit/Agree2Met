@@ -18,7 +18,7 @@ test.describe.serial('Phase 11.0 Item 6 — Real-Browser Regressions for Phase 1
     await page.getByLabel('Email address').fill('alex@agree2met.com');
     await page.getByLabel('Password', { exact: true }).fill('Demo@1234');
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await page.waitForURL('**/');
+    await page.waitForURL('**/app');
     await page.waitForLoadState('networkidle');
 
     // 1. Shell Modals: AI Drawer + Notifications Dialog
