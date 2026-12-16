@@ -832,3 +832,64 @@ Standardize on **Node.js 24 LTS** (`>=24.0.0`) across `.nvmrc`, root/client/serv
 ### Consequences
 - All local lint, typecheck, build, unit, and Playwright E2E gates execute on the exact same Node major (`24`) as GitHub Actions.
 - Any future container base images must use `node:24-alpine` / `node:24-slim` (or `mcr.microsoft.com/playwright` matching the Playwright package version).
+
+---
+
+## ADR-046: Hardened Headless Chromium PDF Worker Sandbox & Seccomp Profile
+
+### Context
+The PDF generation worker renders user-authored HTML snapshots into executed PDFs using headless Chromium (`puppeteer`). Running Chromium inside an unprivileged container (`USER node`, `--cap-drop=ALL`, `--security-opt no-new-privileges:true`, `--read-only`) fails under Docker's default seccomp profile because Docker's default profile restricts `clone`/`unshare`/`setns` user-namespace creation without `CAP_SYS_ADMIN`, and `--no-zygote` conflicts with Chromium's sandboxed Zygote launcher.
+
+### Evaluated Alternatives
+1. **Chromium user-namespace sandbox ENABLED with a dedicated allowlist seccomp profile (`docker/chromium-seccomp.json`), Zygote active, non-root user, read-only rootfs, all capabilities dropped (Selected)**
+2. Disable Chromium sandbox via `PDF_ALLOW_NO_SANDBOX=true` + `PDF_ALLOW_NO_SANDBOX_IN_PROD=true` (Fallback only for host kernels with AppArmor/userns restrictions disabled)
+
+### Decision
+- Keep Chromium sandbox **enabled by default** (`PDF_ALLOW_NO_SANDBOX=false`, `--no-zygote` omitted unless `--no-sandbox` is enabled).
+- Run `pdf-worker` with `USER node`, `read_only: true`, bounded `tmpfs` (`/tmp` and `/dev/shm`), `cap_drop: [ALL]`, `no-new-privileges:true`, CPU/memory/`pids_limit` caps, `seccomp: docker/chromium-seccomp.json` (`defaultAction: SCMP_ACT_ERRNO`), JS execution disabled (`setJavaScriptEnabled(false)`), and network request interception (`abort` on non-`data:`/`about:blank` URLs).
+- Keep the fail-closed production guard requiring `PDF_ALLOW_NO_SANDBOX_IN_PROD=true` if `--no-sandbox` is ever enabled. If deployed on a Linux kernel that blocks unprivileged user namespaces (e.g., restrictive Ubuntu AppArmor userns), `--no-sandbox` is permitted ONLY alongside all compensating controls above plus internal-network/storage-only egress restrictions.
+
+### Consequences
+- Verified empirically inside `agree2met-worker:phase12` that Chromium sandbox + Zygote launches and renders PDFs under `--read-only --cap-drop=ALL --security-opt no-new-privileges:true --security-opt seccomp=docker/chromium-seccomp.json`.
+- Any residual risk when falling back to `--no-sandbox` on restricted kernels is mitigated by non-root execution, read-only rootfs, zero Linux capabilities, dropped privileges, PIDs/resource limits, disabled JS, and egress isolation.
+
+---
+
+## ADR-047: Private GHCR Commit-SHA Releases, Expand/Contract Migrations & Auto-Rollback Deploys
+
+### Context
+Mutable Docker tags such as `:latest` make rollbacks ambiguous and allow unreviewed rebuilds to drift into production, while automated container rollback cannot safely downgrade destructive SQL schema changes. Existing repository milestone tags (`phase-*`) must also never accidentally trigger live deployments.
+
+### Evaluated Alternatives
+1. **Commit-SHA-only GHCR image tags triggered strictly by `main` release workflow (`ghcr-release.yml`) and deployed exclusively via `v*.*.*` tags or explicit 40-char SHA `workflow_dispatch` (`deploy.yml` + `ops/deploy.sh`) with expand/contract backward-compatible migrations (Selected)**
+2. Rolling `:latest` tags with manual SSH docker compose pulls
+
+### Decision
+- `.github/workflows/ghcr-release.yml` runs on `push` to `main`, executes client/server lint/typecheck/unit checks + `VITE_APP_MODE=real` bundle verification + Gitleaks + OSV-Scanner + Trivy (`CRITICAL,HIGH`, `--ignore-unfixed`) + `verify-images.sh`, and pushes private GHCR images tagged exclusively with `${GITHUB_SHA}`, recording immutable `@sha256:` digests in the Job Summary.
+- `.github/workflows/deploy.yml` triggers only on `v*.*.*` semantic tags or manual `workflow_dispatch` requiring a validated 40-char hex SHA (`phase-*` tags never trigger deploys). Staging runs an automated post-deploy OWASP ZAP baseline scan (`zap-baseline-staging` artifact); production is gated behind GitHub Environment `production` manual approval.
+- `ops/deploy.sh` acquires `flock` lock `/var/lock/agree2met-deploy.lock`, enforces pinned SSH `known_hosts` (`StrictHostKeyChecking=yes` from CI), runs preflight (`node dist/ops/preflight.js`) + `prisma migrate deploy` (never `migrate dev` or seed), gates on `/health/ready` + `OPS_TOKEN` checks + login/`X-API-Version`/owner API smoke tests, tracks state in `/var/lib/agree2met/current-<env>.sha` and `deploy-history-<env>.jsonl`, and automatically rolls back to the previous SHA if readiness or smoke fails.
+- All database migrations must follow **expand/contract** backward compatibility across adjacent releases so automatic container rollback remains safe.
+
+### Consequences
+- Deployments and rollbacks are deterministic and auditable down to exact image digests.
+- Breaking schema contractions require a two-release deploy cycle (expand first, contract only after rollback window closes).
+
+---
+
+## ADR-048: Encrypted Restic Off-Bucket Backups, Minimal Public `/health/ready` & Idempotent Host Hardening
+
+### Context
+Production backups must protect both PostgreSQL state and S3/R2 document inventory in an encrypted, off-bucket location without silently degrading past unnoticed failures, while public `/health/ready` probes must remain minimal to avoid exposing backend infrastructure topology externally.
+
+### Evaluated Alternatives
+1. **Nightly encrypted `pg_dump -Fc` + S3 manifest/mirror to a SEPARATE R2 bucket via Restic (7d/4w/6m retention, `restic check`, 26h staleness alert, optional WAL archiving trade-off documented), `OPS_TOKEN`-gated `/health/ready` diagnostics, and idempotent Ubuntu host hardening + monitoring scripts (Selected)**
+2. Single-bucket snapshots with unauthenticated detailed readiness JSON
+
+### Decision
+- `ops/backup.sh` and `ops/restore.sh` store client-side encrypted Restic archives in a strictly separate bucket (`RESTIC_REPOSITORY != PRIMARY_STORAGE_BUCKET`), enforce `7` daily / `4` weekly / `6` monthly retention, verify integrity via `restic check`, track `/var/lib/agree2met/last-backup-status.json`, alert via webhook/email on failure or age `> 26h`, and are validated in CI via `.github/workflows/backup-restore-drill.yml`.
+- **Honest RPO/RTO disclosure:** Nightly dumps establish an **RPO of up to 24 hours** and **RTO <= 30 minutes**. Reaching **RPO <= 15 minutes** requires adding PostgreSQL continuous WAL archiving (WAL-G / pgBackRest), documented in `docs/RUNBOOK.md` with its operational/API cost trade-offs.
+- `readinessController` (`GET /health/ready` and `/api/v1/health/ready`) returns strictly `{ status: 'ready' }` (or `503 SERVICE_UNAVAILABLE` with empty details) unless a timing-safe matching `OPS_TOKEN` (`Authorization: Bearer` or `X-Ops-Token`) is supplied.
+- `ops/monitor.sh` monitors disk, memory, container restarts, backup age, TLS cert expiry, and plain-`node` BullMQ queue depth/failed jobs (`ops/requeue-failed-jobs.mjs --counts --json`); `ops/hardening/harden-ubuntu.sh` configures non-root `deploy` user, key-only SSH, UFW (`22/80/443`), `fail2ban`, `unattended-upgrades`, Docker `json-file` limits, NTP, swap, and weekly Docker image pruning.
+
+### Consequences
+- Automated CI (`backup-restore-drill.yml` and `shellcheck.yml`) continuously verifies backup/restore integrity and shell script safety without requiring a persistent server, while live server/R2/email checks stay gated on owner infrastructure provisioning.

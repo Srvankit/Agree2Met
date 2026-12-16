@@ -1,0 +1,629 @@
+name: Production Images & Stack Smoke
+
+on:
+  pull_request:
+    paths:
+      - 'docker/**'
+      - 'server/**'
+      - 'client/**'
+      - 'ops/**'
+      - 'docker-compose*.yml'
+      - '.github/workflows/prod-images.yml'
+      - 'e2e/prod-smoke.spec.ts'
+      - 'playwright.config.ts'
+      - 'package.json'
+      - 'package-lock.json'
+  push:
+    branches: [main]
+    paths:
+      - 'docker/**'
+      - 'server/**'
+      - 'client/**'
+      - 'ops/**'
+      - 'docker-compose*.yml'
+      - '.github/workflows/prod-images.yml'
+      - 'e2e/prod-smoke.spec.ts'
+      - 'playwright.config.ts'
+      - 'package.json'
+      - 'package-lock.json'
+  workflow_dispatch: {}
+
+concurrency:
+  group: prod-images-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  API_IMAGE: agree2met-api:phase12
+  WORKER_IMAGE: agree2met-worker:phase12
+  CLIENT_IMAGE: agree2met-client:phase12
+  MAX_SLIM_IMAGE_BYTES: '450000000'
+
+jobs:
+  build-and-scan:
+    name: Build, Size Gate & Scan Production Images
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+
+    steps:
+      - name: Checkout repository (full history for secret scan)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@b5ca514318bd6ebac0fb2aedd5d36ec1b1923cb5 # v3.7.1
+
+      - name: Mark API build start time
+        shell: bash
+        run: echo "API_BUILD_START=$(date -u +%s)" >> "$GITHUB_ENV"
+
+      - name: Build agree2met-api image (layered)
+        uses: docker/build-push-action@4f58ea79222b3b96d48e0a699fbc2b4f9719372c # v6.10.0
+        with:
+          context: .
+          file: docker/Dockerfile.api
+          load: true
+          push: false
+          tags: ${{ env.API_IMAGE }}
+          cache-from: type=gha,scope=prod-api
+          cache-to: type=gha,scope=prod-api,mode=max
+          build-args: |
+            NODE_IMAGE=node:24-slim
+
+      - name: Record API & start Worker build timer
+        shell: bash
+        run: |
+          now=$(date -u +%s)
+          echo "API_BUILD_SEC=$(( now - API_BUILD_START ))" >> "$GITHUB_ENV"
+          echo "WORKER_BUILD_START=${now}" >> "$GITHUB_ENV"
+
+      - name: Build agree2met-worker image (layered)
+        uses: docker/build-push-action@4f58ea79222b3b96d48e0a699fbc2b4f9719372c # v6.10.0
+        with:
+          context: .
+          file: docker/Dockerfile.worker
+          load: true
+          push: false
+          tags: ${{ env.WORKER_IMAGE }}
+          cache-from: type=gha,scope=prod-worker
+          cache-to: type=gha,scope=prod-worker,mode=max
+          build-args: |
+            NODE_IMAGE=node:24-slim
+
+      - name: Record Worker & start Client build timer
+        shell: bash
+        run: |
+          now=$(date -u +%s)
+          echo "WORKER_BUILD_SEC=$(( now - WORKER_BUILD_START ))" >> "$GITHUB_ENV"
+          echo "CLIENT_BUILD_START=${now}" >> "$GITHUB_ENV"
+
+      - name: Build agree2met-client image (layered)
+        uses: docker/build-push-action@4f58ea79222b3b96d48e0a699fbc2b4f9719372c # v6.10.0
+        with:
+          context: .
+          file: docker/Dockerfile.client
+          load: true
+          push: false
+          tags: ${{ env.CLIENT_IMAGE }}
+          cache-from: type=gha,scope=prod-client
+          cache-to: type=gha,scope=prod-client,mode=max
+          build-args: |
+            NODE_IMAGE=node:24-slim
+            VITE_APP_MODE=real
+
+      - name: Record Client build duration
+        shell: bash
+        run: |
+          now=$(date -u +%s)
+          echo "CLIENT_BUILD_SEC=$(( now - CLIENT_BUILD_START ))" >> "$GITHUB_ENV"
+
+      - name: Enforce image layer structure & size gates (<= 450 MB for api/client)
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "### Production Container Image Sizes & Layer Verification"
+            echo ""
+            echo "| Image | Decimal Size (MB) | Binary Size (MiB) | Layers | Build Time | Size Gate |"
+            echo "|---|---:|---:|---:|---:|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          check_img() {
+            local img="$1"
+            local enforce_max="$2"
+            local build_sec="$3"
+            local bytes mb mib layers gate
+            bytes=$(docker image inspect --format '{{.Size}}' "${img}")
+            mb=$(awk "BEGIN { printf \"%.1f\", ${bytes} / 1000000 }")
+            mib=$(awk "BEGIN { printf \"%.1f\", ${bytes} / 1048576 }")
+            layers=$(docker image inspect --format '{{len .RootFS.Layers}}' "${img}")
+            if [ "${layers}" -lt 3 ]; then
+              echo "ERROR: ${img} has only ${layers} layer(s); expected layered multi-stage image"
+              exit 1
+            fi
+            gate="Recorded (${mb} MB)"
+            if [ "${enforce_max}" = "true" ]; then
+              if [ "${bytes}" -gt "${MAX_SLIM_IMAGE_BYTES}" ]; then
+                gate="FAIL (${mb} MB > 450.0 MB)"
+                echo "| \`${img}\` | ${mb} MB | ${mib} MiB | ${layers} | ${build_sec}s | ${gate} |" >> "$GITHUB_STEP_SUMMARY"
+                echo "ERROR: ${img} size ${bytes} bytes exceeds 450 MB limit"
+                exit 1
+              fi
+              gate="PASS (<= 450 MB)"
+            fi
+            echo "| \`${img}\` | ${mb} MB | ${mib} MiB | ${layers} | ${build_sec}s | ${gate} |" >> "$GITHUB_STEP_SUMMARY"
+            echo "Image ${img}: ${mb} MB (${mib} MiB), ${layers} layers, ${build_sec}s -> ${gate}"
+          }
+
+          check_img "${API_IMAGE}" "true" "${API_BUILD_SEC}"
+          check_img "${CLIENT_IMAGE}" "true" "${CLIENT_BUILD_SEC}"
+          check_img "${WORKER_IMAGE}" "false" "${WORKER_BUILD_SEC}"
+
+      - name: Verify non-root user, read-only rootfs, healthchecks, plain-node CLIs & zero test artifacts
+        shell: bash
+        run: bash ops/ci/verify-images.sh
+
+      - name: Trivy scan (agree2met-api — fail on fixable HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@162529949633e6f9829437299a4c84db239f1c7d # 0.35.0
+        with:
+          image-ref: ${{ env.API_IMAGE }}
+          format: sarif
+          output: trivy-api.sarif
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+          exit-code: '1'
+
+      - name: Trivy scan (agree2met-worker — fail on fixable HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@162529949633e6f9829437299a4c84db239f1c7d # 0.35.0
+        with:
+          image-ref: ${{ env.WORKER_IMAGE }}
+          format: sarif
+          output: trivy-worker.sarif
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+          exit-code: '1'
+
+      - name: Trivy scan (agree2met-client — fail on fixable HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@162529949633e6f9829437299a4c84db239f1c7d # 0.35.0
+        with:
+          image-ref: ${{ env.CLIENT_IMAGE }}
+          format: sarif
+          output: trivy-client.sarif
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+          exit-code: '1'
+
+      - name: Gitleaks full-history secret scan
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ci-reports
+          docker run --rm \
+            -e GIT_CONFIG_COUNT=1 \
+            -e GIT_CONFIG_KEY_0=safe.directory \
+            -e GIT_CONFIG_VALUE_0=/code \
+            -v "${PWD}:/code:ro" \
+            -v "${PWD}/ci-reports:/out" \
+            ghcr.io/gitleaks/gitleaks:v8.24.2 \
+            git /code --redact --exit-code 1 --report-format sarif --report-path /out/gitleaks.sarif
+
+      - name: OSV-Scanner lockfile vulnerability scan
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ci-reports
+          docker run --rm \
+            -v "${PWD}:/src:ro" \
+            -v "${PWD}/ci-reports:/out" \
+            ghcr.io/google/osv-scanner:v1.9.2 \
+            --lockfile=/src/package-lock.json \
+            --lockfile=/src/server/package-lock.json \
+            --lockfile=/src/client/package-lock.json \
+            --format=sarif \
+            --output=/out/osv-scanner.sarif
+
+      - name: Summarize security scans into Job Summary
+        if: always()
+        shell: bash
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const files = [
+              "trivy-api.sarif",
+              "trivy-worker.sarif",
+              "trivy-client.sarif",
+              "ci-reports/gitleaks.sarif",
+              "ci-reports/osv-scanner.sarif",
+            ];
+            const rows = ["", "### Security Scan Results", "", "| Scan | Report File | Finding Count |", "|---|---|---:|"];
+            for (const f of files) {
+              if (!fs.existsSync(f)) {
+                rows.push(`| ${f} | missing | N/A |`);
+                continue;
+              }
+              const doc = JSON.parse(fs.readFileSync(f, "utf8"));
+              const count = (doc.runs || []).reduce((acc, r) => acc + ((r.results || []).length), 0);
+              rows.push(`| ${f} | present | ${count} |`);
+            }
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, rows.join("\n") + "\n");
+          '
+
+      - name: Upload SARIF reports artifact
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: security-sarif-reports
+          path: |
+            trivy-*.sarif
+            ci-reports/*.sarif
+          if-no-files-found: ignore
+
+      - name: Upload Trivy SARIF to GitHub Security (public repositories)
+        if: always() && github.event.repository.private == false && hashFiles('trivy-api.sarif') != ''
+        uses: github/codeql-action/upload-sarif@66247201bfe02eb14244222f5540306103328e23
+        with:
+          sarif_file: trivy-api.sarif
+          category: trivy-api
+
+      - name: Save built production images for smoke job
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker save "${API_IMAGE}" "${WORKER_IMAGE}" "${CLIENT_IMAGE}" | zstd -T0 -3 -o agree2met-prod-images.tar.zst
+          ls -lh agree2met-prod-images.tar.zst
+
+      - name: Upload built images tarball
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: prod-images-tarball
+          path: agree2met-prod-images.tar.zst
+          retention-days: 1
+
+  prod-stack-smoke:
+    name: Production Stack Smoke (Compose + Caddy TLS + Playwright + Hardened PDF + ClamAV)
+    needs: build-and-scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Download built production images
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: prod-images-tarball
+
+      - name: Load production Docker images
+        shell: bash
+        run: |
+          set -euo pipefail
+          zstd -dc agree2met-prod-images.tar.zst | docker load
+          rm -f agree2met-prod-images.tar.zst
+          docker images --format "table {{.Repository}}:{{.Tag}}\t{{.Size}}"
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed5d3fdee5af # v4.1.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+
+      - name: Install Playwright test runner & server helper deps
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci
+          npx playwright install chromium
+          npm ci --prefix server
+          npm --prefix server run prisma:generate
+
+      - name: Generate ephemeral .env.production and configure *.agree2met.localhost resolution
+        shell: bash
+        run: |
+          set -euo pipefail
+          node ops/generate-secrets.mjs --ephemeral --out .env.production --force
+          OWNER_PASS="$(node -e "console.log('CiOwner#' + require('node:crypto').randomBytes(12).toString('hex') + 'A1!')")"
+          echo "::add-mask::${OWNER_PASS}"
+          {
+            echo "INITIAL_OWNER_EMAIL=owner-ci@agree2met.localhost"
+            echo "INITIAL_OWNER_PASSWORD=${OWNER_PASS}"
+            echo "PROD_APP_URL=https://app.agree2met.localhost"
+            echo "PROD_API_URL=https://api.agree2met.localhost"
+            echo "PROD_S3_ORIGIN=https://s3.agree2met.localhost"
+            echo "PROD_COOKIE_DOMAIN=.agree2met.localhost"
+            echo "PROD_COMPOSE_ENV_FILE=.env.production"
+          } >> "$GITHUB_ENV"
+
+          node --input-type=module -e '
+            import fs from "node:fs";
+            import { applySecretsToEnvContent } from "./ops/generate-secrets.mjs";
+            const current = fs.readFileSync(".env.production", "utf8");
+            const ciOverrides = {
+              ROOT_DOMAIN: "agree2met.localhost",
+              APP_DOMAIN: "app.agree2met.localhost",
+              API_DOMAIN: "api.agree2met.localhost",
+              WWW_DOMAIN: "www.agree2met.localhost",
+              S3_DOMAIN: "s3.agree2met.localhost",
+              ACME_EMAIL: "ci-ops@agree2met.localhost",
+              TLS_DIRECTIVE: "tls internal",
+              HSTS_HEADER: "max-age=31536000; includeSubDomains",
+              CLIENT_URL: "https://app.agree2met.localhost",
+              API_ORIGIN: "https://api.agree2met.localhost",
+              COOKIE_DOMAIN: ".agree2met.localhost",
+              TRUST_PROXY: "1",
+              NODE_ENV: "production",
+              POSTGRES_USER: "agree2met",
+              POSTGRES_DB: "agree2met_prod",
+              REDIS_KEY_PREFIX: "agree2met_prod",
+              STORAGE_ENDPOINT: "local-s3",
+              STORAGE_PORT: "8000",
+              STORAGE_USE_SSL: "false",
+              STORAGE_BUCKET: "agree2met-prod-ci",
+              STORAGE_REGION: "us-east-1",
+              STORAGE_FORCE_PATH_STYLE: "true",
+              STORAGE_SEND_ACL: "false",
+              STORAGE_PUBLIC_ENDPOINT: "https://s3.agree2met.localhost",
+              STORAGE_ORIGIN: "https://s3.agree2met.localhost",
+              STORAGE_ACCESS_KEY: "agree2met_ci_s3_key",
+              STORAGE_SECRET_KEY: "agree2met_ci_s3_secret",
+              SMTP_HOST: "mailpit",
+              SMTP_PORT: "1025",
+              SMTP_SECURE: "false",
+              SMTP_USER: "",
+              SMTP_PASS: "",
+              SMTP_FROM: "\"Agree2Met CI <no-reply@agree2met.localhost>\"",
+              SCANNER_MODE: "clamav",
+              SCANNER_ALLOW_SKIPPED_IN_PROD: "false",
+              CLAMAV_TIMEOUT_MS: "15000",
+              PDF_ALLOW_NO_SANDBOX: "false",
+              PDF_ALLOW_NO_SANDBOX_IN_PROD: "false",
+              AI_PROVIDER: "off",
+              REGISTRATION_MODE: "invite-only",
+            };
+            fs.writeFileSync(".env.production", applySecretsToEnvContent(current, ciOverrides), { mode: 0o600 });
+          '
+
+          grep -E '^(127\.0\.0\.1)\s.*app\.agree2met\.localhost' /etc/hosts || \
+            echo "127.0.0.1 app.agree2met.localhost api.agree2met.localhost s3.agree2met.localhost www.agree2met.localhost" | sudo tee -a /etc/hosts >/dev/null
+
+      - name: Start internal infrastructure (Postgres, Redis, ClamAV, Local S3, Mailpit, Net-Trap)
+        shell: bash
+        run: |
+          set -euo pipefail
+          COMPOSE="docker compose -f docker-compose.prod.yml -f ops/ci/docker-compose.ci-prod.yml --env-file .env.production"
+          STACK_START_EPOCH=$(date -u +%s)
+          echo "STACK_START_EPOCH=${STACK_START_EPOCH}" >> "$GITHUB_ENV"
+
+          $COMPOSE --profile clamav up -d postgres redis clamav local-s3 mailpit net-trap
+
+          echo "Waiting for infrastructure services to become healthy..."
+          for svc in postgres redis local-s3 mailpit net-trap clamav; do
+            deadline=$(( $(date +%s) + 240 ))
+            while true; do
+              cid="$($COMPOSE ps -q "${svc}")"
+              status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "${cid}")"
+              if [ "${status}" = "healthy" ]; then
+                echo "Healthy: ${svc}"
+                break
+              fi
+              if [ "$(date +%s)" -ge "${deadline}" ]; then
+                echo "ERROR: Timed out waiting for ${svc} health (last status=${status})"
+                docker logs "${cid}" || true
+                exit 1
+              fi
+              sleep 3
+            done
+          done
+
+      - name: Prepare bucket CORS, run Migrate, Preflight, Create Initial Owner & Check Requeue CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          COMPOSE="docker compose -f docker-compose.prod.yml -f ops/ci/docker-compose.ci-prod.yml --env-file .env.production"
+          INTERNAL_NET="$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}' "$($COMPOSE ps -q postgres)")"
+          echo "INTERNAL_NET=${INTERNAL_NET}" >> "$GITHUB_ENV"
+
+          echo "--- 1. Configure private S3 bucket & strict CORS ---"
+          docker run --rm \
+            --network "${INTERNAL_NET}" \
+            --env-file .env.production \
+            -v "${PWD}/server:/app/server:ro" \
+            -v "${PWD}/ops/ci:/ci-ops:ro" \
+            node:24-slim \
+            /ci-ops/setup-ci-bucket.mjs
+
+          echo "--- 2. Run plain-node Prisma migrate job ---"
+          $COMPOSE run --rm --no-deps migrate
+
+          echo "--- 3. Run plain-node production preflight (checklist saved) ---"
+          $COMPOSE run --rm --no-deps --entrypoint node api dist/ops/preflight.js | tee /tmp/preflight-checklist.txt
+
+          echo "--- 4. Create initial owner via plain-node CLI ---"
+          $COMPOSE run --rm --no-deps \
+            -e INITIAL_OWNER_EMAIL="${INITIAL_OWNER_EMAIL}" \
+            -e INITIAL_OWNER_PASSWORD="${INITIAL_OWNER_PASSWORD}" \
+            --entrypoint node api ops/create-initial-owner.mjs --org "Agree2Met CI Org" --skip-if-exists
+
+          echo "--- 5. Verify plain-node requeue-failed-jobs CLI ---"
+          $COMPOSE run --rm --no-deps --entrypoint node api ops/requeue-failed-jobs.mjs --list --json
+
+      - name: Start full production stack (API, Workers, Client, Caddy) & verify readiness
+        shell: bash
+        run: |
+          set -euo pipefail
+          COMPOSE="docker compose -f docker-compose.prod.yml -f ops/ci/docker-compose.ci-prod.yml --env-file .env.production"
+          $COMPOSE --profile clamav up -d
+
+          for svc in api client caddy pdf-worker email-worker cron-worker; do
+            deadline=$(( $(date +%s) + 90 ))
+            while true; do
+              cid="$($COMPOSE ps -q "${svc}")"
+              status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "${cid}")"
+              if [ "${status}" = "healthy" ] || { [ "${svc}" != "api" ] && [ "${svc}" != "client" ] && [ "${status}" = "running" ]; }; then
+                echo "Ready: ${svc} (${status})"
+                break
+              fi
+              if [ "$(date +%s)" -ge "${deadline}" ]; then
+                echo "ERROR: ${svc} failed to become ready (status=${status})"
+                docker logs "${cid}" || true
+                exit 1
+              fi
+              sleep 2
+            done
+          done
+
+          STACK_END_EPOCH=$(date -u +%s)
+          STACK_BOOT_SEC=$(( STACK_END_EPOCH - STACK_START_EPOCH ))
+          echo "STACK_BOOT_SEC=${STACK_BOOT_SEC}" >> "$GITHUB_ENV"
+          echo "Full stack ready in ${STACK_BOOT_SEC}s"
+
+          # Verify external minimal /health/ready vs authenticated OPS_TOKEN detailed readiness
+          EXT_HEALTH="$(curl -sk https://api.agree2met.localhost/health/ready)"
+          echo "Public /health/ready: ${EXT_HEALTH}"
+          echo "${EXT_HEALTH}" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); if(d.status!=='ok'||d.checks!==undefined){process.exit(1)}"
+
+          OPS_TOKEN="$(grep -E '^OPS_TOKEN=' .env.production | cut -d= -f2-)"
+          echo "::add-mask::${OPS_TOKEN}"
+          INT_HEALTH="$(curl -sk -H "Authorization: Bearer ${OPS_TOKEN}" https://api.agree2met.localhost/health/ready)"
+          echo "Authenticated OPS /health/ready: ${INT_HEALTH}"
+          echo "${INT_HEALTH}" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); if(!d.checks||!d.checks.database||!d.checks.redis){process.exit(1)}"
+
+      - name: Verify host port isolation (only 80 and 443 published)
+        shell: bash
+        run: |
+          set -euo pipefail
+          COMPOSE="docker compose -f docker-compose.prod.yml -f ops/ci/docker-compose.ci-prod.yml --env-file .env.production"
+          $COMPOSE --profile clamav ps
+          docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
+
+          node -e '
+            const net = require("node:net");
+            async function probe(port) {
+              return new Promise((resolve) => {
+                const sock = net.createConnection({ host: "127.0.0.1", port });
+                sock.setTimeout(1500);
+                sock.on("connect", () => { sock.destroy(); resolve(true); });
+                sock.on("error", () => resolve(false));
+                sock.on("timeout", () => { sock.destroy(); resolve(false); });
+              });
+            }
+            (async () => {
+              for (const p of [5432, 6379, 3310, 9000, 5000, 3000]) {
+                if (await probe(p)) {
+                  console.error(`SECURITY VIOLATION: internal port ${p} is reachable on 127.0.0.1!`);
+                  process.exit(1);
+                }
+                console.log(`CLOSED (expected): 127.0.0.1:${p}`);
+              }
+              for (const p of [80, 443]) {
+                if (!(await probe(p))) {
+                  console.error(`ERROR: expected Caddy port ${p} to accept connections on 127.0.0.1`);
+                  process.exit(1);
+                }
+                console.log(`OPEN (expected): 127.0.0.1:${p}`);
+              }
+            })();
+          '
+
+      - name: Prove ClamAV live detection (EICAR=FOUND, clean=OK) & SkippedScanner refusal in prod
+        shell: bash
+        run: |
+          set -euo pipefail
+          COMPOSE="docker compose -f docker-compose.prod.yml -f ops/ci/docker-compose.ci-prod.yml --env-file .env.production"
+          $COMPOSE run --rm --no-deps \
+            -v "${PWD}/ops/ci:/ci-ops:ro" \
+            --entrypoint node api /ci-ops/verify-clamav.mjs
+
+      - name: Prove Hardened PDF Worker via real queue (seccomp + sandbox, malicious-clause & net-trap=0)
+        shell: bash
+        run: |
+          set -euo pipefail
+          COMPOSE="docker compose -f docker-compose.prod.yml -f ops/ci/docker-compose.ci-prod.yml --env-file .env.production"
+          # Confirm worker container runs with Chromium sandbox (no --no-sandbox) & seccomp
+          $COMPOSE exec -T pdf-worker sh -c 'env | grep -E "PDF_ALLOW_NO_SANDBOX|WORKER_ROLE"'
+
+          mkdir -p ci-diagnostics
+          docker run --rm \
+            --network "${INTERNAL_NET}" \
+            --env-file .env.production \
+            -e INITIAL_OWNER_EMAIL="${INITIAL_OWNER_EMAIL}" \
+            -e PDF_PROOF_OUT=/ci-out/pdf-proof.json \
+            -v "${PWD}/server:/app/server:ro" \
+            -v "${PWD}/ops/ci:/ci-ops:ro" \
+            -v "${PWD}/ci-diagnostics:/ci-out" \
+            node:24-slim \
+            /ci-ops/verify-pdf-queue.mjs
+
+      - name: Run Playwright Real-Browser Production Smoke (HTTPS, Cookies, CSP=0, Signing, Attachments, AI off, Notifications)
+        shell: bash
+        env:
+          EXECUTED_PDF_PROOF_OUT: ci-diagnostics/executed-pdf-proof.json
+        run: npx playwright test --config=ops/ci/playwright.prod.config.ts
+
+      - name: Record idle container memory & stack verification metrics to Job Summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### Production Stack Smoke Summary"
+            echo ""
+            echo "- Stack total boot time (infra + migrate + app + Caddy): **${STACK_BOOT_SEC:-unknown}s**"
+            echo "- Host ports open: **80, 443**; internal ports **5432, 6379, 3310, 9000, 5000, 3000** verified closed"
+            if [ -f ci-diagnostics/pdf-proof.json ]; then
+              echo "- Hardened PDF Worker proof: \`$(cat ci-diagnostics/pdf-proof.json)\`"
+            fi
+            if [ -f ci-diagnostics/executed-pdf-proof.json ]; then
+              echo "- Executed Signing PDF proof: \`$(cat ci-diagnostics/executed-pdf-proof.json)\`"
+            fi
+            echo ""
+            echo "#### Container Idle Memory & CPU (\`docker stats --no-stream\`)"
+            echo '```'
+            docker stats --no-stream --format "table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.MemPerc}}\t{{.PIDs}}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Dump self-explanatory diagnostics on failure
+        if: failure()
+        shell: bash
+        run: |
+          COMPOSE="docker compose -f docker-compose.prod.yml -f ops/ci/docker-compose.ci-prod.yml --env-file .env.production"
+          mkdir -p ci-diagnostics
+          echo "=== Preflight Checklist ==="
+          [ -f /tmp/preflight-checklist.txt ] && tee ci-diagnostics/preflight-checklist.txt < /tmp/preflight-checklist.txt || true
+          echo "=== Compose Container Status ==="
+          $COMPOSE --profile clamav ps -a | tee ci-diagnostics/compose-ps.txt || true
+          for svc in caddy api pdf-worker email-worker cron-worker client clamav postgres redis local-s3 mailpit net-trap; do
+            echo "=== Logs: ${svc} (last 150 lines) ==="
+            $COMPOSE --profile clamav logs --tail=150 "${svc}" > "ci-diagnostics/${svc}.log" 2>&1 || true
+            tail -n 60 "ci-diagnostics/${svc}.log" || true
+          done
+
+      - name: Upload failure diagnostics and Playwright traces
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: prod-stack-smoke-failure-diagnostics
+          path: |
+            ci-diagnostics/
+            e2e/artifacts/prod-smoke-results/
+          if-no-files-found: ignore
+
+      - name: Tear down ephemeral CI Compose stack
+        if: always()
+        shell: bash
+        run: |
+          if [ -f .env.production ]; then
+            docker compose -f docker-compose.prod.yml -f ops/ci/docker-compose.ci-prod.yml --env-file .env.production --profile clamav down -v || true
+            rm -f .env.production
+          fi

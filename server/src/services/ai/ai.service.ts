@@ -72,9 +72,9 @@ function deriveSummaryText(mode: AiMode, structured: Record<string, unknown>): s
 }
 
 export class AiService {
-  private providerOverride: AIProvider | null = null;
-  private clock: Clock = defaultClock;
-  private retryDelayMs = 250;
+  private readonly providerOverride: AIProvider | null = null;
+  private readonly clock: Clock = defaultClock;
+  private readonly retryDelayMs = 250;
 
   // Circuit breaker state
   private consecutiveFailures = 0;
@@ -85,44 +85,34 @@ export class AiService {
   // Fallback in-memory hourly counter if Redis is disconnected during isolated unit tests
   private memoryHourlyCounters = new Map<string, { count: number; expiresAt: number }>();
 
-  public setProviderForTests(provider: AIProvider | null): void {
-    this.providerOverride = provider;
-  }
-
-  public setClock(clock: Clock): void {
-    this.clock = clock;
-  }
-
-  public resetClock(): void {
-    this.clock = defaultClock;
-  }
-
-  public setRetryDelayMsForTests(ms: number): void {
-    this.retryDelayMs = ms;
-  }
-
-  public resetCircuitBreakerForTests(): void {
-    this.consecutiveFailures = 0;
-    this.circuitOpenUntilMs = 0;
-  }
-
-  public clearRateLimitCacheForTests(): void {
-    this.memoryHourlyCounters.clear();
-  }
-
   private getProvider(): AIProvider {
     return this.providerOverride ?? createConfiguredProvider();
   }
 
-  private assertProviderConfigured(provider: AIProvider): void {
+  private isProviderConfigured(provider: AIProvider): boolean {
+    if (provider.name === 'off') {
+      return false;
+    }
     if (provider.name === 'gemini') {
-      if (!env.AI_API_KEY?.trim() || !env.AI_MODEL?.trim()) {
-        throw new AppError(
-          'AI assistant is not configured on this server (missing AI_API_KEY or AI_MODEL).',
-          503,
-          'AI_NOT_CONFIGURED',
-        );
-      }
+      return Boolean(env.AI_API_KEY?.trim() && env.AI_MODEL?.trim());
+    }
+    return true;
+  }
+
+  private assertProviderConfigured(provider: AIProvider): void {
+    if (provider.name === 'off') {
+      throw new AppError(
+        'AI assistant is not configured on this server (AI_PROVIDER=off).',
+        503,
+        'AI_NOT_CONFIGURED',
+      );
+    }
+    if (provider.name === 'gemini' && (!env.AI_API_KEY?.trim() || !env.AI_MODEL?.trim())) {
+      throw new AppError(
+        'AI assistant is not configured on this server (missing AI_API_KEY or AI_MODEL).',
+        503,
+        'AI_NOT_CONFIGURED',
+      );
     }
   }
 
@@ -134,6 +124,7 @@ export class AiService {
     return {
       organizationId,
       aiEnabled: row?.aiEnabled ?? false,
+      providerConfigured: this.isProviderConfigured(this.getProvider()),
       enabledBy: row?.enabledBy ?? null,
       enabledAt: row?.enabledAt?.toISOString() ?? null,
       dataNoticeVersion: row?.dataNoticeVersion ?? 'v1',

@@ -79,6 +79,7 @@ export interface AiAssistanceResponse {
 export interface OrgAiSettingsDto {
   organizationId: string;
   aiEnabled: boolean;
+  providerConfigured?: boolean;
   enabledBy: string | null;
   enabledAt: string | null;
   dataNoticeVersion: string;

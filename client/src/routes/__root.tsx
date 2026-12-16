@@ -94,7 +94,6 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const path = useRouterState({ select: (r) => r.location.pathname });
   const workspace =
-    path === '/' ||
     path === '/app' ||
     path.startsWith('/app/') ||
     path === '/account';

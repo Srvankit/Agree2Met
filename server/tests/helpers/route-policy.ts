@@ -116,6 +116,8 @@ export const ROUTE_POLICY_TABLE: Record<string, RoutePolicy> = {
   'POST /api/v1/dev/test-email': { access: 'DEV_ONLY', domain: 'dev' },
 
   // Public Authentication
+  'GET /api/v1/auth/registration-config': { access: 'PUBLIC', domain: 'auth' },
+  'GET /api/v1/auth/registration-mode': { access: 'PUBLIC', domain: 'auth' },
   'POST /api/v1/auth/register': { access: 'PUBLIC', domain: 'auth' },
   'POST /api/v1/auth/login': { access: 'PUBLIC', domain: 'auth' },
   'POST /api/v1/auth/refresh-token': { access: 'PUBLIC', domain: 'auth' },

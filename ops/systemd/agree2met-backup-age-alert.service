@@ -1,0 +1,8 @@
+[Unit]
+Description=Agree2Met Backup Freshness Check (>26h staleness alert)
+
+[Service]
+Type=oneshot
+ExecStart=/opt/agree2met/app/ops/backup.sh --env-file /etc/agree2met/backup.env --check-age
+StandardOutput=journal
+StandardError=journal

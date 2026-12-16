@@ -2,6 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './e2e',
+  testIgnore: /prod-smoke\.spec\.ts/,
   fullyParallel: false,
   workers: 1,
   retries: process.env.CI ? 1 : 0,
@@ -68,7 +69,7 @@ export default defineConfig({
       timeout: 60_000,
       env: {
         ...process.env,
-        VITE_USE_MOCK: 'false',
+        VITE_APP_MODE: 'real',
         VITE_API_BASE_URL: 'http://localhost:5000/api/v1',
       },
     },

@@ -1,0 +1,12 @@
+# Example /etc/cron.d/agree2met for hosts not using systemd timers
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# Nightly encrypted backup at 02:15 UTC (RPO <= 24h; add WAL archiving for RPO <= 15m)
+15 2 * * * root /opt/agree2met/app/ops/backup.sh --env-file /etc/agree2met/backup.env >> /var/log/agree2met-backup.log 2>&1
+
+# Alert if last good backup exceeds 26 hours (every 6h)
+30 */6 * * * root /opt/agree2met/app/ops/backup.sh --env-file /etc/agree2met/backup.env --check-age >> /var/log/agree2met-backup.log 2>&1
+
+# Health/disk/memory/container/cert/queue monitor every 5 minutes
+*/5 * * * * root /opt/agree2met/app/ops/monitor.sh --env-file /etc/agree2met/monitor.env >> /var/log/agree2met-monitor.log 2>&1

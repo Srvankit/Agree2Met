@@ -3,7 +3,11 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import tsconfigPaths from "vite-tsconfig-paths";
-import { isProductionBuildContext, resolveDockerHostOptions } from "./src/lib/vite-security";
+import {
+  isProductionBuildContext,
+  resolveDockerHostOptions,
+  resolveProductionAppModeGuard,
+} from "./src/lib/vite-security";
 
 export default defineConfig(({ command, mode }) => {
   const ctx = {
@@ -11,8 +15,10 @@ export default defineConfig(({ command, mode }) => {
     mode,
     nodeEnv: process.env["NODE_ENV"],
     allowDockerHostEnv: process.env["VITE_ALLOW_DOCKER_HOST"],
+    appModeEnv: process.env["VITE_APP_MODE"],
   };
   const isProd = isProductionBuildContext(ctx);
+  const resolvedAppMode = resolveProductionAppModeGuard(ctx);
   const dockerHostOptions = resolveDockerHostOptions(ctx);
 
   return {
@@ -30,6 +36,10 @@ export default defineConfig(({ command, mode }) => {
       ? {
           define: {
             "import.meta.env.VITE_ALLOW_DOCKER_HOST": JSON.stringify("false"),
+            "import.meta.env.VITE_APP_MODE": JSON.stringify(resolvedAppMode),
+          },
+          ssr: {
+            noExternal: ["lucide-react", "clsx", "tailwind-merge"],
           },
         }
       : {}),

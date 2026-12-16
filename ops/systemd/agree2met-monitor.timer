@@ -1,0 +1,10 @@
+[Unit]
+Description=Run Agree2Met Host & Queue Monitor every 5 minutes
+
+[Timer]
+OnBootSec=2m
+OnUnitActiveSec=5m
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

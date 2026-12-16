@@ -1,4 +1,4 @@
-import { request } from './api';
+import { request, resolveApiBaseUrl } from './api';
 import { isServiceReal } from './serviceMode';
 
 export interface AnalyticsOverviewData {
@@ -102,10 +102,7 @@ export const analyticsService = {
     if (params?.from) query.set('from', params.from);
     if (params?.to) query.set('to', params.to);
 
-    const BASE_URL =
-      import.meta.env?.['VITE_API_URL'] ||
-      import.meta.env?.['VITE_API_BASE_URL'] ||
-      'http://localhost:5000/api/v1';
+    const baseUrl = resolveApiBaseUrl();
 
     const headers: Record<string, string> = {
       'X-Requested-With': 'XMLHttpRequest',
@@ -113,7 +110,7 @@ export const analyticsService = {
     if (orgId) headers['X-Organization-ID'] = orgId;
 
     const queryString = query.toString() ? `?${query.toString()}` : '';
-    const response = await fetch(`${BASE_URL}/analytics/export.csv${queryString}`, {
+    const response = await fetch(`${baseUrl}/analytics/export.csv${queryString}`, {
       method: 'GET',
       credentials: 'include',
       headers,

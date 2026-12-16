@@ -14,6 +14,7 @@ import { emailService, EmailOptions } from '../../src/services/email.service.js'
 import { registerCronSchedules } from '../../src/workers/cron.worker.js';
 import { cronSchedulerQueue, getBullmqPrefixOption, TRANSACTIONAL_EMAIL_QUEUE } from '../../src/queues/index.js';
 import { pollUntil } from '../helpers/poll.js';
+import { setServiceClock, resetServiceClock } from '../../test-support/test-overrides.js';
 
 describe('Sub-Phase 8B/8C/8D — Notifications, Reminders, Workers & REST APIs Integration Suite', () => {
   let acmeCookies: { header: string; csrfToken: string };
@@ -147,8 +148,8 @@ describe('Sub-Phase 8B/8C/8D — Notifications, Reminders, Workers & REST APIs I
   });
 
   afterEach(async () => {
-    notificationService.resetClock();
-    reminderService.resetClock();
+    resetServiceClock(notificationService);
+    resetServiceClock(reminderService);
     // Reset Alex's notification settings & preferences to defaults after clock/pref tests
     await prisma.notificationPreference.deleteMany({ where: { organizationId: acmeOrgId, userId: acmeOwnerId } });
     await prisma.userNotificationSetting.upsert({
@@ -182,8 +183,8 @@ describe('Sub-Phase 8B/8C/8D — Notifications, Reminders, Workers & REST APIs I
   });
 
   afterAll(async () => {
-    notificationService.setClock(systemClock);
-    reminderService.setClock(systemClock);
+    setServiceClock(notificationService, systemClock);
+    setServiceClock(reminderService, systemClock);
 
     for (const agId of createdAgreementIds) {
       await prisma.notificationDelivery.deleteMany({ where: { organizationId: acmeOrgId, reminder: { agreementId: agId } } });
@@ -325,7 +326,7 @@ describe('Sub-Phase 8B/8C/8D — Notifications, Reminders, Workers & REST APIs I
 
     // Mock time: 2026-12-03 04:00Z = 2026-12-02 23:00 EST (inside quiet hours!)
     const quietNow = new Date('2026-12-03T04:00:00.000Z');
-    notificationService.setClock({ now: () => quietNow });
+    setServiceClock(notificationService, { now: () => quietNow });
 
     const outbox = await notificationService.emit({
       kind: 'INTERNAL',
@@ -385,7 +386,7 @@ describe('Sub-Phase 8B/8C/8D — Notifications, Reminders, Workers & REST APIs I
       });
 
     // At 06:00 EST (11:00Z), emit 2 digest items -> buffered as DIGEST_EMAIL DEFERRED
-    notificationService.setClock({ now: () => new Date('2026-12-03T11:00:00.000Z') });
+    setServiceClock(notificationService, { now: () => new Date('2026-12-03T11:00:00.000Z') });
     await notificationService.emit({
       kind: 'INTERNAL',
       organizationId: acmeOrgId,
@@ -963,7 +964,7 @@ describe('Sub-Phase 8B/8C/8D — Notifications, Reminders, Workers & REST APIs I
       });
 
     // Normal AGREEMENT_SIGNING_REQUESTED (default opt-in, during quiet hours 23:30 EST) -> in-app created immediately, email deferred
-    notificationService.setClock({ now: () => new Date('2026-12-03T04:30:00.000Z') });
+    setServiceClock(notificationService, { now: () => new Date('2026-12-03T04:30:00.000Z') });
     const qhKey = `co2-qh:${ag.id}`;
     const qhOutbox = await notificationService.emit({
       kind: 'INTERNAL',
@@ -1098,7 +1099,7 @@ describe('Sub-Phase 8B/8C/8D — Notifications, Reminders, Workers & REST APIs I
       });
 
     // 1. Emit during quiet hours -> DEFERRED
-    notificationService.setClock({ now: () => new Date('2026-12-03T04:00:00.000Z') }); // 23:00 EST
+    setServiceClock(notificationService, { now: () => new Date('2026-12-03T04:00:00.000Z') }); // 23:00 EST
     const deferredOut = await notificationService.emit({
       kind: 'INTERNAL',
       organizationId: acmeOrgId,
@@ -1114,7 +1115,7 @@ describe('Sub-Phase 8B/8C/8D — Notifications, Reminders, Workers & REST APIs I
     expect(d1Before?.status).toBe('DEFERRED');
 
     // Advance clock past 07:00 EST and run deferred sweep + worker execution -> DEFERRED -> SENT
-    notificationService.setClock({ now: () => new Date('2026-12-03T12:05:00.000Z') });
+    setServiceClock(notificationService, { now: () => new Date('2026-12-03T12:05:00.000Z') });
     const sweepRes = await notificationService.sweepDueDeferredEmails();
     expect(sweepRes.enqueuedCount).toBeGreaterThanOrEqual(1);
     await notificationService.executeDeliveryById(deferredOut[0].deliveryId);

@@ -201,7 +201,7 @@ test.describe('Section 11F.1 / 11F.2 / 11F.9 — Auth Lifecycle, Team & Tenancy,
 
     await pageB.goto(`/accept-invitation?token=${invTok![1]}`);
     await pageB.getByRole('button', { name: /Accept invitation/i }).click();
-    await pageB.waitForURL('**/');
+    await pageB.waitForURL('**/app');
     await pageB.waitForLoadState('networkidle');
 
     // Switch organization in Context B: Acme shows Acme agreements, switching back to personal org shows 0 Acme rows
@@ -302,7 +302,7 @@ test.describe('Section 11F.1 / 11F.2 / 11F.9 — Auth Lifecycle, Team & Tenancy,
     await delDlg.getByLabel('Type "DELETE" to confirm').fill('DELETE');
     await delDlg.getByLabel('Enter your password to confirm').fill(collabPw);
     await delDlg.getByRole('button', { name: 'Permanently delete account' }).click();
-    await pageB.waitForURL('**/auth**', { timeout: 15_000 });
+    await pageB.waitForURL((u) => u.pathname === '/', { timeout: 15_000 });
 
     await ctxB.close();
   });

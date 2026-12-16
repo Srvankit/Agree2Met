@@ -1,5 +1,12 @@
-import {createFileRoute} from '@tanstack/react-router';
-import {WorkspacePage} from '@/pages/WorkspacePage';
-import {pageHead} from '@/lib/page-head';
-export const Route=createFileRoute('/')({head:()=>pageHead('Your agreement workspace','Track, create and sign agreements in the Agree2Met demo workspace.'),component:Index});
-function Index(){return <WorkspacePage/>;}
+import { createFileRoute } from '@tanstack/react-router';
+import { Landing } from '@/pages/Landing';
+import { pageHead } from '@/lib/page-head';
+
+export const Route = createFileRoute('/')({
+  head: () =>
+    pageHead(
+      'Agree2Met · Digital agreements & signing workflows',
+      'Draft, collaborate on, electronically sign, and track agreements with tamper-evident audit trails and private document storage.',
+    ),
+  component: () => <Landing />,
+});

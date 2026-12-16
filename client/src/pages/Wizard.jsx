@@ -22,6 +22,7 @@ import { canEdit, canWrite } from '../domain/lifecycle';
 import { money } from '../services/mock';
 import { agreementsService } from '../services/agreementsService';
 import { categoriesService } from '../services/categoriesService';
+import { isServiceReal } from '../services/serviceMode';
 import s from './pages.module.css';
 
 const steps = ['Details', 'Parties', 'Terms & conditions', 'Payment', 'Review', 'Finalization'];
@@ -34,7 +35,9 @@ const blank = () => ({
   deadline: '2026-12-15',
   signingOrder: 'PARALLEL',
   parties: [
-    { name: 'Alex Morgan', email: 'alex@agree2met.com', role: 'PRIMARY', signOrder: 1, signed: false },
+    isServiceReal('agreements-write')
+      ? { name: '', email: '', role: 'PRIMARY', signOrder: 1, signed: false }
+      : { name: 'Alex Morgan', email: 'alex@agree2met.com', role: 'PRIMARY', signOrder: 1, signed: false },
     { name: '', email: '', role: 'COUNTERPARTY', signOrder: 2, signed: false },
   ],
   clauses: [

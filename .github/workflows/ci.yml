@@ -75,7 +75,12 @@ jobs:
         run: npm --prefix client run test:coverage
 
       - name: Build client production bundle
-        run: npm --prefix client run build
+        env:
+          VITE_APP_MODE: real
+        run: |
+          npm --prefix client run build
+          node ops/verify-client-prod-bundle.mjs client/dist
+          npm --prefix client test -- src/test/server-prod-csp.test.ts src/test/vite-security.test.ts
 
       - name: Upload client coverage artifact
         if: always()
@@ -196,7 +201,7 @@ jobs:
             label: Core Flows
             browsers: chromium
             projects: --project=chromium
-            specs: e2e/core-flows.spec.ts e2e/phase10-regressions.spec.ts e2e/dead-control-audit.spec.ts
+            specs: e2e/landing-auth-flow.spec.ts e2e/core-flows.spec.ts e2e/phase10-regressions.spec.ts e2e/dead-control-audit.spec.ts
           - slug: workflows
             label: Workflows
             browsers: chromium

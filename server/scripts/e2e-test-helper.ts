@@ -7,7 +7,8 @@ import 'dotenv/config';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { assertIsolatedTestEnvironment } from '../src/utils/test-guard.js';
+import { assertIsolatedTestEnvironment } from '../test-support/test-guard.js';
+import { setServiceClock, resetServiceClock } from '../test-support/test-overrides.js';
 
 const require = createRequire(path.join(process.cwd(), 'package.json'));
 
@@ -49,14 +50,14 @@ async function main() {
         data: { tokenExpiresAt: past },
       });
       const fixedClock = { now: () => new Date(simulatedNow.getTime()) };
-      collaborationService.setClock(fixedClock);
-      notificationService.setClock(fixedClock);
+      setServiceClock(collaborationService, fixedClock);
+      setServiceClock(notificationService, fixedClock);
       try {
         const sweep = await collaborationService.sweepExpiredInvitations();
         console.log(JSON.stringify({ ok: true, agreementId, simulatedNow: simulatedNow.toISOString(), ...sweep }));
       } finally {
-        collaborationService.resetClock();
-        notificationService.resetClock();
+        resetServiceClock(collaborationService);
+        resetServiceClock(notificationService);
       }
       break;
     }
@@ -168,8 +169,8 @@ async function main() {
       });
       if (simulatedIso) {
         const fixedClock = { now: () => new Date(simulatedNow.getTime()) };
-        reminderService.setClock(fixedClock);
-        notificationService.setClock(fixedClock);
+        setServiceClock(reminderService, fixedClock);
+        setServiceClock(notificationService, fixedClock);
       }
       try {
         const result = await reminderService.processDueReminders(50, { agreementId });
@@ -192,8 +193,8 @@ async function main() {
         console.log(JSON.stringify({ ok: true, updated: updated.count, result, deferred, reminders }));
       } finally {
         if (simulatedIso) {
-          reminderService.resetClock();
-          notificationService.resetClock();
+          resetServiceClock(reminderService);
+          resetServiceClock(notificationService);
         }
       }
       break;

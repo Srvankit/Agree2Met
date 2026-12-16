@@ -50,7 +50,7 @@ test.describe.serial('Phase 9 Close-Out Core Real-Browser E2E Flows', () => {
     await expect(page.getByLabel('Email address')).toHaveValue(uniqueEmail);
     await page.getByRole('button', { name: 'Sign in' }).click();
 
-    await page.waitForURL('**/');
+    await page.waitForURL('**/app');
     await expect(page.getByText(/Good morning|Connected to live workspace engine/i).first()).toBeVisible();
     await page.screenshot({ path: 'e2e/artifacts/flow-a-dashboard.png', fullPage: true });
   });
@@ -67,7 +67,7 @@ test.describe.serial('Phase 9 Close-Out Core Real-Browser E2E Flows', () => {
     await page.getByLabel('Email address').fill('alex@agree2met.com');
     await page.getByLabel('Password', { exact: true }).fill('Demo@1234');
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await page.waitForURL('**/');
+    await page.waitForURL('**/app');
     await page.waitForLoadState('networkidle');
 
     const s1Email = `e2e-s1-${Date.now()}@example.com`;
@@ -179,7 +179,7 @@ test.describe.serial('Phase 9 Close-Out Core Real-Browser E2E Flows', () => {
     await page.getByLabel('Email address').fill('alex@agree2met.com');
     await page.getByLabel('Password', { exact: true }).fill('Demo@1234');
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await page.waitForURL('**/');
+    await page.waitForURL('**/app');
     await page.waitForLoadState('networkidle');
 
     // Enable AI as OWNER in Settings -> Organization
@@ -237,7 +237,7 @@ test.describe.serial('Phase 9 Close-Out Core Real-Browser E2E Flows', () => {
     await page.getByLabel('Email address').fill('alex@agree2met.com');
     await page.getByLabel('Password', { exact: true }).fill('Demo@1234');
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await page.waitForURL('**/');
+    await page.waitForURL('**/app');
     await page.waitForLoadState('networkidle');
 
     const agTitle = `E2E Phase 10 Docs Agreement ${Date.now()}`;

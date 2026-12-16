@@ -24,6 +24,8 @@ import { ActivityChart, StatusDonut, CategoryBars } from '../components/demo/Cha
 import { AppLink, AgreementLink } from '../components/demo/Shell';
 import { stats as mockStats, download as mockDownload } from '../services/mock';
 import { isServiceReal } from '../services/serviceMode';
+import { isAuthRequiredError, sanitizeAuthErrorMessage } from '../lib/redirect';
+import { SessionRequiredState } from '../components/demo/RequireAuth';
 import { dashboardService } from '../services/dashboardService';
 import { analyticsService } from '../services/analyticsService';
 import { AI } from './AI';
@@ -62,7 +64,13 @@ export function Dashboard() {
       setRealActivity(activityData.data);
     } catch (err) {
       console.error('Failed to load real dashboard metrics:', err);
-      setError(err.message || 'Unable to load live dashboard metrics.');
+      setError({
+        isAuth: isAuthRequiredError(err),
+        message: sanitizeAuthErrorMessage(
+          err?.message || 'Unable to load live dashboard metrics.',
+          err?.statusCode,
+        ),
+      });
     } finally {
       setLoading(false);
     }
@@ -127,8 +135,8 @@ export function Dashboard() {
     profile?.display_name ||
     user?.user_metadata?.display_name ||
     user?.name ||
-    data.profile?.name ||
-    'Alex'
+    (isReal ? '' : data.profile?.name) ||
+    'there'
   ).split(' ')[0];
 
   const handleExportReport = async () => {
@@ -175,10 +183,13 @@ export function Dashboard() {
   }
 
   if (error) {
+    if (error.isAuth) {
+      return <SessionRequiredState redirectTo="/app" />;
+    }
     return (
       <main className={s.page}>
         <div className={s.error} role="alert">
-          {error}
+          {typeof error === 'string' ? error : error.message}
         </div>
         <Button onClick={loadRealDashboard}>Retry</Button>
       </main>

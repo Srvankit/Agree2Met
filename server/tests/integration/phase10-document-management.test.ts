@@ -1,11 +1,11 @@
-import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
 import request from 'supertest';
 import crypto from 'node:crypto';
 import sharp from 'sharp';
 import { app } from '../../src/app.js';
 import { prisma } from '../../src/config/db.js';
 import { storageService } from '../../src/services/storage.service.js';
-import { setCustomScannerForTests } from '../../src/services/scanner.service.js';
+import * as scannerServiceModule from '../../src/services/scanner.service.js';
 import { attachmentService } from '../../src/services/attachment.service.js';
 import { integrityService } from '../../src/services/integrity.service.js';
 import { logger } from '../../src/utils/logger.js';
@@ -104,8 +104,11 @@ describe('Phase 10 Integration — Uploads, Scanner, Portal, Restore/Diff, Integ
     viewerCookies = await loginAs(viewerEmail);
   });
 
+  let scannerSpy: ReturnType<typeof vi.spyOn> | null = null;
+
   afterEach(async () => {
-    setCustomScannerForTests(null);
+    scannerSpy?.mockRestore();
+    scannerSpy = null;
     // Restore default Acme org storage settings after any limit tests
     await prisma.organizationStorageSetting.upsert({
       where: { organizationId: acmeOrgId },
@@ -124,7 +127,8 @@ describe('Phase 10 Integration — Uploads, Scanner, Portal, Restore/Diff, Integ
   });
 
   afterAll(async () => {
-    setCustomScannerForTests(null);
+    scannerSpy?.mockRestore();
+    scannerSpy = null;
     for (const key of createdS3Keys) {
       await storageService.deleteObject(key).catch(() => {});
     }
@@ -246,7 +250,8 @@ describe('Phase 10 Integration — Uploads, Scanner, Portal, Restore/Diff, Integ
     expect(bigRes.status).toBe(413);
 
     // Infected scan result -> 422 & nothing persisted
-    setCustomScannerForTests({
+    scannerSpy?.mockRestore();
+    scannerSpy = vi.spyOn(scannerServiceModule, 'getMalwareScanner').mockReturnValue({
       async scan(stream) {
         stream.resume();
         await new Promise<void>((resolve) => stream.once('end', resolve));
@@ -263,7 +268,8 @@ describe('Phase 10 Integration — Uploads, Scanner, Portal, Restore/Diff, Integ
     expect(infRes.status).toBe(422);
 
     // Clean scanner with real PNG containing EXIF marker
-    setCustomScannerForTests({
+    scannerSpy?.mockRestore();
+    scannerSpy = vi.spyOn(scannerServiceModule, 'getMalwareScanner').mockReturnValue({
       async scan(stream) {
         stream.resume();
         await new Promise<void>((resolve) => stream.once('end', resolve));

@@ -8,7 +8,8 @@ export interface TestEnvInput {
 
 /**
  * Validates that destructive test operations (schema resets, truncates, Redis flushes,
- * S3 bucket purges, E2E teardown) ONLY run against isolated test infrastructure.
+ * S3 bucket purges, E2E teardown, test clock/provider overrides, dev routes) ONLY run
+ * against isolated test infrastructure.
  * Fails closed with an explicit error if targeting dev/prod databases, buckets, or Redis DB 0.
  */
 export function assertIsolatedTestEnvironment(

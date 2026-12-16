@@ -1,7 +1,7 @@
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { assertIsolatedTestEnvironment } from '../server/src/utils/test-guard';
+import { assertIsolatedTestEnvironment } from '../server/test-support/test-guard';
 
 function parseDotEnvFile(filePath: string): Record<string, string> {
   const out: Record<string, string> = {};
