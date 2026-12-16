@@ -334,10 +334,14 @@ jobs:
           set -euo pipefail
           node ops/generate-secrets.mjs --ephemeral --out .env.production --force
           OWNER_PASS="$(node -e "console.log('CiOwner#' + require('node:crypto').randomBytes(12).toString('hex') + 'A1!')")"
+          OPS_TOKEN="$(node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))")"
           echo "::add-mask::${OWNER_PASS}"
+          echo "::add-mask::${OPS_TOKEN}"
+          export OPS_TOKEN
           {
             echo "INITIAL_OWNER_EMAIL=owner-ci@agree2met.localhost"
             echo "INITIAL_OWNER_PASSWORD=${OWNER_PASS}"
+            echo "OPS_TOKEN=${OPS_TOKEN}"
             echo "PROD_APP_URL=https://app.agree2met.localhost"
             echo "PROD_API_URL=https://api.agree2met.localhost"
             echo "PROD_S3_ORIGIN=https://s3.agree2met.localhost"
@@ -350,6 +354,7 @@ jobs:
             import { applySecretsToEnvContent } from "./ops/generate-secrets.mjs";
             const current = fs.readFileSync(".env.production", "utf8");
             const ciOverrides = {
+              OPS_TOKEN: process.env.OPS_TOKEN,
               ROOT_DOMAIN: "agree2met.localhost",
               APP_DOMAIN: "app.agree2met.localhost",
               API_DOMAIN: "api.agree2met.localhost",
@@ -488,16 +493,17 @@ jobs:
           echo "STACK_BOOT_SEC=${STACK_BOOT_SEC}" >> "$GITHUB_ENV"
           echo "Full stack ready in ${STACK_BOOT_SEC}s"
 
-          # Verify external minimal /health/ready vs authenticated OPS_TOKEN detailed readiness
-          EXT_HEALTH="$(curl -sk https://api.agree2met.localhost/health/ready)"
-          echo "Public /health/ready: ${EXT_HEALTH}"
-          echo "${EXT_HEALTH}" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); if(d.status!=='ok'||d.checks!==undefined){process.exit(1)}"
-
-          OPS_TOKEN="$(grep -E '^OPS_TOKEN=' .env.production | cut -d= -f2-)"
+          # Verify /health/ready with ephemeral OPS_TOKEN and envelope validator (tolerates detailed & minimal shapes)
+          node ops/ci/check-readiness.test.mjs
+          OPS_TOKEN="${OPS_TOKEN:-$(grep -E '^OPS_TOKEN=' .env.production | cut -d= -f2-)}"
+          if [ -z "${OPS_TOKEN}" ]; then
+            echo "ERROR: OPS_TOKEN is missing from CI environment"
+            exit 1
+          fi
           echo "::add-mask::${OPS_TOKEN}"
-          INT_HEALTH="$(curl -sk -H "Authorization: Bearer ${OPS_TOKEN}" https://api.agree2met.localhost/health/ready)"
-          echo "Authenticated OPS /health/ready: ${INT_HEALTH}"
-          echo "${INT_HEALTH}" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); if(!d.checks||!d.checks.database||!d.checks.redis){process.exit(1)}"
+          HEALTH_PAYLOAD="$(curl -skS -H "Authorization: Bearer ${OPS_TOKEN}" https://api.agree2met.localhost/health/ready)"
+          echo "Authenticated /health/ready: ${HEALTH_PAYLOAD}"
+          printf '%s\n' "${HEALTH_PAYLOAD}" | node ops/ci/check-readiness.mjs
 
       - name: Verify host port isolation (only 80 and 443 published)
         shell: bash
