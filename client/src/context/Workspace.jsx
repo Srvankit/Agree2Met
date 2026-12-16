@@ -53,16 +53,22 @@ export function WorkspaceProvider({ children }) {
         ? session.organizations
         : null;
     const saved = isRealMode() ? null : load();
+    let preferredRealOrg = '';
+    if (isRealMode() && typeof localStorage !== 'undefined') {
+      try {
+        preferredRealOrg = localStorage.getItem('agree2met-active-org') || '';
+      } catch {}
+    }
     const targetOrgId =
       isServiceReal('auth') && (!saved?.org || saved.org === 'studio' || saved.org === 'northstar')
-        ? currentData.current.org || ''
+        ? preferredRealOrg || currentData.current.org || ''
         : saved?.org || currentData.current.org;
     const matchedOrg = orgs ? orgs.find((o) => o.id === targetOrgId) || orgs[0] : null;
     const resolvedRole = matchedOrg?.role || session.role || 'Owner';
     setUser({ ...session, role: resolvedRole });
     setData((d) => {
       const orgMap = orgs ? Object.fromEntries(orgs.map((o) => [o.id, o.name])) : d.organization;
-      const activeOrg = orgs ? orgs.find((o) => o.id === d.org) || orgs[0] : null;
+      const activeOrg = orgs ? orgs.find((o) => o.id === (targetOrgId || d.org)) || orgs[0] : null;
       return {
         ...d,
         profile: { name: session.name, email: session.email },
@@ -226,6 +232,11 @@ export function WorkspaceProvider({ children }) {
   }
 
   async function switchOrg(newOrgId) {
+    if (isRealMode() && typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem('agree2met-active-org', newOrgId);
+      } catch {}
+    }
     const matchedOrg = user?.organizations?.find((o) => o.id === newOrgId);
     update((d) => ({
       ...d,
@@ -253,6 +264,11 @@ export function WorkspaceProvider({ children }) {
     if (isRealMode()) {
       clearDemoStorage();
       clearWizardDraftStorage();
+      if (typeof localStorage !== 'undefined') {
+        try {
+          localStorage.removeItem('agree2met-active-org');
+        } catch {}
+      }
       setData(createEmptyRealWorkspace());
     }
     setUser(null);
