@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { seed, load, persist, appendAudit, MOCK_STORAGE_KEY } from '../services/mock';
 import { authService } from '../services/authService';
 import { isRealMode, isServiceReal } from '../services/serviceMode';
-import { clearDemoStorage, createEmptyRealWorkspace } from '../services/sessionHygiene';
+import { clearDemoStorage, clearWizardDraftStorage, createEmptyRealWorkspace } from '../services/sessionHygiene';
 import { resetSessionExpiredFlag } from '../services/api';
 import { transition } from '../domain/lifecycle';
 import { aiService } from '../services/aiService';
@@ -252,6 +252,7 @@ export function WorkspaceProvider({ children }) {
     await authService.logout();
     if (isRealMode()) {
       clearDemoStorage();
+      clearWizardDraftStorage();
       setData(createEmptyRealWorkspace());
     }
     setUser(null);

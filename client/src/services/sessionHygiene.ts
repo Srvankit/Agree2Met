@@ -5,8 +5,9 @@ export const DEMO_KEY_PREFIXES = [
   'agree2met-demo',
   'agree2met_mock',
   'agree2met-mock',
-  'agree2met-wizard',
 ] as const;
+
+export const WIZARD_DRAFT_PREFIX = 'agree2met-wizard';
 
 export interface EmptyWorkspaceData {
   _version: number;
@@ -54,6 +55,30 @@ export function clearDemoStorage(): string[] {
   for (let i = 0; i < localStorage.length; i += 1) {
     const key = localStorage.key(i);
     if (key && isDemoStorageKey(key)) {
+      keysToRemove.push(key);
+    }
+  }
+
+  for (const key of keysToRemove) {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // Ignore storage access errors in restricted frames
+    }
+  }
+
+  return keysToRemove;
+}
+
+export function clearWizardDraftStorage(): string[] {
+  if (typeof localStorage === 'undefined') {
+    return [];
+  }
+
+  const keysToRemove: string[] = [];
+  for (let i = 0; i < localStorage.length; i += 1) {
+    const key = localStorage.key(i);
+    if (key && key.trim().toLowerCase().startsWith(WIZARD_DRAFT_PREFIX)) {
       keysToRemove.push(key);
     }
   }

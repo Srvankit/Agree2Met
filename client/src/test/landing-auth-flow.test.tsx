@@ -9,7 +9,7 @@ import {
   isServiceReal,
   isFullDemoMode,
 } from '../services/serviceMode';
-import { clearDemoStorage } from '../services/sessionHygiene';
+import { clearDemoStorage, clearWizardDraftStorage } from '../services/sessionHygiene';
 import {
   validateSafeRedirect,
   sanitizeAuthErrorMessage,
@@ -132,12 +132,17 @@ describe('Landing-First Auth Flow & Unified App Mode (Items 1–6)', () => {
           'agree2met-demo-v1',
           'agree2met_mock_db',
           'agree2met-mock-session',
-          'agree2met-wizard',
         ]),
       );
+      expect(removed).not.toContain('agree2met-wizard');
       expect(localStorage.getItem('agree2met-demo-v4')).toBeNull();
       expect(localStorage.getItem('agree2met-mock-session')).toBeNull();
+      expect(localStorage.getItem('agree2met-wizard')).toBe('{"title":"Draft"}');
       expect(localStorage.getItem('agree2met-theme')).toBe('dark');
+
+      const wizardRemoved = clearWizardDraftStorage();
+      expect(wizardRemoved).toEqual(['agree2met-wizard']);
+      expect(localStorage.getItem('agree2met-wizard')).toBeNull();
     });
 
     it('scrubs demo keys at startup in real mode and never honors stale Alex Morgan mock session', async () => {
