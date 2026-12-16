@@ -26,7 +26,7 @@ jobs:
           fetch-depth: 0
 
       - name: Setup Node.js 24
-        uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed5d3fdee5af # v4.1.0
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
           cache: npm
@@ -64,6 +64,7 @@ jobs:
           npm --prefix server run lint
           npm --prefix server run lint:e2e
           npm --prefix server run typecheck
+          npm --prefix server run build
           npm --prefix server test -- \
             tests/unit/preflight-prod.test.ts \
             tests/unit/prod-isolation.test.ts \
@@ -133,10 +134,10 @@ jobs:
           echo "CLIENT_IMAGE=ghcr.io/${OWNER_LOWER}/agree2met-client:${SHA_TAG}" >> "$GITHUB_ENV"
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@b5ca514318bd6ebac0fb2aedd5d36ec1b1923cb5 # v3.7.1
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
       - name: Build agree2met-api (${{ env.SHA_TAG }})
-        uses: docker/build-push-action@4f58ea79222b3b96d48e0a699fbc2b4f9719372c # v6.10.0
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           file: docker/Dockerfile.api
@@ -149,7 +150,7 @@ jobs:
             NODE_IMAGE=node:24-slim
 
       - name: Build agree2met-worker (${{ env.SHA_TAG }})
-        uses: docker/build-push-action@4f58ea79222b3b96d48e0a699fbc2b4f9719372c # v6.10.0
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           file: docker/Dockerfile.worker
@@ -162,7 +163,7 @@ jobs:
             NODE_IMAGE=node:24-slim
 
       - name: Build agree2met-client (${{ env.SHA_TAG }}, VITE_APP_MODE=real)
-        uses: docker/build-push-action@4f58ea79222b3b96d48e0a699fbc2b4f9719372c # v6.10.0
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           file: docker/Dockerfile.client
@@ -180,7 +181,7 @@ jobs:
         run: bash ops/ci/verify-images.sh
 
       - name: Trivy scan agree2met-api (fail on fixable HIGH/CRITICAL)
-        uses: aquasecurity/trivy-action@162529949633e6f9829437299a4c84db239f1c7d # 0.35.0
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
         with:
           image-ref: ${{ env.API_IMAGE }}
           format: sarif
@@ -190,7 +191,7 @@ jobs:
           exit-code: '1'
 
       - name: Trivy scan agree2met-worker (fail on fixable HIGH/CRITICAL)
-        uses: aquasecurity/trivy-action@162529949633e6f9829437299a4c84db239f1c7d # 0.35.0
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
         with:
           image-ref: ${{ env.WORKER_IMAGE }}
           format: sarif
@@ -200,7 +201,7 @@ jobs:
           exit-code: '1'
 
       - name: Trivy scan agree2met-client (fail on fixable HIGH/CRITICAL)
-        uses: aquasecurity/trivy-action@162529949633e6f9829437299a4c84db239f1c7d # 0.35.0
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
         with:
           image-ref: ${{ env.CLIENT_IMAGE }}
           format: sarif
