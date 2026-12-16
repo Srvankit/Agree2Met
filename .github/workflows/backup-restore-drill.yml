@@ -66,6 +66,8 @@ jobs:
       PGUSER: agree2met
       PGPASSWORD: agree2met_drill_pass
       PGDATABASE: agree2met_drill_test
+      REDIS_URL: redis://127.0.0.1:6379/1
+      REDIS_KEY_PREFIX: agree2met_test
       STORAGE_ENDPOINT: 127.0.0.1
       STORAGE_PORT: '9000'
       STORAGE_USE_SSL: 'false'
@@ -93,7 +95,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
       - name: Setup Node.js 24
-        uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed5d3fdee5af # v4.1.0
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
           cache: npm
@@ -114,15 +116,19 @@ jobs:
           set -euo pipefail
           npm ci --prefix server
           npm --prefix server run prisma:generate
-          cp server/.env.test.example server/.env.test || true
-          node -e '
-            const fs = require("node:fs");
-            const { execFileSync } = require("node:child_process");
-            execFileSync("npx", ["prisma", "migrate", "deploy"], { cwd: "server", stdio: "inherit" });
-          '
-          npm --prefix server exec -- tsx prisma/seed.ts
-          npm --prefix server exec -- tsx scripts/recovery/recovery-lib.ts seed-sample-artifacts --allow-non-test
-          npm --prefix server exec -- tsx scripts/recovery/backup-restore-ci-verify.ts snapshot-counts /tmp/pre-wipe-counts.json
+          for _ in $(seq 1 30); do
+            if curl -s -o /dev/null http://127.0.0.1:9000/; then
+              break
+            fi
+            sleep 2
+          done
+          (
+            cd server
+            npx prisma migrate deploy
+            npx tsx prisma/seed.ts
+            npx tsx scripts/recovery/recovery-lib.ts seed-sample-artifacts --allow-non-test
+            npx tsx scripts/recovery/backup-restore-ci-verify.ts snapshot-counts /tmp/pre-wipe-counts.json
+          )
 
       - name: Run ops/backup.sh into encrypted Restic repository (+ retention & restic check)
         shell: bash
@@ -155,7 +161,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          out="$(npm --prefix server exec -- tsx scripts/recovery/backup-restore-ci-verify.ts verify-after-restore /tmp/pre-wipe-counts.json)"
+          out="$(cd server && npx tsx scripts/recovery/backup-restore-ci-verify.ts verify-after-restore /tmp/pre-wipe-counts.json)"
           echo "${out}"
           {
             echo "### 12D Backup & Restore CI Drill Result"
