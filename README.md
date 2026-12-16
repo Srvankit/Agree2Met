@@ -107,17 +107,39 @@ npm run dev:client
 
 ---
 
-### 3.1 Real Services vs. Mock Mode (Phase 3 Integration)
+### 3.1 Application Modes (`VITE_APP_MODE=demo|real`)
 
-Agree2Met supports dual-mode operation via the `serviceMode.ts` adapter (ADR-012):
+Agree2Met uses a single client switch in `client/.env` (`VITE_APP_MODE`, documented in [`client/.env.example`](./client/.env.example)):
 
-#### Running with Real Authentication & User Management (Phase 3):
-Configure `client/.env` to route authentication, user profiles, and organization/team calls to the live Express API:
+#### Demo Mode (Standalone Client Only — Local Dev Default)
+When `VITE_APP_MODE` is unset or set to `demo`, **every** client service (including authentication) runs locally against the in-browser mock store (`agree2met-demo-v4`) with no backend dependencies:
 ```ini
-VITE_REAL_SERVICES=auth,users,organizations
-VITE_USE_MOCK=false
+# client/.env (optional when using default demo mode)
+VITE_APP_MODE=demo
+VITE_API_BASE_URL=http://localhost:5000/api/v1
 ```
-- **Seeded Credentials:**
+Run command (client only):
+```powershell
+npm run dev:client
+```
+
+#### Real API Mode (Full Stack with PostgreSQL, Redis, S3 & Mailpit)
+Set `VITE_APP_MODE=real` so **every** client service communicates exclusively with the Express backend and clears any legacy demo `localStorage` keys at startup. Production builds (`npm run build --prefix client`) always enforce `real` and fail if `VITE_APP_MODE=demo` is set.
+```ini
+# client/.env
+VITE_APP_MODE=real
+VITE_API_BASE_URL=http://localhost:5000/api/v1
+```
+Run commands (backing infra + server + worker + client):
+```powershell
+docker compose up -d
+npm run prisma:migrate --prefix server
+npm run prisma:seed --prefix server
+npm run dev:server
+npm run dev:worker
+npm run dev:client
+```
+- **Seeded Credentials (local dev DB):**
   - **Email:** `alex@agree2met.com`
   - **Password:** `Demo@1234`
   - **Role:** `OWNER` (Organization: Acme Corporation)
@@ -128,10 +150,9 @@ VITE_USE_MOCK=false
   - **CSRF Defense:** Double-submit `X-CSRF-Token` header paired with `X-Requested-With: XMLHttpRequest` on mutating calls.
   - **Rate Limiting & Lockout:** 5 consecutive failed logins trigger a 15-minute account lockout (`423 ACCOUNT_LOCKED`).
   - **Transactional Emails:** Email verification links, password reset links, and teammate invitations are queued via BullMQ and inspectable in the Mailpit UI at [http://localhost:8025](http://localhost:8025).
-  - **S3 Profile Avatars:** Real avatar uploads (up to 2MB, MIME-checked) stored in local Zenko S3 storage.
+  - **S3 Profile Avatars & Attachments:** Stored privately in local Zenko S3 storage with presigned URLs.
 
-#### Running Full Offline Demo Mode:
-Leave `VITE_USE_MOCK=true` (or omit `VITE_REAL_SERVICES`) to run entirely in-browser against `mockStore.ts` (`agree2met-demo-v4`). All SaaS screens, agreement wizards, and demo workflows operate without requiring backend services.
+*(Advanced local debugging only: `VITE_REAL_SERVICES=<comma-separated services>` can selectively override services while `VITE_APP_MODE=demo`, and logs a console warning when creating a mixed mode.)*
 
 ---
 

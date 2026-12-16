@@ -184,16 +184,7 @@ export class SkippedScanner implements MalwareScanner {
   }
 }
 
-let customScannerOverride: MalwareScanner | null = null;
-
-export function setCustomScannerForTests(scanner: MalwareScanner | null): void {
-  customScannerOverride = scanner;
-}
-
 export function getMalwareScanner(): MalwareScanner {
-  if (customScannerOverride) {
-    return customScannerOverride;
-  }
   if (env.SCANNER_MODE === 'clamav') {
     logger.debug({ host: env.CLAMAV_HOST, port: env.CLAMAV_PORT }, 'Using ClamAV scanner adapter');
     return new ClamAvScanner(env.CLAMAV_HOST, env.CLAMAV_PORT, env.CLAMAV_TIMEOUT_MS);

@@ -74,6 +74,9 @@ jobs:
       AI_MODEL: fake-ci-model
       SCANNER_MODE: skipped
       PDF_ALLOW_NO_SANDBOX: 'true'
+      REGISTRATION_MODE: open
+      OPS_TOKEN: agree2met_ci_test_only_ops_token_minimum_32_characters
+      VITE_APP_MODE: real
 
     steps:
       - uses: actions/checkout@v4

@@ -1,7 +1,7 @@
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { assertIsolatedTestEnvironment } from '../server/src/utils/test-guard';
+import { assertIsolatedTestEnvironment } from '../server/test-support/test-guard';
 
 function parseDotEnvFile(filePath: string): Record<string, string> {
   const out: Record<string, string> = {};
@@ -40,6 +40,8 @@ function loadIsolatedE2eEnv() {
     AI_PROVIDER: 'fake',
     AI_MODEL: 'fake-e2e-model',
     RATE_LIMIT_MAX: '2000',
+    REGISTRATION_MODE: merged.REGISTRATION_MODE || 'open',
+    OPS_TOKEN: merged.OPS_TOKEN || 'agree2met_e2e_test_only_ops_token_min_32_chars',
   };
 }
 

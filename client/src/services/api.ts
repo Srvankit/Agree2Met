@@ -2,10 +2,29 @@
 // Enforces HttpOnly cookies, CSRF double-submit headers, standard response envelopes,
 // and single-flight token refresh retry on 401.
 
-export const BASE_URL =
-  import.meta.env?.['VITE_API_URL'] ||
-  import.meta.env?.['VITE_API_BASE_URL'] ||
-  'http://localhost:5000/api/v1';
+import { sanitizeAuthErrorMessage } from '../lib/redirect';
+
+export function resolveApiBaseUrl(): string {
+  const configured =
+    import.meta.env?.['VITE_API_URL'] ||
+    import.meta.env?.['VITE_API_BASE_URL'];
+  if (configured) return configured;
+
+  if (typeof window !== 'undefined' && window.location) {
+    const { protocol, hostname } = window.location;
+    if (hostname.startsWith('app.')) {
+      return `${protocol}//api.${hostname.slice(4)}/api/v1`;
+    }
+  }
+  return 'http://localhost:5000/api/v1';
+}
+
+export const BASE_URL = resolveApiBaseUrl();
+
+let sessionExpiredDispatched = false;
+export function resetSessionExpiredFlag(): void {
+  sessionExpiredDispatched = false;
+}
 
 export class ApiError extends Error {
   statusCode: number;
@@ -56,7 +75,7 @@ async function executeSingleFlightRefresh(): Promise<boolean> {
         headers['X-CSRF-Token'] = csrfToken;
       }
 
-      const res = await fetch(`${BASE_URL}/auth/refresh-token`, {
+      const res = await fetch(`${resolveApiBaseUrl()}/auth/refresh-token`, {
         method: 'POST',
         credentials: 'include',
         headers,
@@ -86,7 +105,7 @@ export async function request<T = any>(
 ): Promise<T> {
   const url = endpoint.startsWith('http')
     ? endpoint
-    : `${BASE_URL}${endpoint.startsWith('/') ? '' : '/'}${endpoint}`;
+    : `${resolveApiBaseUrl()}${endpoint.startsWith('/') ? '' : '/'}${endpoint}`;
 
   const csrfToken = getCsrfToken();
   const headers: Record<string, string> = {
@@ -131,11 +150,23 @@ export async function request<T = any>(
       if (response.status === 401 && !isRetry && !isAuthEndpoint) {
         const refreshed = await executeSingleFlightRefresh();
         if (refreshed) {
+          sessionExpiredDispatched = false;
           return request<T>(endpoint, options, true);
+        }
+        if (
+          typeof window !== 'undefined' &&
+          !endpoint.includes('/auth/me') &&
+          !sessionExpiredDispatched
+        ) {
+          sessionExpiredDispatched = true;
+          window.dispatchEvent(
+            new CustomEvent('agree2met:session-expired', { detail: { endpoint } }),
+          );
         }
       }
 
-      const errorMsg = data?.error?.message || `Request failed with status ${response.status}`;
+      const rawErrorMsg = data?.error?.message || `Request failed with status ${response.status}`;
+      const errorMsg = sanitizeAuthErrorMessage(rawErrorMsg, response.status);
       const errorCode = data?.error?.code || 'HTTP_ERROR';
       const details = data?.error?.details || [];
       const retryHeader = response.headers?.get?.('Retry-After');
@@ -169,7 +200,7 @@ export async function getWithEtag<T = any>(
 ): Promise<{ notModified: boolean; etag: string | null; data: T | null }> {
   const url = endpoint.startsWith('http')
     ? endpoint
-    : `${BASE_URL}${endpoint.startsWith('/') ? '' : '/'}${endpoint}`;
+    : `${resolveApiBaseUrl()}${endpoint.startsWith('/') ? '' : '/'}${endpoint}`;
 
   const reqHeaders: Record<string, string> = {
     'X-Requested-With': 'XMLHttpRequest',
@@ -244,8 +275,6 @@ export const apiClient = {
     return request<T>(endpoint, optionsOrHeaders ? { method: 'DELETE', headers: optionsOrHeaders } : { method: 'DELETE' });
   },
   getHealth: () => request('/health'),
-  sendTestEmail: (to: string, subject: string) =>
-    request('/dev/test-email', { method: 'POST', body: { to, subject } }),
 };
 
 export const httpAdapter = apiClient;

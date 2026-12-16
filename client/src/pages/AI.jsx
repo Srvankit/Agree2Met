@@ -492,7 +492,9 @@ export function AI({ compact = false, onCloseDrawer = null }) {
     );
   }
 
+  const providerConfigured = orgAiSettings ? orgAiSettings.providerConfigured !== false : true;
   const aiEnabled = orgAiSettings ? orgAiSettings.aiEnabled : true;
+  const aiUsable = providerConfigured && aiEnabled;
   const activeModeKey = MODE_LABEL_TO_KEY[mode] || 'chat';
   const disclaimerText = orgAiSettings?.disclaimer || aiDisclaimer;
 
@@ -579,7 +581,24 @@ export function AI({ compact = false, onCloseDrawer = null }) {
           {liveStatus}
         </div>
 
-        {!settingsLoading && !aiEnabled && (
+        {!settingsLoading && !providerConfigured && (
+          <div
+            className={s.notice}
+            role="alert"
+            data-testid="ai-not-configured-banner"
+            style={{ borderColor: 'var(--border)', background: 'var(--surface-2)', color: 'var(--foreground)' }}
+          >
+            <Ban size={18} />
+            <div style={{ flex: 1 }}>
+              <strong>AI Assistant is not configured on this server.</strong>
+              <p className={s.muted} style={{ marginTop: 4 }}>
+                No external AI provider is configured (AI_PROVIDER=off). AI generation requests are disabled.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {!settingsLoading && providerConfigured && !aiEnabled && (
           <div className={s.notice} role="alert" style={{ borderColor: 'var(--warning)', background: 'var(--warning-bg)', color: 'var(--foreground)' }}>
             <ShieldAlert size={18} />
             <div style={{ flex: 1 }}>
@@ -600,7 +619,7 @@ export function AI({ compact = false, onCloseDrawer = null }) {
           </div>
         )}
 
-        {!realMessages.length && aiEnabled && (
+        {!realMessages.length && aiUsable && (
           <div className={s.aiWelcome}>
             <Sparkles size={34} />
             <h2>Agree2Met AI Assistant</h2>
@@ -891,7 +910,7 @@ export function AI({ compact = false, onCloseDrawer = null }) {
                   ? 'Optional focus instructions for agreement summary…'
                   : 'Ask about a clause or agreement…'
             }
-            disabled={!aiEnabled}
+            disabled={!aiUsable}
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
           />
@@ -907,7 +926,7 @@ export function AI({ compact = false, onCloseDrawer = null }) {
               icon={Send}
               disabled={
                 busy ||
-                !aiEnabled ||
+                !aiUsable ||
                 (activeModeKey === 'draft-clause' && !canInsertClause)
               }
             >

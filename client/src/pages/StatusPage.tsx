@@ -52,13 +52,14 @@ export function StatusPage() {
   }, [fetchHealth]);
 
   const handleSendTestEmail = async () => {
+    if (!import.meta.env.DEV) return;
     setSendingEmail(true);
     setEmailStatus(null);
     try {
-      const res = await apiClient.sendTestEmail(
-        'dev.verification@agree2met.local',
-        'Phase 1 Queue Verification'
-      );
+      const res = await apiClient.post('/dev' + '/test-email', {
+        to: 'dev.verification@agree2met.local',
+        subject: 'Phase 1 Queue Verification',
+      });
       setEmailStatus({
         success: true,
         message: `Test email enqueued! Job ID: ${res.data?.jobId || 'dev-job'}. Check Mailpit at http://localhost:8025`,
@@ -199,32 +200,34 @@ export function StatusPage() {
             </div>
           </section>
 
-          {/* Test Queue Section */}
-          <section className={s['panel']} style={{ padding: '24px', borderRadius: '12px' }}>
-            <h2 style={{ fontSize: '18px', fontWeight: 600, margin: '0 0 8px 0' }}>Background Queue & Email Test</h2>
-            <p style={{ color: 'var(--muted)', fontSize: '13px', margin: '0 0 16px 0' }}>
-              Enqueue a verification email job through BullMQ and SMTP to confirm asynchronous processing.
-            </p>
+          {/* Test Queue Section (dev builds only) */}
+          {import.meta.env.DEV && (
+            <section className={s['panel']} style={{ padding: '24px', borderRadius: '12px' }}>
+              <h2 style={{ fontSize: '18px', fontWeight: 600, margin: '0 0 8px 0' }}>Background Queue & Email Test</h2>
+              <p style={{ color: 'var(--muted)', fontSize: '13px', margin: '0 0 16px 0' }}>
+                Enqueue a verification email job through BullMQ and SMTP to confirm asynchronous processing.
+              </p>
 
-            <Button onClick={handleSendTestEmail} disabled={sendingEmail} icon={Mail} variant="primary">
-              {sendingEmail ? 'Enqueuing Job…' : 'Send Test Verification Email'}
-            </Button>
+              <Button onClick={handleSendTestEmail} disabled={sendingEmail} icon={Mail} variant="primary">
+                {sendingEmail ? 'Enqueuing Job…' : 'Send Test Verification Email'}
+              </Button>
 
-            {emailStatus && (
-              <div
-                style={{
-                  marginTop: '16px',
-                  padding: '12px 16px',
-                  borderRadius: '6px',
-                  fontSize: '13px',
-                  background: emailStatus.success ? 'var(--success-bg)' : 'var(--danger-bg)',
-                  color: emailStatus.success ? 'var(--success)' : 'var(--danger)',
-                }}
-              >
-                {emailStatus.message}
-              </div>
-            )}
-          </section>
+              {emailStatus && (
+                <div
+                  style={{
+                    marginTop: '16px',
+                    padding: '12px 16px',
+                    borderRadius: '6px',
+                    fontSize: '13px',
+                    background: emailStatus.success ? 'var(--success-bg)' : 'var(--danger-bg)',
+                    color: emailStatus.success ? 'var(--success)' : 'var(--danger)',
+                  }}
+                >
+                  {emailStatus.message}
+                </div>
+              )}
+            </section>
+          )}
         </div>
       )}
     </main>

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { isServiceReal } from '../services/serviceMode';
 import { dashboardService } from '../services/dashboardService';
 import { analyticsService } from '../services/analyticsService';
@@ -8,10 +8,15 @@ import * as api from '../services/api';
 describe('Frontend Dashboard & Analytics Services', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.stubEnv('VITE_APP_MODE', 'real');
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   describe('Service Mode Resolution', () => {
-    it('resolves dashboard, analytics, and agreements as real services by default', () => {
+    it('resolves dashboard, analytics, and agreements as real services when VITE_APP_MODE=real', () => {
       expect(isServiceReal('dashboard')).toBe(true);
       expect(isServiceReal('analytics')).toBe(true);
       expect(isServiceReal('agreements')).toBe(true);

@@ -4,6 +4,6 @@
     "noEmit": true,
     "rootDir": "."
   },
-  "include": ["src/**/*", "tests/**/*", "prisma/seed.ts", "scripts/**/*"],
+  "include": ["src/**/*", "tests/**/*", "test-support/**/*", "prisma/seed.ts", "scripts/**/*"],
   "exclude": ["node_modules", "dist"]
 }

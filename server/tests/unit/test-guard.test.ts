@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { assertIsolatedTestEnvironment } from '../../src/utils/test-guard.js';
+import { assertIsolatedTestEnvironment } from '../../test-support/test-guard.js';
 
 describe('Isolated Test Environment Guardrail', () => {
   const validTestEnv = {

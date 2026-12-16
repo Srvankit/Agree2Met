@@ -9,6 +9,14 @@ import { FakeProvider, GeminiProvider } from '../../src/services/ai/provider.js'
 import { signingService } from '../../src/services/signing.service.js';
 import { collaborationService } from '../../src/services/collaboration.service.js';
 import { auditService } from '../../src/services/audit.service.js';
+import {
+  clearAiRateLimitCache,
+  resetAiCircuitBreaker,
+  resetServiceClock,
+  setAiProviderOverride,
+  setAiRetryDelayOverride,
+  setServiceClock,
+} from '../../test-support/test-overrides.js';
 
 describe('Phase 9C — AI Assistant REST APIs, Security, Quotas, RBAC, Privacy & Audit Integration Suite', () => {
   let fakeProvider: FakeProvider;
@@ -53,8 +61,8 @@ describe('Phase 9C — AI Assistant REST APIs, Security, Quotas, RBAC, Privacy &
 
   beforeAll(async () => {
     fakeProvider = new FakeProvider('fake-integration-model');
-    aiService.setProviderForTests(fakeProvider);
-    aiService.setRetryDelayMsForTests(5);
+    setAiProviderOverride(aiService, fakeProvider);
+    setAiRetryDelayOverride(aiService, 5);
 
     acmeCookies = await loginAs('alex@agree2met.com');
     globexCookies = await loginAs('hank@globex.com');
@@ -105,10 +113,10 @@ describe('Phase 9C — AI Assistant REST APIs, Security, Quotas, RBAC, Privacy &
 
   beforeEach(async () => {
     fakeProvider.reset();
-    aiService.setProviderForTests(fakeProvider);
-    aiService.resetCircuitBreakerForTests();
-    aiService.clearRateLimitCacheForTests();
-    aiService.resetClock();
+    setAiProviderOverride(aiService, fakeProvider);
+    resetAiCircuitBreaker(aiService);
+    clearAiRateLimitCache(aiService);
+    resetServiceClock(aiService);
     // Clean AI daily usage for test orgs between tests
     await prisma.aiUsageDaily.deleteMany({ where: { organizationId: { in: [acmeOrgId, globexOrgId] } } });
   });
@@ -119,11 +127,11 @@ describe('Phase 9C — AI Assistant REST APIs, Security, Quotas, RBAC, Privacy &
       update: { aiEnabled: false },
       create: { organizationId: acmeOrgId, aiEnabled: false, dataNoticeVersion: 'v1' },
     });
-    aiService.setProviderForTests(fakeProvider);
+    setAiProviderOverride(aiService, fakeProvider);
   });
 
   afterAll(async () => {
-    aiService.setProviderForTests(null);
+    setAiProviderOverride(aiService, null);
     for (const cid of createdConversationIds) {
       await prisma.aiConversation.deleteMany({ where: { id: cid } });
     }
@@ -194,7 +202,7 @@ describe('Phase 9C — AI Assistant REST APIs, Security, Quotas, RBAC, Privacy &
 
     // 4. OWNER enables AI -> real unconfigured GeminiProvider returns 503 AI_NOT_CONFIGURED without leaking secrets
     await enableAcmeAi();
-    aiService.setProviderForTests(new GeminiProvider({ apiKey: '', model: '' }));
+    setAiProviderOverride(aiService, new GeminiProvider({ apiKey: '', model: '' }));
 
     const origKey = env.AI_API_KEY;
     const origModel = env.AI_MODEL;
@@ -480,8 +488,8 @@ describe('Phase 9C — AI Assistant REST APIs, Security, Quotas, RBAC, Privacy &
     await prisma.aiUsageDaily.deleteMany({ where: { organizationId: acmeOrgId } });
     const origHourLimit = env.AI_RATE_LIMIT_USER_PER_HOUR;
     (env as any).AI_RATE_LIMIT_USER_PER_HOUR = 1;
-    aiService.clearRateLimitCacheForTests();
-    aiService.setClock({ now: () => new Date(Date.now() + 3_600_000 * 3) });
+    clearAiRateLimitCache(aiService);
+    setServiceClock(aiService, { now: () => new Date(Date.now() + 3_600_000 * 3) });
     try {
       const r1 = await request(app)
         .post('/api/v1/ai/chat')
@@ -796,7 +804,7 @@ describe('Phase 9C — AI Assistant REST APIs, Security, Quotas, RBAC, Privacy &
     const origModel = env.AI_MODEL;
     (env as any).AI_API_KEY = 'SUPER_SECRET_AI_API_KEY_NEVER_LEAK';
     (env as any).AI_MODEL = 'gemini-test';
-    aiService.setProviderForTests(new GeminiProvider({ apiKey: 'SUPER_SECRET_AI_API_KEY_NEVER_LEAK', model: '' }));
+    setAiProviderOverride(aiService, new GeminiProvider({ apiKey: 'SUPER_SECRET_AI_API_KEY_NEVER_LEAK', model: '' }));
     try {
       const errRes = await request(app)
         .post('/api/v1/ai/chat')
@@ -809,7 +817,7 @@ describe('Phase 9C — AI Assistant REST APIs, Security, Quotas, RBAC, Privacy &
     } finally {
       (env as any).AI_API_KEY = origKey;
       (env as any).AI_MODEL = origModel;
-      aiService.setProviderForTests(fakeProvider);
+      setAiProviderOverride(aiService, fakeProvider);
     }
 
     // Immediate cutoff when OWNER toggles aiEnabled back to false

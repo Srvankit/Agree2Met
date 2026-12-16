@@ -1,4 +1,4 @@
-import { BASE_URL, ApiError, request } from './api';
+import { resolveApiBaseUrl, ApiError, request } from './api';
 import { isServiceReal } from './serviceMode';
 import { load as loadMock, persist as persistMock } from './mock/index';
 
@@ -146,7 +146,7 @@ export const attachmentsService = {
 
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
-      const url = `${BASE_URL}/agreements/${agreementId}/attachments`;
+      const url = `${resolveApiBaseUrl()}/agreements/${agreementId}/attachments`;
       xhr.open('POST', url, true);
       xhr.withCredentials = true;
       xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');

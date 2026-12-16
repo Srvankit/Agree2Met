@@ -13,7 +13,7 @@ import {
   DeleteObjectCommand,
   PutBucketAclCommand,
 } from '@aws-sdk/client-s3';
-import { assertIsolatedTestEnvironment } from '../../src/utils/test-guard.js';
+import { assertIsolatedTestEnvironment } from '../../test-support/test-guard.js';
 
 const testEnvPath = path.resolve(process.cwd(), '.env.test');
 dotenv.config({ path: testEnvPath });

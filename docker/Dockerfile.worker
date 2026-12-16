@@ -1,0 +1,86 @@
+# syntax=docker/dockerfile:1.7
+ARG NODE_IMAGE=node:24-slim
+
+FROM ${NODE_IMAGE} AS base-openssl
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && apt-get install -y --no-install-recommends openssl ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+
+FROM base-openssl AS deps
+WORKDIR /app/server
+ENV PUPPETEER_SKIP_DOWNLOAD=true
+COPY server/package.json server/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm,sharing=locked npm ci
+
+FROM deps AS build
+COPY server/tsconfig.json server/tsconfig.build.json ./
+COPY server/prisma/schema.prisma ./prisma/schema.prisma
+COPY server/src ./src
+COPY ops/sanitize-runtime-package-json.mjs /tmp/sanitize-runtime-package-json.mjs
+RUN node /tmp/sanitize-runtime-package-json.mjs package.json /tmp/package.runtime.json \
+ && npx prisma generate \
+ && npm run build \
+ && mkdir -p dist-bundled/workers \
+ && npx esbuild dist/workers/index.js --bundle --platform=node --target=node24 --format=cjs --minify --outfile=dist-bundled/workers/index.js \
+      --external:argon2 --external:sharp --external:@img/* --external:@prisma/client --external:.prisma/client \
+      --external:puppeteer --external:puppeteer-core --external:pino --external:pino-http --external:thread-stream
+
+FROM base-openssl AS prod-deps
+WORKDIR /app/server
+ENV NODE_ENV=production
+ENV PUPPETEER_SKIP_DOWNLOAD=true
+COPY server/package.json server/package-lock.json ./
+COPY server/prisma/schema.prisma ./prisma/schema.prisma
+RUN --mount=type=cache,target=/root/.npm,sharing=locked \
+    npm ci --omit=dev \
+ && npm install --no-save prisma@5.22.0 \
+ && npx prisma generate \
+ && rm -rf \
+      node_modules/prisma node_modules/@prisma/engines \
+      node_modules/@prisma/fetch-engine node_modules/chromium-bidi \
+      node_modules/pdf-lib node_modules/@pdf-lib \
+      node_modules/@aws-sdk node_modules/@smithy node_modules/@google \
+      node_modules/bullmq node_modules/luxon node_modules/nodemailer \
+      node_modules/zod node_modules/protobufjs node_modules/yauzl \
+      node_modules/express node_modules/helmet node_modules/cors \
+      node_modules/ioredis node_modules/cookie-parser node_modules/busboy \
+      node_modules/multer node_modules/jsonwebtoken node_modules/msgpackr \
+      node_modules/pako node_modules/@types \
+      node_modules/argon2/prebuilds node_modules/argon2/src node_modules/argon2/argon2 \
+      node_modules/argon2/build/Release/obj.target \
+      node_modules/@prisma/client/generator-build node_modules/@prisma/client/scripts \
+      node_modules/@img/sharp-libvips-linux-x64/include \
+      node_modules/.prisma/client/deno node_modules/.prisma/client/edge* \
+      node_modules/.prisma/client/wasm* node_modules/.prisma/client/index-browser* \
+      node_modules/@prisma/client/runtime/edge* node_modules/@prisma/client/runtime/*wasm* \
+      node_modules/@prisma/client/runtime/data-proxy* node_modules/@prisma/client/runtime/react-native* \
+ && find node_modules -type f \( -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' -o -name '*.map' -o -name '*.md' -o -name '*.ts' -o -name 'CHANGELOG*' -o -name 'README*' -o -name 'LICENSE*' \) -delete \
+ && find node_modules -type d \( -name 'test' -o -name 'tests' -o -name '__tests__' -o -name 'docs' -o -name 'example' -o -name 'examples' \) -prune -exec rm -rf '{}' +
+
+FROM base-openssl AS runtime
+LABEL org.opencontainers.image.title="agree2met-worker" \
+      org.opencontainers.image.description="Agree2Met Slim Hardened Chromium & Background Worker" \
+      org.opencontainers.image.vendor="Agree2Met"
+WORKDIR /app/server
+ENV NODE_ENV=production
+ENV WORKER_ROLE=all
+ENV PUPPETEER_SKIP_DOWNLOAD=true
+ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-headless-shell
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    apt-get update \
+ && apt-get install -y --no-install-recommends \
+      chromium-headless-shell fonts-liberation fonts-noto-color-emoji \
+ && rm -rf /var/lib/apt/lists/* \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+           /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+           /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn*
+COPY --chown=node:node --from=prod-deps /app/server/node_modules ./node_modules
+COPY --chown=node:node --from=build /app/server/dist-bundled ./dist
+COPY --chown=node:node --from=build /tmp/package.runtime.json ./package.json
+COPY --chown=node:node server/prisma/schema.prisma ./prisma/schema.prisma
+USER node
+HEALTHCHECK --interval=20s --timeout=5s --start-period=25s --retries=3 \
+  CMD ["node", "-e", "const fs=require('fs'); const ts=Number(fs.readFileSync('/tmp/worker-heartbeat','utf8')); if(!ts || Date.now()-ts > 60000) process.exit(1);"]
+CMD ["node", "dist/workers/index.js"]

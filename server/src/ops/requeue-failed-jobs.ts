@@ -1,0 +1,259 @@
+import readline from 'node:readline';
+import { Queue } from 'bullmq';
+import { env } from '../config/env.js';
+import {
+  CRON_SCHEDULER_QUEUE,
+  INTEGRITY_CHECK_QUEUE,
+  PDF_GENERATION_QUEUE,
+  TRANSACTIONAL_EMAIL_QUEUE,
+  getBullmqPrefixOption,
+} from '../queues/index.js';
+import { redis } from '../config/redis.js';
+
+export const ALL_QUEUE_NAMES = [
+  PDF_GENERATION_QUEUE,
+  TRANSACTIONAL_EMAIL_QUEUE,
+  CRON_SCHEDULER_QUEUE,
+  INTEGRITY_CHECK_QUEUE,
+] as const;
+
+export interface FailedJobLike {
+  id?: string | number;
+  name: string;
+  attemptsMade: number;
+  failedReason?: string;
+  timestamp: number;
+  finishedOn?: number;
+  retry: () => Promise<void>;
+}
+
+export interface QueueLike {
+  name: string;
+  getFailed: (start?: number, end?: number) => Promise<FailedJobLike[]>;
+  getJob?: (id: string) => Promise<FailedJobLike | undefined>;
+  close?: () => Promise<void>;
+}
+
+export interface SanitizedFailedJobSummary {
+  queue: string;
+  jobId: string;
+  name: string;
+  attemptsMade: number;
+  failedReason: string;
+  timestamp: string;
+}
+
+export function sanitizeFailureReason(reason: string | undefined): string {
+  if (!reason || !reason.trim()) return 'Unknown failure reason';
+  return reason
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[REDACTED_EMAIL]')
+    .replace(/([?&](?:token|key|secret|password|sig|signature|X-Amz-[^=]+)=)[^&\s]+/gi, '$1[REDACTED]')
+    .replace(/\b(?:eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)\b/g, '[REDACTED_JWT]')
+    .replace(/(bearer\s+)[A-Za-z0-9._-]+/gi, '$1[REDACTED]')
+    .replace(/(password|secret|token)\s*[:=]\s*\S+/gi, '$1=[REDACTED]')
+    .slice(0, 240);
+}
+
+export async function listFailedJobs(
+  queues: Record<string, QueueLike>,
+  options: { queue?: string; limit?: number } = {},
+): Promise<SanitizedFailedJobSummary[]> {
+  const limit = Math.max(1, Math.min(options.limit ?? 100, 500));
+  const targetNames = options.queue ? [options.queue] : Object.keys(queues);
+  const items: SanitizedFailedJobSummary[] = [];
+
+  for (const queueName of targetNames) {
+    const queue = queues[queueName];
+    if (!queue) {
+      throw new Error(`Unknown queue "${queueName}". Valid queues: ${Object.keys(queues).join(', ')}`);
+    }
+    const jobs = await queue.getFailed(0, limit - 1);
+    for (const job of jobs) {
+      items.push({
+        queue: queueName,
+        jobId: String(job.id ?? 'unknown'),
+        name: job.name,
+        attemptsMade: job.attemptsMade,
+        failedReason: sanitizeFailureReason(job.failedReason),
+        timestamp: new Date(job.finishedOn || job.timestamp || Date.now()).toISOString(),
+      });
+    }
+  }
+
+  return items;
+}
+
+export async function requeueFailedJobs(
+  queues: Record<string, QueueLike>,
+  options: {
+    queue?: string;
+    jobId?: string;
+    all?: boolean;
+    confirmed: boolean;
+  },
+): Promise<{ requeued: Array<{ queue: string; jobId: string }> }> {
+  if (!options.confirmed) {
+    throw new Error('Requeue operation aborted: explicit confirmation (--confirm) is required.');
+  }
+
+  const requeued: Array<{ queue: string; jobId: string }> = [];
+
+  if (options.jobId) {
+    if (!options.queue) {
+      throw new Error('--queue <name> is required when requeuing a specific --requeue <jobId>.');
+    }
+    const queue = queues[options.queue];
+    if (!queue) {
+      throw new Error(`Unknown queue "${options.queue}".`);
+    }
+    const job = queue.getJob
+      ? await queue.getJob(options.jobId)
+      : (await queue.getFailed(0, 499)).find((j) => String(j.id) === options.jobId);
+    if (!job) {
+      throw new Error(`Failed job "${options.jobId}" not found in queue "${options.queue}".`);
+    }
+    await job.retry();
+    requeued.push({ queue: options.queue, jobId: String(job.id ?? options.jobId) });
+    return { requeued };
+  }
+
+  if (!options.all) {
+    throw new Error('Specify either --requeue <jobId> or --requeue-all.');
+  }
+
+  const targetNames = options.queue ? [options.queue] : Object.keys(queues);
+  for (const queueName of targetNames) {
+    const queue = queues[queueName];
+    if (!queue) {
+      throw new Error(`Unknown queue "${queueName}".`);
+    }
+    const failedJobs = await queue.getFailed(0, 499);
+    for (const job of failedJobs) {
+      await job.retry();
+      requeued.push({ queue: queueName, jobId: String(job.id ?? 'unknown') });
+    }
+  }
+
+  return { requeued };
+}
+
+function createRuntimeQueues(): Record<string, QueueLike> {
+  const prefixOpt = getBullmqPrefixOption();
+  const map: Record<string, QueueLike> = {};
+  for (const queueName of ALL_QUEUE_NAMES) {
+    map[queueName] = new Queue(queueName, {
+      connection: redis,
+      ...prefixOpt,
+    }) as unknown as QueueLike;
+  }
+  return map;
+}
+
+async function promptInteractiveConfirmation(message: string): Promise<boolean> {
+  if (!process.stdin.isTTY) {
+    return false;
+  }
+  const rl = readline.createInterface({
+    input: process.stdin,
+    output: process.stdout,
+  });
+  return new Promise((resolve) => {
+    rl.question(`${message} Type "yes" to proceed: `, (answer) => {
+      rl.close();
+      resolve(answer.trim().toLowerCase() === 'yes');
+    });
+  });
+}
+
+function parseCliArgs(argv: string[]) {
+  const opts: {
+    list: boolean;
+    queue?: string;
+    requeueId?: string;
+    requeueAll: boolean;
+    confirm: boolean;
+    json: boolean;
+    limit: number;
+  } = {
+    list: false,
+    requeueAll: false,
+    confirm: false,
+    json: false,
+    limit: 100,
+  };
+
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === '--list') opts.list = true;
+    else if (arg === '--queue' && argv[i + 1]) opts.queue = argv[++i];
+    else if (arg === '--requeue' && argv[i + 1]) opts.requeueId = argv[++i];
+    else if (arg === '--requeue-all') opts.requeueAll = true;
+    else if (arg === '--confirm' || arg === '--yes') opts.confirm = true;
+    else if (arg === '--json') opts.json = true;
+    else if (arg === '--limit' && argv[i + 1]) opts.limit = Number(argv[++i]) || 100;
+  }
+
+  if (!opts.requeueId && !opts.requeueAll) {
+    opts.list = true;
+  }
+  return opts;
+}
+
+if (typeof require !== 'undefined' && require.main === module) {
+  (async () => {
+    const cli = parseCliArgs(process.argv.slice(2));
+    if (!env.REDIS_URL) {
+      throw new Error('REDIS_URL is required.');
+    }
+    const queues = createRuntimeQueues();
+    try {
+      if (cli.list) {
+        const items = await listFailedJobs(queues, { queue: cli.queue, limit: cli.limit });
+        if (cli.json) {
+          console.log(JSON.stringify({ failedJobs: items, count: items.length }));
+        } else if (items.length === 0) {
+          console.log('[requeue-failed-jobs] No failed jobs across checked queues.');
+        } else {
+          for (const item of items) {
+            console.log(
+              `[${item.queue}] id=${item.jobId} name=${item.name} attempts=${item.attemptsMade} at=${item.timestamp} reason="${item.failedReason}"`,
+            );
+          }
+        }
+        return;
+      }
+
+      let confirmed = cli.confirm;
+      if (!confirmed) {
+        confirmed = await promptInteractiveConfirmation(
+          `Requeue failed job(s) (${cli.requeueId ? `id=${cli.requeueId}` : 'ALL'}${cli.queue ? ` in ${cli.queue}` : ''})?`,
+        );
+      }
+
+      const result = await requeueFailedJobs(queues, {
+        queue: cli.queue,
+        jobId: cli.requeueId,
+        all: cli.requeueAll,
+        confirmed,
+      });
+
+      if (cli.json) {
+        console.log(JSON.stringify(result));
+      } else {
+        console.log(`[requeue-failed-jobs] Requeued ${result.requeued.length} failed job(s).`);
+      }
+    } finally {
+      await Promise.allSettled([
+        ...Object.values(queues).map((q) => q.close?.()),
+        redis.quit(),
+      ]);
+    }
+  })()
+    .then(() => process.exit(0))
+    .catch((err) => {
+      console.error(
+        `[requeue-failed-jobs] Error: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      process.exit(1);
+    });
+}

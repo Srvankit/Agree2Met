@@ -1,16 +1,17 @@
 import { Router, Request, Response } from 'express';
-import { enqueueTransactionalEmail } from '../../queues/index.js';
-import { emailService } from '../../services/email.service.js';
-import { sendSuccess, sendError } from '../../utils/response.js';
+import { enqueueTransactionalEmail } from '../src/queues/index.js';
+import { emailService } from '../src/services/email.service.js';
+import { sendSuccess, sendError } from '../src/utils/response.js';
+import { assertIsolatedTestEnvironment } from './test-guard.js';
 
 const router = Router();
 
-// Dev-only route to enqueue a test email
-router.post('/dev/test-email', async (req: Request, res: Response): Promise<void> => {
-  if (process.env.NODE_ENV === 'production') {
+export async function handleDevTestEmail(req: Request, res: Response): Promise<void> {
+  if (process.env.NODE_ENV !== 'test') {
     sendError(res, 'NOT_FOUND', 'Cannot POST /api/v1/dev/test-email', 404);
     return;
   }
+  assertIsolatedTestEnvironment('dev-test-email-route', process.env);
 
   const { to = 'test.recipient@example.com', subject = 'Agree2Met Verification Email Test' } =
     req.body || {};
@@ -45,6 +46,9 @@ router.post('/dev/test-email', async (req: Request, res: Response): Promise<void
     'Test email successfully enqueued for delivery.',
     200,
   );
-});
+}
+
+// Test-only route excluded from production builds (tsconfig.build.json)
+router.post('/dev/test-email', handleDevTestEmail);
 
 export const devRoutes = router;
