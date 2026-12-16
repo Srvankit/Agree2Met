@@ -12,7 +12,10 @@ RUN --mount=type=cache,target=/root/.npm,sharing=locked npm ci
 COPY client/tsconfig.json client/vite.config.ts ./
 COPY client/public ./public
 COPY client/src ./src
-RUN test "${VITE_APP_MODE}" = "real" && NODE_ENV=production VITE_APP_MODE=real npm run build
+COPY ops/sanitize-runtime-package-json.mjs /tmp/sanitize-runtime-package-json.mjs
+RUN test "${VITE_APP_MODE}" = "real" \
+ && NODE_ENV=production VITE_APP_MODE=real npm run build \
+ && node /tmp/sanitize-runtime-package-json.mjs package.json /tmp/package.runtime.json
 
 FROM ${NODE_IMAGE} AS prod-deps
 WORKDIR /app/client
@@ -58,7 +61,7 @@ COPY --chown=node:node --from=prod-deps /app/client/node_modules ./node_modules
 COPY --chown=node:node --from=build /app/client/dist ./dist
 COPY --chown=node:node client/server-prod.mjs ./server-prod.mjs
 COPY --chown=node:node client/server-prod-utils.mjs ./server-prod-utils.mjs
-COPY --chown=node:node client/package.json ./package.json
+COPY --chown=node:node --from=build /tmp/package.runtime.json ./package.json
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=15s --retries=3 \

@@ -18,7 +18,9 @@ FROM deps AS build
 COPY server/tsconfig.json server/tsconfig.build.json ./
 COPY server/prisma/schema.prisma ./prisma/schema.prisma
 COPY server/src ./src
-RUN npx prisma generate \
+COPY ops/sanitize-runtime-package-json.mjs /tmp/sanitize-runtime-package-json.mjs
+RUN node /tmp/sanitize-runtime-package-json.mjs package.json /tmp/package.runtime.json \
+ && npx prisma generate \
  && npm run build \
  && mkdir -p dist-bundled/ops \
  && npx esbuild dist/server.js --bundle --platform=node --target=node24 --format=cjs --minify --outfile=dist-bundled/server.js \
@@ -76,7 +78,7 @@ COPY --chown=node:node --from=prod-deps /app/server/node_modules ./node_modules
 COPY --chown=node:node --from=build /app/server/dist-bundled ./dist
 COPY --chown=node:node ops/create-initial-owner.mjs ./ops/create-initial-owner.mjs
 COPY --chown=node:node ops/requeue-failed-jobs.mjs ./ops/requeue-failed-jobs.mjs
-COPY --chown=node:node server/package.json ./package.json
+COPY --chown=node:node --from=build /tmp/package.runtime.json ./package.json
 COPY --chown=node:node server/prisma/schema.prisma ./prisma/schema.prisma
 COPY --chown=node:node server/prisma/migrations ./prisma/migrations
 USER node

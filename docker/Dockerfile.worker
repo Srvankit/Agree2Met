@@ -18,7 +18,9 @@ FROM deps AS build
 COPY server/tsconfig.json server/tsconfig.build.json ./
 COPY server/prisma/schema.prisma ./prisma/schema.prisma
 COPY server/src ./src
-RUN npx prisma generate \
+COPY ops/sanitize-runtime-package-json.mjs /tmp/sanitize-runtime-package-json.mjs
+RUN node /tmp/sanitize-runtime-package-json.mjs package.json /tmp/package.runtime.json \
+ && npx prisma generate \
  && npm run build \
  && mkdir -p dist-bundled/workers \
  && npx esbuild dist/workers/index.js --bundle --platform=node --target=node24 --format=cjs --minify --outfile=dist-bundled/workers/index.js \
@@ -76,7 +78,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
            /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn*
 COPY --chown=node:node --from=prod-deps /app/server/node_modules ./node_modules
 COPY --chown=node:node --from=build /app/server/dist-bundled ./dist
-COPY --chown=node:node server/package.json ./package.json
+COPY --chown=node:node --from=build /tmp/package.runtime.json ./package.json
 COPY --chown=node:node server/prisma/schema.prisma ./prisma/schema.prisma
 USER node
 HEALTHCHECK --interval=20s --timeout=5s --start-period=25s --retries=3 \

@@ -63,14 +63,21 @@ for img in "${API_IMAGE}" "${WORKER_IMAGE}" "${CLIENT_IMAGE}"; do
         exit 1
       fi
 
-      if grep -rnE --exclude-dir=node_modules "'"${FORBIDDEN_REGEX}"'" /app; then
-        echo "ERROR: forbidden test-only identifier found outside node_modules in /app"
-        exit 1
-      fi
-      if grep -rnE "'"${FORBIDDEN_REGEX}"'" /app; then
-        echo "ERROR: forbidden test-only identifier found anywhere in /app"
-        exit 1
-      fi
+      scan_forbidden() {
+        scope="$1"
+        shift
+        matches="$(grep -rnEo "$@" "'"${FORBIDDEN_REGEX}"'" /app || true)"
+        if [ -n "${matches}" ]; then
+          matched_ids="$(printf "%s\n" "${matches}" | sed "s/^[^:]*:[0-9]*://" | sort -u | tr "\n" "," | sed "s/,\$//")"
+          matched_files="$(printf "%s\n" "${matches}" | cut -d: -f1 | sort -u | tr "\n" "," | sed "s/,\$//")"
+          echo "ERROR: forbidden test-only identifier(s) [${matched_ids}] found ${scope} in file(s) [${matched_files}]:"
+          printf "%s\n" "${matches}" | head -n 50
+          exit 1
+        fi
+      }
+
+      scan_forbidden "outside node_modules in /app" --exclude-dir=node_modules
+      scan_forbidden "anywhere in /app"
       echo "Filesystem scan CLEAN (0 matches for test-only identifiers)"
     '
 done
