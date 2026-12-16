@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, cleanup } from '@testing-library/react';
+import { render, screen, waitFor, cleanup, fireEvent } from '@testing-library/react';
 import { createRouter, RouterProvider, createMemoryHistory } from '@tanstack/react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { routeTree } from '../routeTree.gen';
@@ -178,6 +178,21 @@ describe('Landing-First Auth Flow & Unified App Mode (Items 1–6)', () => {
       expect(screen.queryByText(/Alex Morgan/i)).not.toBeInTheDocument();
       expect(screen.queryByText(/Studio Collective/i)).not.toBeInTheDocument();
       expect(screen.getByTestId('auth-redirect-reason')).toHaveTextContent(/Please log in to continue/i);
+    });
+
+    it('preserves full deep-link path and query string when redirecting unauthenticated /app/* requests', async () => {
+      vi.stubEnv('VITE_APP_MODE', 'real');
+      vi.spyOn(authService, 'getSession').mockResolvedValue(null);
+
+      const { router } = renderWithRouter('/app/agreements?status=DRAFT');
+
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/login');
+      });
+      expect(router.state.location.search).toMatchObject({
+        redirect: '/app/agreements?status=DRAFT',
+        reason: 'auth_required',
+      });
     });
   });
 
@@ -373,6 +388,38 @@ describe('Landing-First Auth Flow & Unified App Mode (Items 1–6)', () => {
         expect(viewReg.router.state.location.pathname).toBe('/app');
       });
       viewReg.unmount();
+    });
+
+    it('redirects back to deep-link path with query params after signing in from /login', async () => {
+      vi.stubEnv('VITE_APP_MODE', 'real');
+      let authedUser: any = null;
+      vi.spyOn(authService, 'getSession').mockImplementation(async () => authedUser);
+      vi.spyOn(authService, 'getRegistrationMode').mockResolvedValue('open');
+      vi.spyOn(authService, 'getRegistrationConfig').mockResolvedValue({ mode: 'open' } as any);
+      vi.spyOn(authService, 'login').mockImplementation(async () => {
+        authedUser = {
+          id: 'u-real-1',
+          name: 'Alex Morgan',
+          email: 'alex@agree2met.com',
+          role: 'OWNER',
+        };
+        return { user: authedUser } as any;
+      });
+
+      const view = renderWithRouter('/app/agreements?status=DRAFT');
+      await waitFor(() => {
+        expect(view.router.state.location.pathname).toBe('/login');
+      });
+
+      fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'alex@agree2met.com' } });
+      fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Demo@1234' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+      await waitFor(() => {
+        expect(view.router.state.location.pathname).toBe('/app/agreements');
+      });
+      expect(view.router.state.location.search).toMatchObject({ status: 'DRAFT' });
+      view.unmount();
     });
   });
 });

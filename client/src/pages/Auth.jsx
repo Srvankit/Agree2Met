@@ -38,6 +38,9 @@ export function Auth({ mode = 'login' }) {
   const forgot = mode === 'forgot-password';
   const verify = mode === 'verify-email';
 
+  const routerPathname = useRouterState({
+    select: (r) => r.location.pathname || '',
+  });
   const routerSearch = useRouterState({
     select: (r) => {
       if (r.location.searchStr) return r.location.searchStr;
@@ -76,12 +79,21 @@ export function Auth({ mode = 'login' }) {
   const [registrationMode, setRegistrationMode] = useState('open');
   const [reasonNotice, setReasonNotice] = useState('');
 
+  const redirectedAfterAuthRef = useRef(false);
+
   useEffect(() => {
-    if (!sessionChecked || !user) return;
-    if (mode === 'login' || mode === 'register') {
+    if (!sessionChecked || !user) {
+      redirectedAfterAuthRef.current = false;
+      return;
+    }
+    const onAuthRedirectRoute =
+      (mode === 'login' || mode === 'register') &&
+      (routerPathname === '/login' || routerPathname === '/register' || routerPathname === '/auth');
+    if (onAuthRedirectRoute && !redirectedAfterAuthRef.current) {
+      redirectedAfterAuthRef.current = true;
       navigate({ href: getSafeRedirect(), replace: true });
     }
-  }, [sessionChecked, user, mode, routerSearch, navigate]);
+  }, [sessionChecked, user, mode, routerPathname, routerSearch, navigate]);
 
   useEffect(() => {
     setReasonNotice(mode === 'login' ? getReasonBanner() : '');
@@ -217,19 +229,26 @@ export function Auth({ mode = 'login' }) {
         // Login mode
         if (!email || !password) {
           if (!isServiceReal('auth')) {
+            const nextDest = getSafeRedirect();
             await login(email || 'alex@agree2met.com', password || 'Demo@1234');
             toast('Signed in to Agree2Met');
-            navigate({ href: getSafeRedirect(), replace: true });
+            if (!redirectedAfterAuthRef.current) {
+              redirectedAfterAuthRef.current = true;
+              navigate({ href: nextDest, replace: true });
+            }
             return;
           }
           throw new Error('Please enter your email and password.');
         }
 
         try {
+          const nextDest = getSafeRedirect();
           await login(email.trim(), password);
           toast('Signed in to Agree2Met');
-          const nextDest = getSafeRedirect();
-          navigate({ href: nextDest, replace: true });
+          if (!redirectedAfterAuthRef.current) {
+            redirectedAfterAuthRef.current = true;
+            navigate({ href: nextDest, replace: true });
+          }
         } catch (loginErr) {
           if (loginErr?.code === 'EMAIL_NOT_VERIFIED') {
             setShowResendBtn(true);
@@ -277,9 +296,13 @@ export function Auth({ mode = 'login' }) {
       if (typeof switchRole === 'function') {
         switchRole(presetRole);
       }
+      const nextDest = getSafeRedirect();
       await login('alex@agree2met.com', 'Demo@1234');
       toast(`Signed in to demo workspace as ${presetRole}`);
-      navigate({ href: getSafeRedirect(), replace: true });
+      if (!redirectedAfterAuthRef.current) {
+        redirectedAfterAuthRef.current = true;
+        navigate({ href: nextDest, replace: true });
+      }
     } catch (e) {
       setError(e?.message || 'Unable to launch demo session.');
     } finally {

@@ -50,6 +50,9 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   const locationHref = useRouterState({
     select: (state) => state.location.href || state.location.pathname || '/app',
   });
+  const locationPathname = useRouterState({
+    select: (state) => state.location.pathname || '',
+  });
   const redirectedRef = useRef(false);
 
   useEffect(() => {
@@ -57,7 +60,14 @@ export function RequireAuth({ children }: { children: ReactNode }) {
       redirectedRef.current = false;
       return;
     }
-    if (!sessionChecked || loggingOut || redirectedRef.current) {
+    if (
+      !sessionChecked ||
+      loggingOut ||
+      redirectedRef.current ||
+      locationPathname.startsWith('/login') ||
+      locationPathname.startsWith('/register') ||
+      locationPathname.startsWith('/auth')
+    ) {
       return;
     }
 
@@ -72,7 +82,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
       } as any,
       replace: true,
     });
-  }, [user, sessionChecked, loggingOut, sessionExpired, locationHref, navigate]);
+  }, [user, sessionChecked, loggingOut, sessionExpired, locationHref, locationPathname, navigate]);
 
   if (!sessionChecked) {
     return (
