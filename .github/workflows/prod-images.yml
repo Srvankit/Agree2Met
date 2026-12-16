@@ -57,14 +57,14 @@ jobs:
           fetch-depth: 0
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@b5ca514318bd6ebac0fb2aedd5d36ec1b1923cb5 # v3.7.1
+        uses: docker/setup-buildx-action@c47758b77c9736f4b2ef4073d4d51994fabfe349 # v3.7.1
 
       - name: Mark API build start time
         shell: bash
         run: echo "API_BUILD_START=$(date -u +%s)" >> "$GITHUB_ENV"
 
       - name: Build agree2met-api image (layered)
-        uses: docker/build-push-action@4f58ea79222b3b96d48e0a699fbc2b4f9719372c # v6.10.0
+        uses: docker/build-push-action@48aba3b46d1b1fec4febb7c5d0c644b249a11355 # v6.10.0
         with:
           context: .
           file: docker/Dockerfile.api
@@ -84,7 +84,7 @@ jobs:
           echo "WORKER_BUILD_START=${now}" >> "$GITHUB_ENV"
 
       - name: Build agree2met-worker image (layered)
-        uses: docker/build-push-action@4f58ea79222b3b96d48e0a699fbc2b4f9719372c # v6.10.0
+        uses: docker/build-push-action@48aba3b46d1b1fec4febb7c5d0c644b249a11355 # v6.10.0
         with:
           context: .
           file: docker/Dockerfile.worker
@@ -104,7 +104,7 @@ jobs:
           echo "CLIENT_BUILD_START=${now}" >> "$GITHUB_ENV"
 
       - name: Build agree2met-client image (layered)
-        uses: docker/build-push-action@4f58ea79222b3b96d48e0a699fbc2b4f9719372c # v6.10.0
+        uses: docker/build-push-action@48aba3b46d1b1fec4febb7c5d0c644b249a11355 # v6.10.0
         with:
           context: .
           file: docker/Dockerfile.client
@@ -170,7 +170,7 @@ jobs:
         run: bash ops/ci/verify-images.sh
 
       - name: Trivy scan (agree2met-api — fail on fixable HIGH/CRITICAL)
-        uses: aquasecurity/trivy-action@162529949633e6f9829437299a4c84db239f1c7d # 0.35.0
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
         with:
           image-ref: ${{ env.API_IMAGE }}
           format: sarif
@@ -180,7 +180,7 @@ jobs:
           exit-code: '1'
 
       - name: Trivy scan (agree2met-worker — fail on fixable HIGH/CRITICAL)
-        uses: aquasecurity/trivy-action@162529949633e6f9829437299a4c84db239f1c7d # 0.35.0
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
         with:
           image-ref: ${{ env.WORKER_IMAGE }}
           format: sarif
@@ -190,7 +190,7 @@ jobs:
           exit-code: '1'
 
       - name: Trivy scan (agree2met-client — fail on fixable HIGH/CRITICAL)
-        uses: aquasecurity/trivy-action@162529949633e6f9829437299a4c84db239f1c7d # 0.35.0
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
         with:
           image-ref: ${{ env.CLIENT_IMAGE }}
           format: sarif
@@ -266,7 +266,7 @@ jobs:
 
       - name: Upload Trivy SARIF to GitHub Security (public repositories)
         if: always() && github.event.repository.private == false && hashFiles('trivy-api.sarif') != ''
-        uses: github/codeql-action/upload-sarif@66247201bfe02eb14244222f5540306103328e23
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           sarif_file: trivy-api.sarif
           category: trivy-api
