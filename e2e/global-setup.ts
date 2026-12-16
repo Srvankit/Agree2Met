@@ -40,6 +40,8 @@ function loadIsolatedE2eEnv() {
     AI_PROVIDER: 'fake',
     AI_MODEL: 'fake-e2e-model',
     RATE_LIMIT_MAX: '2000',
+    REGISTRATION_MODE: merged.REGISTRATION_MODE || 'open',
+    OPS_TOKEN: merged.OPS_TOKEN || 'agree2met_e2e_test_only_ops_token_min_32_chars',
   };
 }
 
