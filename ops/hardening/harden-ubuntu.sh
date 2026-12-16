@@ -146,7 +146,7 @@ if [[ ! -f /swapfile ]]; then
   chmod 600 /swapfile
   mkswap /swapfile
 fi
-if ! swapon --show | grep -q '/swapfile'; then
+if ! grep -q '/swapfile' < <(swapon --show); then
   swapon /swapfile
 fi
 if ! grep -q '^/swapfile ' /etc/fstab; then
