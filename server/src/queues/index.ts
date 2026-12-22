@@ -1,4 +1,10 @@
 import { Queue, JobsOptions } from 'bullmq';
+import {
+  PDF_GENERATION_QUEUE,
+  TRANSACTIONAL_EMAIL_QUEUE,
+  CRON_SCHEDULER_QUEUE,
+  INTEGRITY_CHECK_QUEUE,
+} from './names.js';
 import { redis } from '../config/redis.js';
 import { env } from '../config/env.js';
 import { logger } from '../utils/logger.js';
@@ -10,10 +16,7 @@ export function getBullmqPrefixOption(): { prefix?: string } {
   return sanitized ? { prefix: sanitized } : {};
 }
 
-export const PDF_GENERATION_QUEUE = 'pdf-generation-queue';
-export const TRANSACTIONAL_EMAIL_QUEUE = 'transactional-email-queue';
-export const CRON_SCHEDULER_QUEUE = 'cron-scheduler-queue';
-export const INTEGRITY_CHECK_QUEUE = 'integrity-check-queue';
+export * from './names.js';
 
 export const pdfGenerationQueue = new Queue(PDF_GENERATION_QUEUE, {
   connection: redis,
