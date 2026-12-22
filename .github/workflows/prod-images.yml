@@ -256,28 +256,7 @@ jobs:
       - name: Summarize security scans into Job Summary
         if: always()
         shell: bash
-        run: |
-          node -e '
-            const fs = require("node:fs");
-            const files = [
-              "trivy-api.sarif",
-              "trivy-worker.sarif",
-              "trivy-client.sarif",
-              "ci-reports/gitleaks.sarif",
-              "ci-reports/osv-scanner.sarif",
-            ];
-            const rows = ["", "### Security Scan Results", "", "| Scan | Report File | Finding Count |", "|---|---|---:|"];
-            for (const f of files) {
-              if (!fs.existsSync(f)) {
-                rows.push(`| ${f} | missing | N/A |`);
-                continue;
-              }
-              const doc = JSON.parse(fs.readFileSync(f, "utf8"));
-              const count = (doc.runs || []).reduce((acc, r) => acc + ((r.results || []).length), 0);
-              rows.push(`| ${f} | present | ${count} |`);
-            }
-            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, rows.join("\n") + "\n");
-          '
+        run: node ops/ci/summarize-security-sarif.mjs
 
       - name: Upload SARIF reports artifact
         if: always()

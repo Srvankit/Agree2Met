@@ -568,8 +568,8 @@ describe('Sub-Phase 8B/8C/8D — Notifications, Reminders, Workers & REST APIs I
 
     // Cron repeatable schedules check
     await registerCronSchedules();
-    const repeatables = await cronSchedulerQueue.getRepeatableJobs();
-    expect(repeatables.map((r) => r.name)).toEqual(
+    const schedulers = await cronSchedulerQueue.getJobSchedulers();
+    expect(schedulers.map((r) => r.name)).toEqual(
       expect.arrayContaining(['process-due-reminders', 'sweep-deferred-notifications', 'purge-old-notifications'])
     );
 

@@ -38,7 +38,7 @@
     "@google/genai": "^3.7.0",
     "@prisma/client": "^5.22.0",
     "argon2": "^0.45.2",
-    "bullmq": "^5.41.0",
+    "bullmq": "^6.9.0",
     "busboy": "^1.6.0",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",

@@ -42,7 +42,7 @@ RUN --mount=type=cache,target=/root/.npm,sharing=locked \
       node_modules/@prisma/fetch-engine node_modules/chromium-bidi \
       node_modules/pdf-lib node_modules/@pdf-lib \
       node_modules/@aws-sdk node_modules/@smithy node_modules/@google \
-      node_modules/bullmq node_modules/luxon node_modules/nodemailer \
+      node_modules/bullmq node_modules/cron-parser node_modules/luxon node_modules/nodemailer \
       node_modules/zod node_modules/protobufjs node_modules/yauzl \
       node_modules/express node_modules/helmet node_modules/cors \
       node_modules/ioredis node_modules/cookie-parser node_modules/busboy \
