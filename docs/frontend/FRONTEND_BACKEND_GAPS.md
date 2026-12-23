@@ -88,3 +88,13 @@
 - `server/src/services/signing.service.ts:1325` strictly enforces `sigReq.agreement.status === 'COMPLETED'` before issuing a presigned download URL, and line 1330 requires `documentType: 'EXECUTED_PDF', status: 'READY'`.
 - `openSigning` (`signing.service.ts:349`) already returns `status: sigReq.agreement.status` and `finalizingDocument: sigReq.agreement.status === 'COMPLETED' && !readyExecutedDoc`.
 - **No backend defect found here.** The premature `Download Executed PDF` button was purely a frontend mapping/rendering bug in `client/src/services/signingService.ts` and `client/src/pages/Signing.jsx` — fixed in UI Phase 1.
+
+---
+
+## Gap 5 — Dashboard & Analytics Gaps (Verified in UI Phase 4)
+
+- **`GET /dashboard/stats` (`server/src/services/dashboard.service.ts`):** Does not return `draft`, `rejected`, or `cancelled` counts individually. Phase 4 derives `draft` strictly from `GET /analytics/overview`'s `statusDistribution` rather than fabricating or omitting it.
+- **`GET /dashboard/recent`:** Omits `updatedAt` and `totalAmount`. Phase 4 displays the verified `createdAt` timestamp column accurately instead of mislabelling it *Last updated*, and removes legacy hardcoded `value: 25000` / `deadline: '2026-12-31'`.
+- **`GET /dashboard/deadlines`:** Filters strictly `expiration_date >= CURRENT_DATE`, so overdue active agreements are not returned separately in this endpoint.
+- **`GET /dashboard/activity`:** Returns organization-level activity; does not provide a dedicated *assigned to current user* pending-action queue endpoint.
+- **No backend code modified during UI Phase 4.** The `getCategoryTemplateClauses(categoryId)` tenant-isolation gap (Gap 3) remains tracked as a production release blocker.

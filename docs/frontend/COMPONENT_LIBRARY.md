@@ -81,3 +81,12 @@ Full architecture and route matrix: [`PUBLIC_WEBSITE_ARCHITECTURE.md`](file:///c
 
 - **`client/src/components/marketing/`:** `MarketingHeader`, `MarketingFooter`, `SectionHeading`, `ProductPreview`, `FeatureShowcase`, `WorkflowSection`, `AiWorkspaceSection`, `SecuritySection`, `SolutionsSection`, `FAQSection`, `FinalCTA`.
 - **`client/src/components/auth/`:** `AuthLayout` (split-screen editorial desktop + single-column mobile with theme toggle), `AuthFormField`, `PasswordField` (inline visibility toggle inside input border).
+
+---
+
+## 7. Dashboard & Analytics Components (`UI Phase 4`)
+
+Full architecture and data-source matrix: [`DASHBOARD_ANALYTICS_ARCHITECTURE.md`](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/DASHBOARD_ANALYTICS_ARCHITECTURE.md), [`DASHBOARD_DATA_SOURCE_MATRIX.md`](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/DASHBOARD_DATA_SOURCE_MATRIX.md).
+
+- **`client/src/components/dashboard/`:** `MetricCard`, `ActivityTrendChart` (Recharts linear `AreaChart`), `StatusDistributionChart` (Recharts `PieChart` donut), `CategoryVolumeChart`, `NeedsAttentionPanel`, `RecentAgreementsPanel`, `UpcomingDeadlinesPanel`, `LatestActivityPanel`, `QuickActionsStrip`.
+- **Shared hooks/helpers:** `useDashboardData.ts`, `analyticsHelpers.ts`, and unified user+org scoped `queryKeys.dashboard.stats` shared with `useSidebarAgreementsCount`.
