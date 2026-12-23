@@ -31,7 +31,7 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
           type="search"
           value={value}
           className={cn(
-            'h-9 w-full min-w-0 rounded-md border border-border bg-surface pl-9 pr-8 text-[13px] text-foreground placeholder:text-muted-foreground shadow-[var(--shadow-xs)] transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:border-transparent disabled:cursor-not-allowed disabled:opacity-50',
+            'h-9 w-full min-w-0 rounded-md border border-border bg-surface pl-9 pr-8 text-[13px] text-foreground placeholder:text-muted-foreground shadow-[var(--shadow-xs)] transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:border-transparent disabled:cursor-not-allowed disabled:opacity-50 [&::-webkit-search-cancel-button]:hidden',
             shortcut && !hasValue && 'pr-14',
             className,
           )}

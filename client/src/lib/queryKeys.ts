@@ -18,6 +18,22 @@ export const queryKeys = {
   },
   agreements: {
     all: (orgId?: string | null) => ['agreements', orgId || 'none'] as const,
+    list: (
+      userId?: string | null,
+      orgId?: string | null,
+      params: Record<string, unknown> = {},
+    ) => ['agreements', orgId || 'none', userId || 'anon', 'list', params] as const,
+    categories: (orgId?: string | null) => ['agreements', orgId || 'none', 'categories'] as const,
+  },
+  documents: {
+    all: (orgId?: string | null) => ['documents', orgId || 'none'] as const,
+    library: (
+      userId?: string | null,
+      orgId?: string | null,
+      params: Record<string, unknown> = {},
+    ) => ['documents', orgId || 'none', userId || 'anon', 'library', params] as const,
+    storageUsage: (userId?: string | null, orgId?: string | null) =>
+      ['documents', orgId || 'none', userId || 'anon', 'storage-usage'] as const,
   },
   dashboard: {
     all: (userId?: string | null, orgId?: string | null) =>
