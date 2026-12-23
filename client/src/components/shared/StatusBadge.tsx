@@ -63,6 +63,7 @@ export interface StatusBadgeProps {
   size?: 'sm' | 'md';
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function normalizeStatusKey(status?: string | null): string {
   return String(status || 'DRAFT')
     .trim()

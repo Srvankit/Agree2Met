@@ -23,6 +23,7 @@ import type { WorkspaceOption } from './WorkspaceSelector';
 
 export { Logo };
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const navItems = ALL_NAV_ITEMS.map((item) => [item.label, item.key, item.icon] as const);
 
 export function AppLink({ page, children, ...props }: { page: string; children: ReactNode; [k: string]: any }) {
