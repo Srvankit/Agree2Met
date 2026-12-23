@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, cleanup, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, cleanup, fireEvent, within } from '@testing-library/react';
 import { createRouter, RouterProvider, createMemoryHistory } from '@tanstack/react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { routeTree } from '../routeTree.gen';
@@ -292,7 +292,7 @@ describe('Landing-First Auth Flow & Unified App Mode (Items 1–6)', () => {
       vi.spyOn(authService, 'getRegistrationMode').mockResolvedValue('open');
       const landingOpen = renderWithRouter('/');
       await waitFor(() => {
-        expect(screen.getByRole('link', { name: /Create account/i })).toBeInTheDocument();
+        expect(screen.getAllByRole('link', { name: /Create account/i }).length).toBeGreaterThanOrEqual(1);
       });
       landingOpen.unmount();
     });
@@ -311,18 +311,19 @@ describe('Landing-First Auth Flow & Unified App Mode (Items 1–6)', () => {
           /Clear agreements, from first draft to signature/i,
         );
       });
-      expect(screen.getByRole('banner')).toBeInTheDocument();
+      const header = screen.getByRole('banner');
+      expect(header).toBeInTheDocument();
       expect(screen.getByRole('main')).toBeInTheDocument();
       expect(screen.getByRole('contentinfo')).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: 'Features' })).toHaveAttribute('href', '#features');
-      expect(screen.getByRole('link', { name: 'How it works' })).toHaveAttribute('href', '#how-it-works');
-      expect(screen.getByRole('link', { name: 'Security' })).toHaveAttribute('href', '#security');
-      expect(screen.getByRole('link', { name: 'FAQ' })).toHaveAttribute('href', '#faq');
-      expect(screen.getByText(/AI assistant \(Optional\)/i)).toBeInTheDocument();
+      expect(within(header).getByRole('link', { name: 'Features' })).toHaveAttribute('href', '#features');
+      expect(within(header).getByRole('link', { name: 'How it works' })).toHaveAttribute('href', '#how-it-works');
+      expect(within(header).getByRole('link', { name: 'Security' })).toHaveAttribute('href', '#security');
+      expect(within(header).getByRole('link', { name: 'FAQ' })).toHaveAttribute('href', '#faq');
+      expect(screen.getAllByText(/AI assistant \(Optional\)/i).length).toBeGreaterThanOrEqual(1);
       expect(screen.getAllByText(/Agree2Met · Beta/i).length).toBeGreaterThanOrEqual(1);
       expect(document.body.textContent).not.toMatch(/eIDAS|ESIGN|UETA|SOC\s*2/i);
       expect(screen.queryByRole('link', { name: /Go to dashboard/i })).not.toBeInTheDocument();
-      expect(screen.getByRole('link', { name: /Get started/i })).toHaveAttribute('href', '/register');
+      expect(within(header).getByRole('link', { name: /Get started/i })).toHaveAttribute('href', '/register');
       outView.unmount();
 
       // Logged in on / MUST stay on / and show "Go to dashboard"

@@ -72,3 +72,12 @@
 3. Use `StatusBadge` for both agreement lifecycle and document/attachment scan states.
 4. Keep shell/server-state query keys scoped by `userId` and `orgId` via `queryKeys`.
 5. Never introduce inline `<script>` tags in `__root.tsx` (strict SSR CSP verified by `server-prod-csp.test.ts`).
+
+---
+
+## 6. Public Website, Auth & Onboarding Components (`UI Phase 3`)
+
+Full architecture and route matrix: [`PUBLIC_WEBSITE_ARCHITECTURE.md`](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/PUBLIC_WEBSITE_ARCHITECTURE.md).
+
+- **`client/src/components/marketing/`:** `MarketingHeader`, `MarketingFooter`, `SectionHeading`, `ProductPreview`, `FeatureShowcase`, `WorkflowSection`, `AiWorkspaceSection`, `SecuritySection`, `SolutionsSection`, `FAQSection`, `FinalCTA`.
+- **`client/src/components/auth/`:** `AuthLayout` (split-screen editorial desktop + single-column mobile with theme toggle), `AuthFormField`, `PasswordField` (inline visibility toggle inside input border).
