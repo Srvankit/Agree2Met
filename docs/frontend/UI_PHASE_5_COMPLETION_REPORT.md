@@ -122,7 +122,9 @@ Plus recaptured Phase 4 [`docs/frontend/screenshots/phase4/15-dashboard-error-st
 ## 12. Newly Discovered Gaps & Remaining Blockers
 
 - Added Gap 6 to [FRONTEND_BACKEND_GAPS.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/FRONTEND_BACKEND_GAPS.md) (no `party`/`owner` filter, no `totalAmount` sort, no folders/tags/favorites/version trees on library).
-- Legacy E2E note for UI Phase 10: `e2e/workflows-agreements-docs.spec.ts:180` queries `tbody details[open]` instead of the upgraded Radix `DropdownMenu`.
+- Legacy E2E selector **fixed in Phase 6 preflight** (`e2e/workflows-agreements-docs.spec.ts` updated from `tbody details[open]` / `input[type="checkbox"]` to Radix `DropdownMenu` `Actions for` + `menuitem` + `[role="checkbox"]` + `alertdialog` confirmation).
+- Single-worker Phase 6 preflight (`npx vitest run --maxWorkers=1`): **`Test Files 27 passed (27), Tests 233 passed (233)`** (`64.48s`, `VITEST_EXIT=0`).
+- Verified `client/public/pdf.worker.min.mjs` exists and `server/src/services/attachment.service.ts` Busboy multipart upload matches `attachmentsService.uploadAttachment` (`field: 'file'`, atomic scan & S3 persistence).
 - Existing production release blocker (unchanged): `getCategoryTemplateClauses(categoryId)` tenant-isolation check in `server/`.
 - Live real-mode backend verification pending Docker Desktop startup.
 
