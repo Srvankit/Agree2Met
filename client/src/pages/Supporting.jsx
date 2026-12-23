@@ -35,6 +35,7 @@ import {
 } from '../components/demo/ui';
 import { AgreementLink } from '../components/demo/Shell';
 import { AttachmentPreviewModal } from '../components/demo/AttachmentPreviewModal';
+import { ConfirmDialog } from '../components/shared/ConfirmDialog';
 import { ActivityChart, CategoryBars, StatusDonut } from '../components/demo/Charts';
 import { attachmentsService } from '../services/attachmentsService';
 import { stats, download, documentText, dateLabel } from '../services/mock';
@@ -97,6 +98,8 @@ export function Supporting({ page }) {
   const [libPreviewOpen, setLibPreviewOpen] = useState(false);
   const [libPreviewAtt, setLibPreviewAtt] = useState(null);
   const [libPreviewUrl, setLibPreviewUrl] = useState('');
+  const [pendingConfirm, setPendingConfirm] = useState(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   const rows = data.agreements.filter((a) => a.org === data.org && !a.archived);
 
@@ -342,9 +345,7 @@ export function Supporting({ page }) {
     }
   }
 
-  async function handleRemoveMember(memberId, memberName) {
-    if (!confirm(`Remove ${memberName} from the team?`)) return;
-
+  async function executeRemoveMember(memberId) {
     if (isOrgReal) {
       try {
         await organizationsService.removeMember(data.org || 'default', memberId);
@@ -360,6 +361,15 @@ export function Supporting({ page }) {
       }));
       toast('Member removed');
     }
+  }
+
+  function handleRemoveMember(memberId, memberName) {
+    setPendingConfirm({
+      title: 'Remove team member?',
+      description: `Remove ${memberName} from the team? They will lose access to this workspace.`,
+      confirmLabel: 'Remove member',
+      onConfirm: () => executeRemoveMember(memberId),
+    });
   }
 
   function moveMonth(direction) {
@@ -728,13 +738,18 @@ export function Supporting({ page }) {
                         icon={Trash2}
                         label={`Delete ${category}`}
                         onClick={() => {
-                          if (confirm(`Delete the ${category} category? Existing agreements will not change.`)) {
-                            update((d) => ({
-                              ...d,
-                              categories: d.categories.filter((c) => c !== category),
-                            }));
-                            toast('Category deleted');
-                          }
+                          setPendingConfirm({
+                            title: 'Delete category?',
+                            description: `Delete the ${category} category? Existing agreements will not change.`,
+                            confirmLabel: 'Delete category',
+                            onConfirm: () => {
+                              update((d) => ({
+                                ...d,
+                                categories: d.categories.filter((c) => c !== category),
+                              }));
+                              toast('Category deleted');
+                            },
+                          });
                         }}
                       />
                     </div>
@@ -1271,6 +1286,27 @@ export function Supporting({ page }) {
             }
           } catch (err) {
             toast(err.message || 'Download failed');
+          }
+        }}
+      />
+      <ConfirmDialog
+        open={Boolean(pendingConfirm)}
+        onOpenChange={(isOpen) => {
+          if (!isOpen && !confirmBusy) setPendingConfirm(null);
+        }}
+        title={pendingConfirm?.title || ''}
+        description={pendingConfirm?.description || ''}
+        confirmLabel={pendingConfirm?.confirmLabel || 'Confirm'}
+        variant="destructive"
+        loading={confirmBusy}
+        onConfirm={async () => {
+          if (!pendingConfirm) return;
+          setConfirmBusy(true);
+          try {
+            await pendingConfirm.onConfirm();
+          } finally {
+            setConfirmBusy(false);
+            setPendingConfirm(null);
           }
         }}
       />

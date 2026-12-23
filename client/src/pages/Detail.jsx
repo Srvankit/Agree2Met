@@ -39,6 +39,7 @@ import {
 import { AgreementActions } from '../components/demo/AgreementTable';
 import { Document } from '../components/demo/Document';
 import { AttachmentPreviewModal } from '../components/demo/AttachmentPreviewModal';
+import { ConfirmDialog } from '../components/shared/ConfirmDialog';
 import { AppLink } from '../components/demo/Shell';
 import { validActions, canEdit, canWrite } from '../domain/lifecycle';
 import { money, dateLabel, download as mockDownload, documentText, verifyAudit } from '../services/mock';
@@ -90,6 +91,7 @@ export function Detail({ id }) {
   const [cancelingInProgress, setCancelingInProgress] = useState(false);
   const [resendingPartyId, setResendingPartyId] = useState(null);
   const [revokingPartyId, setRevokingPartyId] = useState(null);
+  const [revokeTarget, setRevokeTarget] = useState(null);
   const [pdfBusy, setPdfBusy] = useState(false);
 
   // Phase 8 Reminders state
@@ -1065,20 +1067,7 @@ export function Detail({ id }) {
                         <Button
                           variant="danger"
                           disabled={busy || revokingPartyId === partyId}
-                          onClick={async () => {
-                            if (!confirm(`Revoke invitation for ${p.name}? They will no longer be able to sign.`)) return;
-                            setRevokingPartyId(partyId);
-                            try {
-                              await agreementsService.revokeInvitation(id, partyId, data.org);
-                              toast(`Invitation revoked for ${p.name}`);
-                              await loadSigningStatus();
-                              await loadRealDetail();
-                            } catch (err) {
-                              toast(err.message || 'Failed to revoke invitation');
-                            } finally {
-                              setRevokingPartyId(null);
-                            }
-                          }}
+                          onClick={() => setRevokeTarget({ partyId, name: p.name })}
                         >
                           {revokingPartyId === partyId ? 'Revoking…' : 'Revoke'}
                         </Button>
@@ -2269,6 +2258,37 @@ export function Detail({ id }) {
             window.open(dl.downloadUrl, '_blank', 'noopener,noreferrer');
           } catch (err) {
             toast(err?.message || 'Download unavailable');
+          }
+        }}
+      />
+      <ConfirmDialog
+        open={Boolean(revokeTarget)}
+        onOpenChange={(isOpen) => {
+          if (!isOpen && !revokingPartyId) setRevokeTarget(null);
+        }}
+        title="Revoke signing invitation?"
+        description={
+          revokeTarget
+            ? `Revoke invitation for ${revokeTarget.name}? They will no longer be able to sign this agreement.`
+            : ''
+        }
+        confirmLabel="Revoke invitation"
+        variant="destructive"
+        loading={Boolean(revokingPartyId)}
+        onConfirm={async () => {
+          if (!revokeTarget) return;
+          const { partyId, name: targetName } = revokeTarget;
+          setRevokingPartyId(partyId);
+          try {
+            await agreementsService.revokeInvitation(id, partyId, data.org);
+            toast(`Invitation revoked for ${targetName}`);
+            await loadSigningStatus();
+            await loadRealDetail();
+            setRevokeTarget(null);
+          } catch (err) {
+            toast(err.message || 'Failed to revoke invitation');
+          } finally {
+            setRevokingPartyId(null);
           }
         }}
       />

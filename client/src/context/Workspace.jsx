@@ -9,7 +9,11 @@ import { resetSessionExpiredFlag } from '../services/api';
 import { transition } from '../domain/lifecycle';
 import { aiService } from '../services/aiService';
 import { notificationsService } from '../services/notificationsService';
-import { uiStyles, IconButton } from '../components/demo/ui';
+import {
+  readStoredThemePreference,
+  applyThemeToDocument,
+  persistThemePreference,
+} from '../lib/theme';
 import { X, CheckCircle2 } from 'lucide-react';
 
 const Context = createContext(null);
@@ -83,7 +87,7 @@ export function WorkspaceProvider({ children }) {
   useEffect(() => {
     let active = true;
     try {
-      setThemeState(localStorage.getItem('agree2met-theme') ?? 'system');
+      setThemeState(readStoredThemePreference());
       if (isRealMode()) {
         clearDemoStorage();
         setData(createEmptyRealWorkspace());
@@ -152,18 +156,14 @@ export function WorkspaceProvider({ children }) {
   useEffect(() => {
     if (!ready) return;
     const apply = () => {
-      document.documentElement.dataset.theme =
-        theme === 'system'
-          ? matchMedia('(prefers-color-scheme:dark)').matches
-            ? 'dark'
-            : 'light'
-          : theme;
+      applyThemeToDocument(theme);
     };
     apply();
-    try {
-      localStorage.setItem('agree2met-theme', theme);
-    } catch {}
-    const m = matchMedia('(prefers-color-scheme:dark)');
+    persistThemePreference(theme);
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return undefined;
+    }
+    const m = window.matchMedia('(prefers-color-scheme: dark)');
     m.addEventListener('change', apply);
     return () => m.removeEventListener('change', apply);
   }, [theme, ready]);
@@ -249,6 +249,7 @@ export function WorkspaceProvider({ children }) {
     }
     aiService.clearCache();
     notificationsService.clearCache();
+    query.removeQueries({ predicate: (q) => q.queryKey[0] === 'shell' });
     await query.invalidateQueries();
   }
 
@@ -354,10 +355,22 @@ export function WorkspaceProvider({ children }) {
     >
       {children}
       {toast && (
-        <div role="status" aria-live="polite" aria-atomic="true" className={uiStyles.toast}>
-          <CheckCircle2 size={18} />
-          {toast}
-          <IconButton icon={X} label="Dismiss" onClick={() => setToast('')} />
+        <div
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          className="fixed bottom-4 right-4 z-[var(--z-toast)] flex max-w-[min(420px,calc(100vw-32px))] items-center gap-2.5 rounded-lg border border-[var(--toast-border)] bg-[var(--toast-bg)] px-3.5 py-2.5 text-[13px] font-medium text-[var(--toast-fg)] shadow-[var(--shadow-lg)] max-sm:bottom-3 max-sm:left-3 max-sm:right-3 max-sm:max-w-none"
+        >
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--success)]" aria-hidden="true" />
+          <span className="flex-1 leading-snug">{toast}</span>
+          <button
+            type="button"
+            aria-label="Dismiss"
+            onClick={() => setToast('')}
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[var(--toast-fg)]/80 hover:bg-white/10 hover:text-[var(--toast-fg)] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-white/60"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
         </div>
       )}
     </Context.Provider>
