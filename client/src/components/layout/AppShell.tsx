@@ -365,11 +365,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                 variant="outline"
                 size="sm"
                 onClick={() => setCommandOpen(true)}
-                aria-label="Search workspace"
                 className="h-8 w-8 px-0 sm:w-auto sm:min-w-[190px] lg:min-w-[230px] sm:justify-start sm:px-2.5 text-muted-foreground font-normal bg-subtle/50 border-border hover:bg-subtle hover:text-foreground"
               >
                 <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span className="hidden sm:inline flex-1 text-left text-xs">
+                <span className="sr-only sm:not-sr-only flex-1 text-left text-xs">
                   Search anything…
                 </span>
                 <kbd

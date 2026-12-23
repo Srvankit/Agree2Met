@@ -29,11 +29,9 @@ export function useSidebarAgreementsCount(params: {
   const shouldFetchReal = Boolean(isRealSession && orgId && dashboardService.isReal());
 
   const query = useQuery({
-    queryKey: queryKeys.shell.agreementsCount(userId, orgId),
-    queryFn: async () => {
-      const stats = await dashboardService.getStats(orgId || undefined);
-      return typeof stats?.total === 'number' ? stats.total : null;
-    },
+    queryKey: queryKeys.dashboard.stats(userId, orgId),
+    queryFn: () => dashboardService.getStats(orgId || undefined),
+    select: (stats) => (typeof stats?.total === 'number' ? stats.total : null),
     enabled: shouldFetchReal,
     staleTime: 60_000,
     retry: 1,

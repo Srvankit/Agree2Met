@@ -8,7 +8,7 @@ export const queryKeys = {
     all: (userId?: string | null, orgId?: string | null) =>
       ['shell', userId || 'anon', orgId || 'none'] as const,
     agreementsCount: (userId?: string | null, orgId?: string | null) =>
-      ['shell', userId || 'anon', orgId || 'none', 'agreements-count'] as const,
+      ['dashboard', userId || 'anon', orgId || 'none', 'stats'] as const,
     notificationsPreview: (userId?: string | null, orgId?: string | null) =>
       ['shell', userId || 'anon', orgId || 'none', 'notifications-preview'] as const,
     commandSearch: (userId?: string | null, orgId?: string | null, query = '') =>
@@ -20,9 +20,34 @@ export const queryKeys = {
     all: (orgId?: string | null) => ['agreements', orgId || 'none'] as const,
   },
   dashboard: {
-    all: (orgId?: string | null) => ['dashboard', orgId || 'none'] as const,
+    all: (userId?: string | null, orgId?: string | null) =>
+      ['dashboard', userId || 'anon', orgId || 'none'] as const,
+    stats: (userId?: string | null, orgId?: string | null) =>
+      ['dashboard', userId || 'anon', orgId || 'none', 'stats'] as const,
+    deadlines: (userId?: string | null, orgId?: string | null, days = 30) =>
+      ['dashboard', userId || 'anon', orgId || 'none', 'deadlines', days] as const,
+    recent: (userId?: string | null, orgId?: string | null, limit = 6) =>
+      ['dashboard', userId || 'anon', orgId || 'none', 'recent', limit] as const,
+    activity: (userId?: string | null, orgId?: string | null, limit = 8) =>
+      ['dashboard', userId || 'anon', orgId || 'none', 'activity', limit] as const,
   },
   analytics: {
-    all: (orgId?: string | null) => ['analytics', orgId || 'none'] as const,
+    all: (userId?: string | null, orgId?: string | null) =>
+      ['analytics', userId || 'anon', orgId || 'none'] as const,
+    overview: (
+      userId?: string | null,
+      orgId?: string | null,
+      params: { from?: string; to?: string; granularity?: string; timezone?: string } = {},
+    ) =>
+      [
+        'analytics',
+        userId || 'anon',
+        orgId || 'none',
+        'overview',
+        params.granularity || 'month',
+        params.from || 'default',
+        params.to || 'now',
+        params.timezone || 'UTC',
+      ] as const,
   },
 } as const;

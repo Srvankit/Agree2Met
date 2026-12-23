@@ -56,7 +56,7 @@ export function AccountMenu({
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          aria-label="Account menu"
+          {...(collapsed ? { 'aria-label': `Account menu for ${displayName}` } : {})}
           className={cn(
             'flex w-full items-center gap-2.5 rounded-lg p-1.5 text-left transition-colors hover:bg-subtle focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
             collapsed && 'justify-center',
