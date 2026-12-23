@@ -136,8 +136,9 @@ Mock-based Vitest integration tests (`phase4-dashboard-analytics.test.tsx`) and 
 - **ESLint (`npm --prefix client run lint`):** `LINT_EXIT=0` (**0 errors, 9 warnings** — exact pre-Phase-2 baseline)
 - **Real-Mode Production Build (`VITE_APP_MODE=real NODE_ENV=production npm --prefix client run build`):** `BUILD_EXIT=0` (`2524` modules, built in `1.85s`)
 - **Client Vitest Suite:**
-  - Full run (`task-1255`): `24/26` test files passed (`223/225` tests), including `phase4-dashboard-analytics.test.tsx` (`8/8`) and `server-prod-csp.test.ts` (`4/4`). Two tests exceeded the default `5000ms` timeout under parallel worker contention (`vite-security.test.ts` at `5630ms`, `landing-auth-flow.test.tsx` at `5661ms`).
-  - Re-run of those 2 files (`task-1259`): **`Test Files 2 passed (2), Tests 19 passed (19)`** (`vite-security.test.ts` `5/5` in `155ms`, `landing-auth-flow.test.tsx` `14/14` in `3591ms`).
+  - Single-worker closure run (`npx vitest run --maxWorkers=1`, start of UI Phase 5, no concurrent build): **`Test Files 26 passed (26), Tests 225 passed (225)`**, duration `61.46s`, `VITEST_EXIT=0`. Zero tests skipped or weakened.
+  - Added focused assertion verifying `NeedsAttentionPanel` renders *"Attention counts are temporarily unavailable"* (and never false *"All caught up"*) when `/dashboard/stats` fails while `/dashboard/deadlines` succeeds.
+  - Prior Phase 4 runs (historical): default-parallel run (`task-1255`, 24/26 files, 223/225 tests) + targeted re-run (`task-1259`, 2/2 files, 19/19 tests).
 
 ---
 

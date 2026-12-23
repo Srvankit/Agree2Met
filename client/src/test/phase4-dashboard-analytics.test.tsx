@@ -245,6 +245,9 @@ describe('UI Phase 4 — Dashboard & Analytics Real-Data Architecture', () => {
       expect((await screen.findAllByText('Live Survives Stats Outage')).length).toBeGreaterThan(0);
       expect(await screen.findByText('Activity unavailable')).toBeInTheDocument();
       expect(screen.getAllByText('Unavailable').length).toBeGreaterThan(0);
+      // NeedsAttentionPanel must NOT show false "All caught up" when /dashboard/stats fails
+      expect(screen.queryByText('All caught up')).not.toBeInTheDocument();
+      expect(screen.getByText(/Attention counts are temporarily unavailable/i)).toBeInTheDocument();
     });
 
     it('hides New agreement and Invite team actions for VIEWER role', async () => {
