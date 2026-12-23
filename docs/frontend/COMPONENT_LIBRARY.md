@@ -90,3 +90,13 @@ Full architecture and data-source matrix: [`DASHBOARD_ANALYTICS_ARCHITECTURE.md`
 
 - **`client/src/components/dashboard/`:** `MetricCard`, `ActivityTrendChart` (Recharts linear `AreaChart`), `StatusDistributionChart` (Recharts `PieChart` donut), `CategoryVolumeChart`, `NeedsAttentionPanel`, `RecentAgreementsPanel`, `UpcomingDeadlinesPanel`, `LatestActivityPanel`, `QuickActionsStrip`.
 - **Shared hooks/helpers:** `useDashboardData.ts`, `analyticsHelpers.ts`, and unified user+org scoped `queryKeys.dashboard.stats` shared with `useSidebarAgreementsCount`.
+
+---
+
+## 8. Agreement Repository & Document Management (`UI Phase 5`)
+
+Full docs: [`AGREEMENT_REPOSITORY_ARCHITECTURE.md`](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/AGREEMENT_REPOSITORY_ARCHITECTURE.md), [`DOCUMENT_MANAGEMENT_ARCHITECTURE.md`](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/DOCUMENT_MANAGEMENT_ARCHITECTURE.md), [`AGREEMENT_DOCUMENT_DATA_SOURCE_MATRIX.md`](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/AGREEMENT_DOCUMENT_DATA_SOURCE_MATRIX.md).
+
+- **`client/src/components/repository/`:** `StatusTabs`, `ActiveFilterChips`, `AgreementDataTable` + `AgreementRowMenu`, `FileTypeIcon`, `DocumentUploadDialog` (real XHR progress + cancel), `DocumentPreviewDialog` (safe `pdfjs-dist` canvas / `<pre>` / `<img>`, zero iframe/object/embed).
+- **Shared hooks:** `useRepositoryData.ts` (`useAgreementsListQuery`, `useAgreementCategoriesQuery`, `useDocumentsLibraryQuery`, `useStorageUsageQuery`, `invalidateAgreementCaches`, `invalidateDocumentCaches`).
+- **`SearchInput.tsx` update:** Added `[&::-webkit-search-cancel-button]:hidden` to avoid duplicate clear `×` buttons in WebKit/Chromium.

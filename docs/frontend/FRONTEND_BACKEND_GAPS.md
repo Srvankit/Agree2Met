@@ -98,3 +98,11 @@
 - **`GET /dashboard/deadlines`:** Filters strictly `expiration_date >= CURRENT_DATE`, so overdue active agreements are not returned separately in this endpoint.
 - **`GET /dashboard/activity`:** Returns organization-level activity; does not provide a dedicated *assigned to current user* pending-action queue endpoint.
 - **No backend code modified during UI Phase 4.** The `getCategoryTemplateClauses(categoryId)` tenant-isolation gap (Gap 3) remains tracked as a production release blocker.
+
+---
+
+## Gap 6 — Repository & Document Management Gaps (Verified in UI Phase 5)
+
+- **`GET /agreements`:** Does not support filtering by `party` or `owner`, or sorting by `totalAmount` (Gap 2 remains active; Phase 5 hides `'Highest value'` sort in real mode).
+- **`GET /documents/library`:** Does not support folders, tags, favorites, or multi-version attachment trees.
+- **No backend code modified during UI Phase 5.** The `getCategoryTemplateClauses(categoryId)` tenant-isolation gap (Gap 3) remains tracked as a production release blocker.
