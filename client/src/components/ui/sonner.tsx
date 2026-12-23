@@ -1,3 +1,4 @@
+import * as React from "react";
 import { Toaster as Sonner } from "sonner";
 
 type ToasterProps = React.ComponentProps<typeof Sonner>;
@@ -6,13 +7,17 @@ const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
       className="toaster group"
+      closeButton
+      position="bottom-right"
       toastOptions={{
         classNames: {
           toast:
-            "group toast group-[.toaster]:bg-background group-[.toaster]:text-foreground group-[.toaster]:border-border group-[.toaster]:shadow-lg",
-          description: "group-[.toast]:text-muted-foreground",
-          actionButton: "group-[.toast]:bg-primary group-[.toast]:text-primary-foreground",
-          cancelButton: "group-[.toast]:bg-muted group-[.toast]:text-muted-foreground",
+            "group toast rounded-lg border border-[var(--toast-border)] bg-[var(--toast-bg)] text-[var(--toast-fg)] shadow-[var(--shadow-md)]",
+          description: "text-[var(--toast-fg)]/80 text-xs",
+          actionButton: "bg-[var(--primary-solid)] text-[var(--primary-solid-foreground)]",
+          cancelButton: "bg-white/10 text-[var(--toast-fg)]",
+          closeButton:
+            "!border-[var(--toast-border)] !bg-[var(--toast-bg)] !text-[var(--toast-fg)] hover:opacity-90",
         },
       }}
       {...props}
