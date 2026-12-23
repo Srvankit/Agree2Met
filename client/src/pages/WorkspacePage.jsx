@@ -4,6 +4,7 @@ import { Button, EmptyState, Skeleton } from '../components/demo/ui';
 import s from './pages.module.css';
 
 const Dashboard = lazy(() => import('./Dashboard').then((m) => ({ default: m.Dashboard })));
+const Analytics = lazy(() => import('./Analytics').then((m) => ({ default: m.Analytics })));
 const Agreements = lazy(() => import('./Agreements').then((m) => ({ default: m.Agreements })));
 const Supporting = lazy(() => import('./Supporting').then((m) => ({ default: m.Supporting })));
 const Settings = lazy(() => import('./Settings').then((m) => ({ default: m.Settings })));
@@ -31,6 +32,7 @@ export function WorkspacePage({ page = 'dashboard' }) {
 
   let view = null;
   if (page === 'dashboard') view = <Dashboard />;
+  else if (page === 'analytics') view = <Analytics />;
   else if (page === 'agreements' || page === 'archive') view = <Agreements archive={page === 'archive'} />;
   else if (page === 'settings') view = <Settings />;
   else if (page === 'ai') {
@@ -45,7 +47,7 @@ export function WorkspacePage({ page = 'dashboard' }) {
         <AI />
       </main>
     );
-  } else if (['documents', 'templates', 'deadlines', 'notifications', 'analytics', 'team'].includes(page)) {
+  } else if (['documents', 'templates', 'deadlines', 'notifications', 'team'].includes(page)) {
     view = <Supporting page={page} />;
   } else {
     return (
