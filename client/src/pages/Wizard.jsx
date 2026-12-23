@@ -125,6 +125,7 @@ export function Wizard({ edit = null }) {
   const [autosave, setAutosave] = useState('');
   const [loaded, setLoaded] = useState(false);
   const [sending, setSending] = useState(false);
+  const [finalConfirmed, setFinalConfirmed] = useState(false);
   const [categories, setCategories] = useState([]);
   const [conflictModalOpen, setConflictModalOpen] = useState(false);
   const [conflictStep, setConflictStep] = useState('CHOICE'); // 'CHOICE' | 'CONFIRM_RELOAD' | 'CONFIRM_OVERWRITE' | 'NEW_DRAFT_CREATED'
@@ -551,6 +552,17 @@ export function Wizard({ edit = null }) {
       }
     }
 
+    // Require explicit confirmation before dispatching signatures (cannot be bypassed via UI/keyboard/programmatic calls)
+    if (actionType === 'SEND' && !finalConfirmed) {
+      setStep(5);
+      setError('Please confirm that you have reviewed the agreement before sending for signature.');
+      requestAnimationFrame(() => {
+        const el = document.getElementById('wizard-final-confirm');
+        el?.focus?.();
+      });
+      return;
+    }
+
     setSending(true);
     setError('');
 
@@ -603,7 +615,7 @@ export function Wizard({ edit = null }) {
         if (actionType === 'REVIEW') {
           await agreementsService.changeStatus(targetId, 'PENDING_REVIEW', 'Marked ready for review', data.org);
         } else if (actionType === 'SEND') {
-          await agreementsService.sendForSignature(targetId, {}, data.org);
+          await agreementsService.sendAgreementForSignature(targetId, {}, data.org);
         }
 
         // Cache Invalidation
@@ -1128,8 +1140,19 @@ export function Wizard({ edit = null }) {
                   <b>Signers:</b> {draft.parties.map((p) => p.email).join(', ')}
                 </p>
 
-                <label className={s.checkRow}>
-                  <input type="checkbox" required />
+                <label className={s.checkRow} htmlFor="wizard-final-confirm">
+                  <input
+                    id="wizard-final-confirm"
+                    type="checkbox"
+                    required
+                    checked={finalConfirmed}
+                    aria-invalid={Boolean(error && !finalConfirmed) || undefined}
+                    aria-describedby={error ? 'wizard-form-error' : undefined}
+                    onChange={(e) => {
+                      setFinalConfirmed(e.target.checked);
+                      setError('');
+                    }}
+                  />
                   I have reviewed the agreement and confirm the details are correct.
                 </label>
 
@@ -1143,7 +1166,7 @@ export function Wizard({ edit = null }) {
                   <Button
                     variant="primary"
                     icon={Send}
-                    disabled={sending}
+                    disabled={sending || !finalConfirmed}
                     onClick={() => save('SEND')}
                   >
                     Send for signature

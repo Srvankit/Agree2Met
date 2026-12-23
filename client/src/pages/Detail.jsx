@@ -53,7 +53,7 @@ import { remindersService } from '../services/remindersService';
 import s from './pages.module.css';
 
 export function Detail({ id }) {
-  const { data, editAgreement, toast, user, openAiDrawer } = useWorkspace();
+  const { data, update, editAgreement, toast, user, openAiDrawer } = useWorkspace();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const isReal = isServiceReal('agreements') || isServiceReal('agreements-read');
@@ -452,7 +452,7 @@ export function Detail({ id }) {
           archived: false,
           parties: a.parties.map((p) => ({ ...p, signed: false })),
         };
-        data.update((d) => ({ ...d, agreements: [copy, ...d.agreements] }));
+        update((d) => ({ ...d, agreements: [copy, ...d.agreements] }));
         toast('Agreement duplicated');
       }
     } catch (err) {
@@ -474,7 +474,7 @@ export function Detail({ id }) {
         toast('Agreement deleted');
         navigate({ to: '/app/agreements' });
       } else {
-        data.update((d) => ({ ...d, agreements: d.agreements.filter((x) => x.id !== a.id) }));
+        update((d) => ({ ...d, agreements: d.agreements.filter((x) => x.id !== a.id) }));
         toast('Agreement deleted');
         navigate({ to: '/app/agreements' });
       }

@@ -262,6 +262,7 @@ export function Signing({ token: propToken = null }) {
               ...prev,
               hasSigned: true,
               status: 'SIGNED',
+              agreementStatus: signRes.status,
               finalizingDocument: signRes.status === 'COMPLETED',
             }
           : null
@@ -748,27 +749,42 @@ export function Signing({ token: propToken = null }) {
       )}
 
       {/* STEP 3: Signed & Confirmed */}
-      {step === 3 && (
-        <div className={s.aiWelcome}>
-          <CheckCircle2 size={56} style={{ color: 'var(--success)' }} />
-          <h1 style={{ marginTop: 16 }}>Signature Recorded</h1>
-          <p style={{ maxWidth: 540, margin: '14px auto', lineHeight: 1.8 }}>
-            Thank you, <b>{session.name}</b>. Your electronic signature record and audit timestamp have been saved.
-            {session.finalizingDocument
-              ? ' The executed PDF is currently being finalized—you can check back shortly to download it.'
-              : ' A copy of the executed PDF will be available once all required participants have signed.'}
-          </p>
+      {step === 3 && (() => {
+        const isAgreementCompleted = session.agreementStatus === 'COMPLETED';
+        const isFinalizingPdf = isAgreementCompleted && Boolean(session.finalizingDocument);
+        const canDownloadExecuted = isAgreementCompleted && !isFinalizingPdf;
 
-          <div style={{ display: 'flex', gap: 12, justifyContent: 'center', marginTop: 24 }}>
-            <Button variant="primary" icon={Download} disabled={downloading} onClick={handleDownload}>
-              {downloading ? 'Preparing PDF…' : 'Download Executed PDF'}
-            </Button>
-            <Link to="/" className={s.textLink} style={{ alignSelf: 'center', marginLeft: 12 }}>
-              Back to Agree2Met →
-            </Link>
+        return (
+          <div className={s.aiWelcome}>
+            <CheckCircle2 size={56} style={{ color: 'var(--success)' }} />
+            <h1 style={{ marginTop: 16 }}>Signature Recorded</h1>
+            <p style={{ maxWidth: 540, margin: '14px auto', lineHeight: 1.8 }}>
+              Thank you, <b>{session.name}</b>. Your electronic signature record and audit timestamp have been saved.
+              {canDownloadExecuted
+                ? ' All required participants have signed and your executed PDF is ready to download.'
+                : isFinalizingPdf
+                  ? ' The executed PDF is currently being finalized—you can check status shortly to download it.'
+                  : ' A copy of the executed PDF will be available once all required participants have signed.'}
+            </p>
+
+            <div className={s.centerActions} style={{ marginTop: 24 }}>
+              {canDownloadExecuted && (
+                <Button variant="primary" icon={Download} disabled={downloading} onClick={handleDownload}>
+                  {downloading ? 'Preparing PDF…' : 'Download Executed PDF'}
+                </Button>
+              )}
+              {isFinalizingPdf && (
+                <Button variant="secondary" icon={RefreshCw} disabled={loading} onClick={() => loadSession('')}>
+                  Check PDF status
+                </Button>
+              )}
+              <Link to="/" className={s.textLink} style={{ alignSelf: 'center', marginLeft: 12 }}>
+                Back to Agree2Met →
+              </Link>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Decline Modal */}
       {declineOpen && (
