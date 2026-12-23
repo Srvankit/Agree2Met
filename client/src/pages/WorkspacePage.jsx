@@ -6,6 +6,7 @@ import s from './pages.module.css';
 const Dashboard = lazy(() => import('./Dashboard').then((m) => ({ default: m.Dashboard })));
 const Analytics = lazy(() => import('./Analytics').then((m) => ({ default: m.Analytics })));
 const Agreements = lazy(() => import('./Agreements').then((m) => ({ default: m.Agreements })));
+const Documents = lazy(() => import('./Documents').then((m) => ({ default: m.Documents })));
 const Supporting = lazy(() => import('./Supporting').then((m) => ({ default: m.Supporting })));
 const Settings = lazy(() => import('./Settings').then((m) => ({ default: m.Settings })));
 const AI = lazy(() => import('./AI').then((m) => ({ default: m.AI })));
@@ -34,6 +35,7 @@ export function WorkspacePage({ page = 'dashboard' }) {
   if (page === 'dashboard') view = <Dashboard />;
   else if (page === 'analytics') view = <Analytics />;
   else if (page === 'agreements' || page === 'archive') view = <Agreements archive={page === 'archive'} />;
+  else if (page === 'documents') view = <Documents />;
   else if (page === 'settings') view = <Settings />;
   else if (page === 'ai') {
     view = (
@@ -47,7 +49,7 @@ export function WorkspacePage({ page = 'dashboard' }) {
         <AI />
       </main>
     );
-  } else if (['documents', 'templates', 'deadlines', 'notifications', 'team'].includes(page)) {
+  } else if (['templates', 'deadlines', 'notifications', 'team'].includes(page)) {
     view = <Supporting page={page} />;
   } else {
     return (
