@@ -169,8 +169,8 @@ Verified directly during Phase 3 setup:
 - **ESLint (`npm --prefix client run lint`):** `LINT_EXIT=0` (**0 errors, 9 warnings** — down from 12, matching pre-Phase-2 baseline)
 - **Real-Mode Production Build (`VITE_APP_MODE=real NODE_ENV=production npm --prefix client run build`):** `BUILD_EXIT=0` (2115 modules transformed, built in `4.04s`; SSR & client bundles succeeded)
 - **Client Vitest Suite:**
-  - Full run (`task-978`, executed concurrently with production build): 23/25 test files passed (`213/217` tests), including `server-prod-csp.test.ts` (4/4), `registration-mode-ui.test.tsx` (2/2), `phase1-foundation-fixes.test.tsx` (6/6), `conflict-handling.test.tsx` (4/4), `phase9-ai.test.tsx` (4/4), `smoke.test.tsx` (81/81), and `vite-security.test.ts`. Four failures occurred: 1 selector mismatch in `phase3-public-auth.test.tsx` after upgrading AI tabs to `role="tab"`, and 3 timeouts/contention failures in `landing-auth-flow.test.tsx`.
-  - Follow-up re-run after updating the selector (`task-995`, no concurrent build): `Test Files 2 passed (2), Tests 22 passed (22)` (`phase3-public-auth.test.tsx` 8/8, `landing-auth-flow.test.tsx` 14/14).
+  - Sequential closure run (start of UI Phase 4, no concurrent build): **`Test Files 25 passed (25), Tests 217 passed (217)`**, duration `35.18s`, `VITEST_EXIT=0`. Zero tests skipped or weakened.
+  - Prior Phase 3 runs (historical): concurrent run with build (`task-978`, 23/25 files, 213/217 tests) + targeted re-run (`task-995`, 2/2 files, 22/22 tests).
 
 ---
 
