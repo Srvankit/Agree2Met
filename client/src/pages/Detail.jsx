@@ -40,6 +40,9 @@ import { AgreementActions } from '../components/demo/AgreementTable';
 import { Document } from '../components/demo/Document';
 import { AttachmentPreviewModal } from '../components/demo/AttachmentPreviewModal';
 import { ConfirmDialog } from '../components/shared/ConfirmDialog';
+import { AgreementDetailHeader } from '../components/workflow/AgreementDetailHeader';
+import { AgreementOverviewStrip } from '../components/workflow/AgreementOverviewStrip';
+import { DetailTabs } from '../components/workflow/DetailTabs';
 import { AppLink } from '../components/demo/Shell';
 import { validActions, canEdit, canWrite } from '../domain/lifecycle';
 import { money, dateLabel, download as mockDownload, documentText, verifyAudit } from '../services/mock';
@@ -520,31 +523,25 @@ export function Detail({ id }) {
   }
 
   return (
-    <main className={s.page}>
-      <AppLink page="agreements" className={s.textLink}>
-        ← All agreements
-      </AppLink>
-      <div className={s.heading} style={{ marginTop: 18 }}>
-        <div>
-          <div className={s.flex}>
-            <h1>{a.title}</h1>
-            <Badge status={a.status} />
-          </div>
-          <p>
-            <span className={s.reference}>{a.referenceNumber || a.id}</span> · {a.category} · Created{' '}
-            {dateLabel(a.created)}
-          </p>
-        </div>
-        <div className={s.headingActions}>
-          <Button icon={Share2} onClick={() => setShare(true)}>
-            Share
-          </Button>
-          <Button icon={Download} onClick={() => mockDownload(`${a.id}.txt`, documentText(a))}>
-            Download
-          </Button>
-          <AgreementActions agreement={a} />
-        </div>
-      </div>
+    <main className="mx-auto w-full min-w-0 max-w-[1440px] space-y-5 overflow-x-clip px-4 py-6 sm:px-6 lg:px-8">
+      <AgreementDetailHeader
+        title={a.title}
+        referenceNumber={a.referenceNumber || a.id}
+        category={a.category}
+        status={a.status}
+        createdLabel={dateLabel(a.created)}
+        actions={
+          <>
+            <Button icon={Share2} onClick={() => setShare(true)}>
+              Share
+            </Button>
+            <Button icon={Download} onClick={() => mockDownload(`${a.id}.txt`, documentText(a))}>
+              Download
+            </Button>
+            <AgreementActions agreement={a} />
+          </>
+        }
+      />
 
       {['AWAITING_SIGNATURES', 'PARTIALLY_SIGNED', 'COMPLETED', 'CANCELLED', 'REJECTED', 'EXPIRED'].includes(
         a.rawStatus
@@ -583,7 +580,7 @@ export function Detail({ id }) {
         </div>
       )}
 
-      <Tabs
+      <DetailTabs
         items={['Overview', 'Document', 'Documents', 'Parties', 'Activity & Audit', 'Versions', 'Files', 'Reminders']}
         value={tab}
         onChange={setTab}
@@ -592,26 +589,17 @@ export function Detail({ id }) {
       <div className={s.detailContent}>
         {tab === 'Overview' && (
           <>
-            <div className={s.summaryGrid}>
-              <div>
-                <h3>Agreement value</h3>
-                <p>{money(a.value)}</p>
-              </div>
-              <div>
-                <h3>Deadline</h3>
-                <p>{dateLabel(a.deadline)}</p>
-              </div>
-              <div>
-                <h3>Signing progress</h3>
-                <p>
-                  {(a.parties || []).filter((p) => p.signed).length} of {(a.parties || []).length} signed
-                </p>
-              </div>
-            </div>
+            <AgreementOverviewStrip
+              valueLabel={a.value ? money(a.value) : '—'}
+              deadlineLabel={a.deadline ? dateLabel(a.deadline) : '—'}
+              signedCount={(a.parties || []).filter((p) => p.signed).length}
+              totalParties={(a.parties || []).length}
+              className="mb-5"
+            />
 
             <div className={s.chartGrid}>
               <section className={s.panel}>
-                <div className={`${s.panelHead} ${s.between}`}>
+                <div className={`${s.panelHead} ${s.between}`} style={{ flexWrap: 'wrap', gap: 8 }}>
                   <h2>Agreement details</h2>
                   <div className={s.flex}>
                     <Button
