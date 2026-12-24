@@ -82,4 +82,39 @@ export const queryKeys = {
         params.timezone || 'UTC',
       ] as const,
   },
+  ai: {
+    all: (userId?: string | null, orgId?: string | null) =>
+      ['ai', userId || 'anon', orgId || 'none'] as const,
+    settings: (userId?: string | null, orgId?: string | null) =>
+      ['ai', userId || 'anon', orgId || 'none', 'settings'] as const,
+    conversations: (userId?: string | null, orgId?: string | null) =>
+      ['ai', userId || 'anon', orgId || 'none', 'conversations'] as const,
+    conversation: (userId?: string | null, orgId?: string | null, convId = '') =>
+      ['ai', userId || 'anon', orgId || 'none', 'conversation', convId] as const,
+  },
+  deadlines: {
+    all: (userId?: string | null, orgId?: string | null) =>
+      ['deadlines', userId || 'anon', orgId || 'none'] as const,
+    reminders: (userId?: string | null, orgId?: string | null, range = 'all') =>
+      ['deadlines', userId || 'anon', orgId || 'none', 'reminders', range] as const,
+  },
+  notifications: {
+    all: (userId?: string | null, orgId?: string | null) =>
+      ['notifications', userId || 'anon', orgId || 'none'] as const,
+    list: (userId?: string | null, orgId?: string | null, filter = 'all') =>
+      ['notifications', userId || 'anon', orgId || 'none', 'list', filter] as const,
+    preferences: (userId?: string | null, orgId?: string | null) =>
+      ['notifications', userId || 'anon', orgId || 'none', 'preferences'] as const,
+  },
+  team: {
+    all: (userId?: string | null, orgId?: string | null) =>
+      ['team', userId || 'anon', orgId || 'none'] as const,
+    members: (userId?: string | null, orgId?: string | null) =>
+      ['team', userId || 'anon', orgId || 'none', 'members'] as const,
+  },
+  account: {
+    all: (userId?: string | null) => ['account', userId || 'anon'] as const,
+    profile: (userId?: string | null) => ['account', userId || 'anon', 'profile'] as const,
+    sessions: (userId?: string | null) => ['account', userId || 'anon', 'sessions'] as const,
+  },
 } as const;
