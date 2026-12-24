@@ -192,11 +192,18 @@ export function Detail({ id }) {
       loadIntegrityChecks();
     } catch (err) {
       console.warn('Failed to load agreement detail:', err);
+      const statusCode = Number(err?.statusCode ?? err?.status ?? 0);
       setError({
         isAuth: isAuthRequiredError(err),
+        statusCode,
+        code: err?.code || undefined,
         message: sanitizeAuthErrorMessage(
-          err?.message || 'Agreement not found or access denied.',
-          err?.statusCode,
+          statusCode >= 500
+            ? 'We could not load this agreement right now due to a temporary server issue. Please try again.'
+            : statusCode === 0
+              ? 'Unable to reach Agree2Met. Check your internet connection and retry.'
+              : err?.message || 'Agreement not found or access denied.',
+          statusCode,
         ),
       });
     } finally {
@@ -397,12 +404,26 @@ export function Detail({ id }) {
     if (error && typeof error === 'object' && error.isAuth) {
       return <SessionRequiredState redirectTo={`/app/agreements/${id}`} />;
     }
+    const statusCode = typeof error === 'object' ? Number(error?.statusCode ?? 0) : 0;
+    const errorTitle =
+      statusCode === 403
+        ? 'Access restricted'
+        : statusCode === 0 && error
+          ? 'Connection error'
+          : statusCode >= 500
+            ? 'Temporary server error'
+            : 'Agreement not found';
+    const errorText =
+      (typeof error === 'object' ? error?.message : error) ||
+      (statusCode === 403
+        ? 'You do not have permission to view this agreement in the current workspace.'
+        : statusCode >= 500
+          ? 'We could not load this agreement right now. Please try again shortly.'
+          : 'It may have been deleted or belongs to another workspace.');
+
     return (
       <main className={s.page}>
-        <EmptyState
-          title="Agreement not found"
-          text={(typeof error === 'object' ? error?.message : error) || 'It may have been deleted or belongs to another workspace.'}
-        >
+        <EmptyState title={errorTitle} text={errorText}>
           {error && isReal && (
             <Button onClick={loadRealDetail}>Retry</Button>
           )}
