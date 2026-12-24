@@ -70,7 +70,9 @@ describe('Phase 7B — Creator Collaboration & Signing Management APIs Integrati
       viewerCookies = extractCookies(viewerLoginRes);
     }
 
-    const cat = await prisma.agreementCategory.findFirst();
+    const cat = await prisma.agreementCategory.findFirst({
+      where: { organizationId: null, isSystemDefault: true },
+    });
     defaultCategoryId = cat!.id;
 
     // 4. Create parallel signing test agreement

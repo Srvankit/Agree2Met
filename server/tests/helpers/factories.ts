@@ -166,7 +166,10 @@ export async function createTestAgreement(params: {
 }) {
   const categoryId =
     params.categoryId ??
-    (await prisma.agreementCategory.findFirstOrThrow({ select: { id: true } })).id;
+    (await prisma.agreementCategory.findFirstOrThrow({
+      where: { organizationId: null, isSystemDefault: true },
+      select: { id: true },
+    })).id;
 
   return prisma.agreement.create({
     data: {

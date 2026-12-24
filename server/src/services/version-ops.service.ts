@@ -172,9 +172,12 @@ export class VersionOpsService {
     const snap = (version.content as any) || {};
     const targetCategoryId = snap.categoryId || source.categoryId;
 
-    // Validate category still exists; fall back to source.categoryId cleanly if removed
-    const validCategory = await prisma.agreementCategory.findUnique({
-      where: { id: targetCategoryId },
+    // Validate category still exists and is accessible to this org; fall back cleanly if removed/inaccessible
+    const validCategory = await prisma.agreementCategory.findFirst({
+      where: {
+        id: targetCategoryId,
+        OR: [{ organizationId: null, isSystemDefault: true }, { organizationId }],
+      },
       select: { id: true },
     });
     const resolvedCategoryId = validCategory?.id || source.categoryId;

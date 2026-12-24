@@ -66,7 +66,11 @@ describe('Phase 6 — Agreement Management, Search & Document APIs Integration T
       viewerCookies = extractCookies(viewerLoginRes);
     }
 
-    const cat = await prisma.agreementCategory.findFirst();
+    const cat = await prisma.agreementCategory.findFirst({
+      where: {
+        OR: [{ organizationId: null, isSystemDefault: true }, { organizationId: acmeOrgId }],
+      },
+    });
     defaultCategoryId = cat!.id;
 
     // 4. Create an agreement with a version snapshot

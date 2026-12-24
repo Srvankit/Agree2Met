@@ -4,6 +4,7 @@ import { sendSuccess, sendError } from '../../utils/response.js';
 import {
   listAgreementsQuerySchema,
   getAgreementParamsSchema,
+  categoryIdParamsSchema,
   createAgreementDraftSchema,
   updateAgreementSchema,
   autosaveAgreementSchema,
@@ -362,10 +363,10 @@ export class AgreementController {
         return;
       }
 
-      const categoryId = req.params.id;
+      const params = categoryIdParamsSchema.parse(req.params);
       const body = updateCategorySchema.parse(req.body);
       const orgId = req.organization!.id;
-      const updated = await agreementService.updateCategory(orgId, categoryId, body);
+      const updated = await agreementService.updateCategory(orgId, params.id, body);
       sendSuccess(res, updated, 'Category updated successfully.');
     } catch (error) {
       next(error);
@@ -380,9 +381,9 @@ export class AgreementController {
         return;
       }
 
-      const categoryId = req.params.id;
+      const params = categoryIdParamsSchema.parse(req.params);
       const orgId = req.organization!.id;
-      const deleted = await agreementService.deleteCategory(orgId, categoryId);
+      const deleted = await agreementService.deleteCategory(orgId, params.id);
       sendSuccess(res, deleted, 'Category deleted successfully.');
     } catch (error) {
       next(error);
@@ -391,8 +392,9 @@ export class AgreementController {
 
   public async getCategoryTemplateClauses(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const categoryId = req.params.id;
-      const clauses = await agreementService.getCategoryTemplateClauses(categoryId);
+      const params = categoryIdParamsSchema.parse(req.params);
+      const orgId = req.organization!.id;
+      const clauses = await agreementService.getCategoryTemplateClauses(orgId, params.id);
       sendSuccess(res, clauses, 'Category template clauses retrieved successfully.');
     } catch (error) {
       next(error);
@@ -407,10 +409,10 @@ export class AgreementController {
         return;
       }
 
-      const categoryId = req.params.id;
+      const params = categoryIdParamsSchema.parse(req.params);
       const body = createCategoryClauseSchema.parse(req.body);
       const orgId = req.organization!.id;
-      const clause = await agreementService.createCategoryTemplateClause(orgId, categoryId, body);
+      const clause = await agreementService.createCategoryTemplateClause(orgId, params.id, body);
       sendSuccess(res, clause, 'Template clause created successfully.', 201);
     } catch (error) {
       next(error);

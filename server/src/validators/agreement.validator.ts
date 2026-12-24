@@ -18,6 +18,10 @@ export const getAgreementParamsSchema = z.object({
   id: z.string().uuid({ message: 'Invalid agreement ID format' }),
 });
 
+export const categoryIdParamsSchema = z.object({
+  id: z.string().uuid({ message: 'Invalid category ID format' }),
+});
+
 export const partyInputSchema = z.object({
   name: z.string().trim().min(1, 'Party name is required').max(255),
   companyName: z.string().trim().max(255).nullable().optional(),

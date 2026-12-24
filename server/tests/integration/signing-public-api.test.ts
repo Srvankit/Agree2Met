@@ -34,7 +34,9 @@ describe('Phase 7C — Public Electronic Signing & Review API Integration Tests'
     const user = await prisma.user.findFirst({ where: { email: 'alex@agree2met.com' } });
     creatorId = user!.id;
 
-    const cat = await prisma.agreementCategory.findFirst();
+    const cat = await prisma.agreementCategory.findFirst({
+      where: { organizationId: null, isSystemDefault: true },
+    });
     defaultCategoryId = cat!.id;
 
     const agreement = await prisma.agreement.create({
