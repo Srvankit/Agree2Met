@@ -274,7 +274,9 @@ describe('Section 11C — Automated Security Test Suite', () => {
   }, 30_000);
 
   it('11C.3 Injection & Parsing: blocks SQLi, LIKE wildcard bypass, XSS, CRLF, CSV formula, path traversal, __proto__, oversized JSON, malformed UTF-16 & ReDoS', async () => {
-    const cat = await prisma.agreementCategory.findFirstOrThrow();
+    const cat = await prisma.agreementCategory.findFirstOrThrow({
+      where: { organizationId: null, isSystemDefault: true },
+    });
     const formulaTitle = "=CMD|' /C calc'!A0";
     const secAg = await prisma.agreement.create({
       data: {
