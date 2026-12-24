@@ -8,7 +8,6 @@ import {
   getNextToggledTheme,
   persistThemePreference,
   readStoredThemePreference,
-  resolveTheme,
   type ThemePreference,
 } from '@/lib/theme';
 
@@ -28,14 +27,19 @@ export function SigningPortalLayout({
   sessionLabel = 'Signing Session',
   agreementRef,
 }: SigningPortalLayoutProps) {
-  const [themePref, setThemePref] = useState<ThemePreference>(() =>
-    typeof window !== 'undefined' ? readStoredThemePreference() : 'light',
-  );
-  const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>(() =>
-    typeof window !== 'undefined' ? resolveTheme(readStoredThemePreference()) : 'light',
-  );
+  const [mounted, setMounted] = useState(false);
+  const [themePref, setThemePref] = useState<ThemePreference>('light');
+  const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>('light');
 
   useEffect(() => {
+    setMounted(true);
+    const stored = readStoredThemePreference();
+    setThemePref(stored);
+    setResolvedTheme(applyThemeToDocument(stored));
+  }, []);
+
+  useEffect(() => {
+    if (!mounted) return;
     const resolved = applyThemeToDocument(themePref);
     setResolvedTheme(resolved);
     if (themePref !== 'system' || typeof window === 'undefined' || !window.matchMedia) return;
@@ -43,11 +47,12 @@ export function SigningPortalLayout({
     const onChange = () => setResolvedTheme(applyThemeToDocument('system'));
     mq.addEventListener?.('change', onChange);
     return () => mq.removeEventListener?.('change', onChange);
-  }, [themePref]);
+  }, [mounted, themePref]);
 
   const toggleTheme = () => {
     const next = getNextToggledTheme(themePref);
     persistThemePreference(next);
+    setMounted(true);
     setThemePref(next);
     setResolvedTheme(applyThemeToDocument(next));
   };
