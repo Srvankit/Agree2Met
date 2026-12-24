@@ -18,6 +18,8 @@ import {
 import { useWorkspace } from '../context/Workspace';
 import { Button, Input, Select, Textarea, IconButton, Modal } from '../components/demo/ui';
 import { Document } from '../components/demo/Document';
+import { WizardStepper } from '../components/workflow/WizardStepper';
+import { DraftSaveIndicator } from '../components/workflow/DraftSaveIndicator';
 import { canEdit, canWrite } from '../domain/lifecycle';
 import { money } from '../services/mock';
 import { agreementsService } from '../services/agreementsService';
@@ -126,6 +128,24 @@ export function Wizard({ edit = null }) {
   const [loaded, setLoaded] = useState(false);
   const [sending, setSending] = useState(false);
   const [finalConfirmed, setFinalConfirmed] = useState(false);
+  const [maxStep, setMaxStep] = useState(0);
+  const [dirty, setDirty] = useState(false);
+
+  // Track highest visited step so users can jump back cleanly without losing edits
+  useEffect(() => {
+    setMaxStep((prev) => Math.max(prev, step));
+  }, [step]);
+
+  // Warn before closing/reloading tab with unsaved edits
+  useEffect(() => {
+    if (typeof window === 'undefined' || !dirty) return;
+    const onBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [dirty]);
   const [categories, setCategories] = useState([]);
   const [conflictModalOpen, setConflictModalOpen] = useState(false);
   const [conflictStep, setConflictStep] = useState('CHOICE'); // 'CHOICE' | 'CONFIRM_RELOAD' | 'CONFIRM_OVERWRITE' | 'NEW_DRAFT_CREATED'
@@ -317,6 +337,7 @@ export function Wizard({ edit = null }) {
         }
 
         setAutosave('All changes saved');
+        setDirty(false);
       } catch (err) {
         if (
           err.statusCode === 409 ||
@@ -344,6 +365,7 @@ export function Wizard({ edit = null }) {
 
   function change(key, value) {
     setDraft((d) => ({ ...d, [key]: value }));
+    setDirty(true);
     setError('');
   }
 
@@ -718,34 +740,41 @@ export function Wizard({ edit = null }) {
     : data.categories || ['Service Agreement'];
 
   return (
-    <main className={s.page}>
-      <div className={s.heading}>
-        <div>
-          <h1>{existing || edit ? 'Edit agreement' : 'Create an agreement'}</h1>
-          <p>Bring the details together. Make it official.</p>
+    <main className="mx-auto w-full min-w-0 max-w-[1440px] space-y-6 overflow-x-clip px-4 py-6 sm:px-6 lg:px-8">
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="space-y-1">
+          <p className="font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-[var(--primary)]">
+            {existing || edit ? 'Agreement Editor' : 'Guided Builder'}
+          </p>
+          <h1 className="text-[24px] font-semibold tracking-[-0.025em] text-foreground leading-tight sm:text-[26px]">
+            {existing || edit ? 'Edit agreement' : 'Create an agreement'}
+          </h1>
+          <p className="text-[13px] text-muted-foreground">
+            Bring the details together. Make it official.
+          </p>
         </div>
-        <div className={s.headingActions}>
-          <span className={s.muted}>{autosave}</span>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <DraftSaveIndicator status={autosave} />
           <Button icon={Save} disabled={sending} onClick={() => save('DRAFT')}>
             Save draft
           </Button>
         </div>
-      </div>
+      </header>
 
-      <div className={s.steps}>
-        {steps.map((label, i) => (
-          <div className={`${s.step} ${i <= step ? s.stepCurrent : ''}`} key={label}>
-            <b>{i < step ? <CheckCircle2 size={13} /> : i + 1}</b>
-            {label}
-          </div>
-        ))}
-      </div>
+      <WizardStepper
+        steps={steps}
+        currentStep={step}
+        maxReachedStep={maxStep}
+        onSelectStep={(idx) => setStep(idx)}
+      />
 
       <div className={s.wizardGrid}>
-        <section className={s.panel}>
-          <div className={s.panelHead}>
-            <h2>{steps[step]}</h2>
-            <span className={s.muted}>Step {step + 1} of 6</span>
+        <section className="min-w-0 rounded-xl border border-border bg-surface shadow-[var(--shadow-xs)] overflow-hidden">
+          <div className="flex items-center justify-between gap-2 border-b border-border bg-subtle/40 px-5 py-3.5 sm:px-6">
+            <h2 className="text-[15px] font-semibold text-foreground">{steps[step]}</h2>
+            <span className="font-mono text-xs text-muted-foreground tabular-nums">
+              Step {step + 1} of {steps.length}
+            </span>
           </div>
 
           <form
@@ -1188,10 +1217,12 @@ export function Wizard({ edit = null }) {
           </form>
         </section>
 
-        <aside>
-          <div className={s.heading}>
-            <h3>Live document preview</h3>
-            <span className={s.eyebrow}>{draft.status || 'Draft'}</span>
+        <aside className="min-w-0 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-[13px] font-semibold text-foreground">Live document preview</h3>
+            <span className="rounded border border-border bg-subtle px-2 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+              {draft.status || 'Draft'}
+            </span>
           </div>
           <Document agreement={preview} />
         </aside>
