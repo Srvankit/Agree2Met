@@ -36,19 +36,22 @@ export function StatusDistributionChart({
     );
   }
 
-  if (error) {
+  if (error || !Array.isArray(data)) {
     return (
       <ErrorState
         compact
         title="Unable to load status breakdown"
-        message="Agreement lifecycle distribution could not be retrieved."
+        message={
+          !Array.isArray(data)
+            ? 'Received an unexpected lifecycle distribution response format.'
+            : 'Agreement lifecycle distribution could not be retrieved.'
+        }
         {...(onRetry ? { onRetry } : {})}
       />
     );
   }
 
-  const safeData = Array.isArray(data) ? data : [];
-  const slices = safeData
+  const slices = data
     .filter((item) => item && item.count > 0)
     .map((item) => {
       const meta = getStatusChartMeta(item.status);

@@ -9,6 +9,7 @@ import {
 } from '@/components/workflow/wizardHelpers';
 import { mapDetailErrorCopy } from '@/components/workflow/DetailErrorState';
 import { WizardConflictModal } from '@/components/workflow/WizardConflictModal';
+import { StatusDistributionChart } from '@/components/dashboard/StatusDistributionChart';
 
 describe('UI Phase 9 — Extracted Helpers, Conflict Modal, Error Mapping & SEO Guards', () => {
   it('validateWizardStep enforces required rules for Steps 0–3', () => {
@@ -124,5 +125,11 @@ describe('UI Phase 9 — Extracted Helpers, Conflict Modal, Error Mapping & SEO 
     expect(src).toContain('return <Deadlines />');
     expect(src).toContain('return <Notifications />');
     expect(src).toContain('return <Team />');
+  });
+
+  it('StatusDistributionChart renders ErrorState (not fake empty) on malformed non-array response', () => {
+    render(<StatusDistributionChart data={{ DRAFT: 2 } as any} />);
+    expect(screen.getByText('Unable to load status breakdown')).toBeInTheDocument();
+    expect(screen.queryByText('No agreements yet')).not.toBeInTheDocument();
   });
 });
