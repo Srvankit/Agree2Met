@@ -106,3 +106,10 @@
 - **`GET /agreements`:** Does not support filtering by `party` or `owner`, or sorting by `totalAmount` (Gap 2 remains active; Phase 5 hides `'Highest value'` sort in real mode).
 - **`GET /documents/library`:** Does not support folders, tags, favorites, or multi-version attachment trees.
 - **No backend code modified during UI Phase 5.** The `getCategoryTemplateClauses(categoryId)` tenant-isolation gap (Gap 3) remains tracked as a production release blocker.
+
+---
+
+## Gap 7 — Agreement Workflow Verification Note (UI Phase 6)
+
+- Confirmed `POST /agreements/:id/attachments` streams `multipart/form-data` atomically via `Busboy` (`field: 'file'`), validates magic bytes, runs malware scanning, uploads to S3, and returns the finalized `AttachmentDto` in one response (100% compatible with Phase 5 XHR upload).
+- **Unchanged Release Blocker:** `getCategoryTemplateClauses(categoryId)` (`server/src/services/agreement.service.ts:1738`) still lacks caller `organizationId` verification on the backend.

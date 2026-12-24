@@ -100,3 +100,12 @@ Full docs: [`AGREEMENT_REPOSITORY_ARCHITECTURE.md`](file:///c:/Users/AnkitAccess
 - **`client/src/components/repository/`:** `StatusTabs`, `ActiveFilterChips`, `AgreementDataTable` + `AgreementRowMenu`, `FileTypeIcon`, `DocumentUploadDialog` (real XHR progress + cancel), `DocumentPreviewDialog` (safe `pdfjs-dist` canvas / `<pre>` / `<img>`, zero iframe/object/embed).
 - **Shared hooks:** `useRepositoryData.ts` (`useAgreementsListQuery`, `useAgreementCategoriesQuery`, `useDocumentsLibraryQuery`, `useStorageUsageQuery`, `invalidateAgreementCaches`, `invalidateDocumentCaches`).
 - **`SearchInput.tsx` update:** Added `[&::-webkit-search-cancel-button]:hidden` to avoid duplicate clear `×` buttons in WebKit/Chromium.
+
+---
+
+## 9. Agreement Workflow & Detail Components (`UI Phase 6`)
+
+Full docs: [`AGREEMENT_WIZARD_ARCHITECTURE.md`](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/AGREEMENT_WIZARD_ARCHITECTURE.md), [`AGREEMENT_DETAIL_ARCHITECTURE.md`](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/AGREEMENT_DETAIL_ARCHITECTURE.md), [`AGREEMENT_WORKFLOW_DATA_SOURCE_MATRIX.md`](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/AGREEMENT_WORKFLOW_DATA_SOURCE_MATRIX.md).
+
+- **`client/src/components/workflow/`:** `WizardStepper` (responsive desktop stepper + mobile progress bar with jump-back), `DraftSaveIndicator` (`aria-live="polite"` save status pill), `AgreementDetailHeader`, `AgreementOverviewStrip`, `DetailTabs` (icon-backed scrollable `role="tablist"`).
+- **Scoped query keys added:** `queryKeys.agreements.{detail,attachments,versions,integrity}(userId, orgId, agreementId)`.
