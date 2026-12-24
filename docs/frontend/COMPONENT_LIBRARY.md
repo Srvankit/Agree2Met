@@ -119,3 +119,13 @@ Full docs: [`SIGNING_PORTAL_ARCHITECTURE.md`](file:///c:/Users/AnkitAccess/Agree
 - **`client/src/components/signing/`:** `SigningPortalLayout` (focused external shell with zero `/app/*` navigation), `SigningProgress`, `SigningSessionState` (`loading`, `access_code`, `waiting`, `expired`, `declined`, `rate_limited`, `network_error`, `invalid`), `ConsentConfirmation`, `SignatureCapture` (`Draw`, `Type`, `Upload`), `SigningCompletion` (strict executed-PDF gate).
 - **`client/src/components/templates/`:** `TemplateCard`, `TemplatePreviewDialog` (real starter clauses + admin append-only clause form), `CategoryFormDialog`.
 - **Scoped query keys added:** `queryKeys.templates.{all,categories,clauses}(userId, orgId, categoryId?)` (public signing session data intentionally stays component-local and never enters QueryClient or `localStorage`).
+
+---
+
+## 11. AI Workspace, Deadlines, Notifications, Team, Settings & Account (`UI Phase 8`)
+
+Full docs: [`REMAINING_FEATURES_DATA_SOURCE_MATRIX.md`](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/REMAINING_FEATURES_DATA_SOURCE_MATRIX.md), [`AI_WORKSPACE_ARCHITECTURE.md`](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/AI_WORKSPACE_ARCHITECTURE.md), [`DEADLINES_NOTIFICATIONS_ARCHITECTURE.md`](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/DEADLINES_NOTIFICATIONS_ARCHITECTURE.md), [`TEAM_SETTINGS_ACCOUNT_ARCHITECTURE.md`](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/TEAM_SETTINGS_ACCOUNT_ARCHITECTURE.md).
+
+- **Dedicated pages:** `AI.jsx`, `Deadlines.tsx`, `Notifications.tsx`, `Team.tsx`, `Settings.jsx`, `Account.jsx`.
+- **Detail error-state fix:** `Detail.jsx` now maps HTTP `404` (`Agreement not found`), `403` (`Access restricted`), `500+` (`Temporary server error`), and `0` (`Connection error`).
+- **Scoped query keys added:** `queryKeys.ai`, `queryKeys.deadlines`, `queryKeys.notifications`, `queryKeys.team`, `queryKeys.account`.

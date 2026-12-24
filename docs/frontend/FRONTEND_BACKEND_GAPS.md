@@ -123,3 +123,13 @@
 - Confirmed no OTP/SMS verification-code resend endpoint exists; only optional sender-set `accessCode` verified on `POST /api/v1/signing/open` (5-attempt lockout).
 - Confirmed starter clauses remain append-only (`GET`/`POST /categories/:id/template-clauses`; no `PUT`/`DELETE` for individual clauses).
 - **Unchanged Release Blocker:** `getCategoryTemplateClauses(categoryId)` (`server/src/services/agreement.service.ts:1738`) remains unmodified on the backend and must be fixed before public deployment.
+
+---
+
+## Gap 9 — Remaining Feature Pages Audit Notes (UI Phase 8)
+
+- **Gap 1 confirmed & mitigated in UI:** `PATCH`/`PUT /api/v1/organizations/:id` does not exist. `Settings.jsx` Organization tab now renders organization name **read-only** in real mode (zero localStorage saves).
+- **AI streaming & live quota counter:** Backend exposes non-streaming JSON POST routes and static `limits` (`userPerHour`, `orgPerDay`, `maxInputChars`) only — no SSE stream or remaining-credit counter endpoint.
+- **Reminders:** Backend supports `GET /reminders`, `DELETE /reminders/:id`, and `GET/POST /agreements/:id/reminders`. No `PUT`/`PATCH` reminder edit or mark-complete endpoint exists.
+- **Team:** Added UI wiring for existing `resendInvitation` & `revokeInvitation` endpoints. No leave-organization or transfer-ownership endpoints exist.
+- **Unchanged Release Blocker:** `getCategoryTemplateClauses(categoryId)` (`server/src/services/agreement.service.ts:1738`) remains unmodified on the backend.
