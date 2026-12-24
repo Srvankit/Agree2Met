@@ -65,7 +65,14 @@ Saved under [`docs/frontend/screenshots/phase6/`](file:///c:/Users/AnkitAccess/A
 16. `17-detail-audit-timeline.png`
 17. `19-detail-mobile.png` (`375×812`)
 
-> **Honest capture note:** In `verify-phase6-ui.mjs`, `nameInputs.first()` matched Party 1 rather than Party 2's name input, so inline validation correctly blocked advancing past Step 2 (`"Add at least two parties with a name and valid email."`). Steps 3–6 captures therefore show Step 2 with the validation alert. Screenshots `10` (unsaved-changes dialog), `18` (lifecycle confirmation), and `20` (API error state) were not captured in this demo-mode run; live/intercepted captures are deferred until backend services are online.
+> **Honest capture note (Phase 6 initial run):** In `verify-phase6-ui.mjs`, `nameInputs.first()` matched Party 1 rather than Party 2's name input, so inline validation correctly blocked advancing past Step 2.
+>
+> **Phase 6 Closure Update (during UI Phase 7 preflight):**
+> - Fixed Party 2 locators (`.nth(1)`) and recaptured `05-wizard-terms-clauses.png`, `06-wizard-payment.png`, `07-wizard-review.png`, and `09-wizard-finalization.png` — all confirmed advancing cleanly through Steps 3–6.
+> - Added internal TanStack Router SPA navigation blocking (`useBlocker` + accessible `ConfirmDialog`) to `Wizard.jsx` alongside `beforeunload`, and captured `10-wizard-unsaved-changes.png`.
+> - Captured `18-detail-lifecycle-confirmation.png` (demo) and `20-detail-api-error-state.png` (intercepted real-mode `500`; note `Detail.jsx` currently titles 500 errors `"Agreement not found"` while displaying the server error message and `Retry` button).
+> - Recaptured `phase5/20-repository-error-state.png` (intercepted real-mode `500`) confirming `Agreement count unavailable.`.
+> - **Line counts & decomposition status:** `Wizard.jsx` (`1,352` lines baseline → `1,487` lines after SPA `useBlocker` + template-handoff guard) and `Detail.jsx` (`2,285` lines; `Delete draft` keeps native `confirm()` for `e2e/workflows-agreements-docs.spec.ts:202`). Remaining monolithic responsibilities (step forms inside `Wizard.jsx`, tab panels inside `Detail.jsx`) are recommended for incremental extraction post-Phase 8 without breaking existing E2E contracts.
 
 ---
 

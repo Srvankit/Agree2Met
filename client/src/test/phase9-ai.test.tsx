@@ -39,6 +39,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
       </a>
     ),
     useNavigate: () => mockNavigate,
+    useBlocker: () => ({ status: 'idle', proceed: vi.fn(), reset: vi.fn() }),
     useRouterState: ({ select }: any) => select({ location: { pathname: '/app/ai' } }),
   };
 });

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate, useBlocker } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -20,6 +20,7 @@ import { Button, Input, Select, Textarea, IconButton, Modal } from '../component
 import { Document } from '../components/demo/Document';
 import { WizardStepper } from '../components/workflow/WizardStepper';
 import { DraftSaveIndicator } from '../components/workflow/DraftSaveIndicator';
+import { ConfirmDialog } from '../components/shared/ConfirmDialog';
 import { canEdit, canWrite } from '../domain/lifecycle';
 import { money } from '../services/mock';
 import { agreementsService } from '../services/agreementsService';
@@ -105,8 +106,8 @@ export function mapPaymentSchedule(val) {
   return 'MILESTONE';
 }
 
-/** @param {{ edit?: string | null | undefined }} props */
-export function Wizard({ edit = null }) {
+/** @param {{ edit?: string | null | undefined, categoryId?: string | null | undefined }} props */
+export function Wizard({ edit = null, categoryId: requestedCategoryId = null }) {
   const {
     data,
     update,
@@ -146,7 +147,16 @@ export function Wizard({ edit = null }) {
     window.addEventListener('beforeunload', onBeforeUnload);
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [dirty]);
+
+  // Guard internal TanStack Router SPA navigation when draft has unsaved edits
+  const blocker = useBlocker({
+    shouldBlockFn: () => dirty && !sending,
+    withResolver: true,
+    enableBeforeUnload: false,
+  });
   const [categories, setCategories] = useState([]);
+  const [pendingCategoryApply, setPendingCategoryApply] = useState(null);
+  const appliedRequestedCategoryRef = useRef('');
   const [conflictModalOpen, setConflictModalOpen] = useState(false);
   const [conflictStep, setConflictStep] = useState('CHOICE'); // 'CHOICE' | 'CONFIRM_RELOAD' | 'CONFIRM_OVERWRITE' | 'NEW_DRAFT_CREATED'
   const [createdCopy, setCreatedCopy] = useState(null);
@@ -202,10 +212,14 @@ export function Wizard({ edit = null }) {
         setCategories(cats);
         setDraft((d) => {
           if (!d.categoryId) {
+            const matchedRequested = requestedCategoryId
+              ? cats.find((c) => c.id === requestedCategoryId)
+              : null;
+            const chosen = matchedRequested || cats[0];
             return {
               ...d,
-              categoryId: cats[0].id,
-              category: cats[0].name,
+              categoryId: chosen.id,
+              category: chosen.name,
             };
           }
           return d;
@@ -282,6 +296,66 @@ export function Wizard({ edit = null }) {
       active = false;
     };
   }, [edit, isWriteReal, data.org]);
+
+  // Template-to-Wizard handoff via /app/new?categoryId=<id> (never silently overwrites existing draft)
+  useEffect(() => {
+    if (!loaded || edit || !requestedCategoryId) return;
+    if (appliedRequestedCategoryRef.current === requestedCategoryId) return;
+
+    const existingDraftHasContent = (() => {
+      try {
+        const raw = localStorage.getItem('agree2met-wizard');
+        if (!raw) return false;
+        const parsed = JSON.parse(raw);
+        return Boolean(
+          String(parsed?.title || '').trim() ||
+            String(parsed?.description || '').trim() ||
+            (Array.isArray(parsed?.parties) && parsed.parties.some((p, idx) => idx > 0 && String(p?.name || p?.email || '').trim())),
+        );
+      } catch {
+        return false;
+      }
+    })();
+
+    const match = categories.find((c) => c.id === requestedCategoryId);
+    if (!match && categories.length === 0) return;
+
+    appliedRequestedCategoryRef.current = requestedCategoryId;
+
+    if (existingDraftHasContent) {
+      setPendingCategoryApply({
+        id: requestedCategoryId,
+        name: match?.name || 'selected category',
+      });
+      return;
+    }
+
+    (async () => {
+      try {
+        const templateClauses = await categoriesService.getTemplateClauses(requestedCategoryId, data.org);
+        setDraft((d) => ({
+          ...d,
+          categoryId: match?.id || requestedCategoryId,
+          category: match?.name || d.category,
+          ...(templateClauses?.length
+            ? {
+                clauses: templateClauses.map((tc, idx) => ({
+                  sectionNumber: tc.sectionNumber || `${idx + 1}.0`,
+                  title: tc.title,
+                  text: tc.content,
+                  isMandatory: Boolean(tc.isMandatory),
+                })),
+              }
+            : {}),
+        }));
+        if (templateClauses?.length) {
+          toast(`Starter clauses loaded for ${match?.name || 'category'}`);
+        }
+      } catch {
+        toast('Failed to load category starter clauses');
+      }
+    })();
+  }, [loaded, edit, requestedCategoryId, categories, data.org, toast]);
 
   // Debounced Autosave (2s)
   useEffect(() => {
@@ -1227,6 +1301,67 @@ export function Wizard({ edit = null }) {
           <Document agreement={preview} />
         </aside>
       </div>
+
+      {/* Non-destructive Template-to-Wizard confirmation when an unsaved draft already exists */}
+      <ConfirmDialog
+        open={Boolean(pendingCategoryApply)}
+        onOpenChange={(open) => {
+          if (!open) setPendingCategoryApply(null);
+        }}
+        title="Existing unsaved draft found"
+        description={
+          pendingCategoryApply
+            ? `You already have an unsaved agreement draft in progress. Apply "${pendingCategoryApply.name}" starter clauses and replace the current draft clauses, or keep your existing draft?`
+            : ''
+        }
+        confirmLabel="Apply starter clauses"
+        cancelLabel="Keep existing draft"
+        onConfirm={async () => {
+          const target = pendingCategoryApply;
+          setPendingCategoryApply(null);
+          if (!target) return;
+          try {
+            const templateClauses = await categoriesService.getTemplateClauses(target.id, data.org);
+            setDraft((d) => ({
+              ...d,
+              categoryId: target.id,
+              category: target.name,
+              ...(templateClauses?.length
+                ? {
+                    clauses: templateClauses.map((tc, idx) => ({
+                      sectionNumber: tc.sectionNumber || `${idx + 1}.0`,
+                      title: tc.title,
+                      text: tc.content,
+                      isMandatory: Boolean(tc.isMandatory),
+                    })),
+                  }
+                : {}),
+            }));
+            setDirty(true);
+            toast(`Starter clauses applied for ${target.name}`);
+          } catch {
+            toast('Failed to load category starter clauses');
+          }
+        }}
+      />
+
+      {/* Unsaved-changes confirmation for internal SPA navigation */}
+      <ConfirmDialog
+        open={blocker?.status === 'blocked'}
+        onOpenChange={(open) => {
+          if (!open && blocker?.status === 'blocked') {
+            blocker.reset?.();
+          }
+        }}
+        title="Leave without saving?"
+        description="You have unsaved changes in this agreement draft. If you leave now, changes not yet saved to the server may be lost."
+        confirmLabel="Leave page"
+        cancelLabel="Stay on editor"
+        variant="destructive"
+        onConfirm={() => {
+          blocker?.proceed?.();
+        }}
+      />
 
       {/* Concurrent Modification Conflict Modal */}
       <Modal
