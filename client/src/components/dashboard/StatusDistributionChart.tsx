@@ -47,8 +47,9 @@ export function StatusDistributionChart({
     );
   }
 
-  const slices = data
-    .filter((item) => item.count > 0)
+  const safeData = Array.isArray(data) ? data : [];
+  const slices = safeData
+    .filter((item) => item && item.count > 0)
     .map((item) => {
       const meta = getStatusChartMeta(item.status);
       return { ...item, label: meta.label, color: meta.color };

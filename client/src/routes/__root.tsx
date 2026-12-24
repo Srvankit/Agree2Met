@@ -13,17 +13,28 @@ import { useEffect, type ReactNode } from 'react';
 import appCss from '../styles.css?url';
 import { WorkspaceProvider } from '../context/Workspace';
 import { Shell } from '../components/demo/Shell';
-import { Button, EmptyState } from '../components/demo/ui';
+import { Button } from '../components/demo/ui';
 import s from '../pages/pages.module.css';
 
 function NotFoundComponent() {
   return (
-    <main className={s['auth']}>
-      <EmptyState title="404 · Page not found" text="The page you’re looking for doesn’t exist.">
-        <Link to="/" className={s['textLink']}>
-          Back to Agree2Met →
-        </Link>
-      </EmptyState>
+    <main className="flex min-h-dvh items-center justify-center bg-[var(--bg)] px-4 py-12">
+      <div className="w-full max-w-md rounded-xl border border-border bg-surface p-8 text-center shadow-[var(--shadow-sm)]">
+        <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--primary)]">
+          404
+        </p>
+        <h1 className="mt-2 text-xl font-semibold tracking-[-0.02em] text-foreground">
+          Page not found
+        </h1>
+        <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
+          The page you’re looking for doesn’t exist or has moved.
+        </p>
+        <div className="mt-6">
+          <Link to="/" className={s['textLink']}>
+            Back to Agree2Met →
+          </Link>
+        </div>
+      </div>
     </main>
   );
 }
@@ -35,20 +46,31 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   }, [error]);
 
   return (
-    <main className={s['auth']}>
-      <EmptyState title="This page didn’t load" text="Try again, or head back to your workspace.">
-        <Button
-          onClick={() => {
-            void router.invalidate();
-            reset();
-          }}
-        >
-          Try again
-        </Button>
-        <Link to="/" className={s['textLink']}>
-          Go home
-        </Link>
-      </EmptyState>
+    <main className="flex min-h-dvh items-center justify-center bg-[var(--bg)] px-4 py-12">
+      <div
+        role="alert"
+        className="w-full max-w-md rounded-xl border border-border bg-surface p-8 text-center shadow-[var(--shadow-sm)]"
+      >
+        <h1 className="text-xl font-semibold tracking-[-0.02em] text-foreground">
+          This page didn’t load
+        </h1>
+        <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
+          Something interrupted rendering. Try reloading this view or return to the homepage.
+        </p>
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+          <Button
+            onClick={() => {
+              void router.invalidate();
+              reset();
+            }}
+          >
+            Try again
+          </Button>
+          <Link to="/" className={s['textLink']}>
+            Go home
+          </Link>
+        </div>
+      </div>
     </main>
   );
 }
