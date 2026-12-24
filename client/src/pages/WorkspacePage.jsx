@@ -8,7 +8,9 @@ const Analytics = lazy(() => import('./Analytics').then((m) => ({ default: m.Ana
 const Agreements = lazy(() => import('./Agreements').then((m) => ({ default: m.Agreements })));
 const Documents = lazy(() => import('./Documents').then((m) => ({ default: m.Documents })));
 const Templates = lazy(() => import('./Templates').then((m) => ({ default: m.Templates })));
-const Supporting = lazy(() => import('./Supporting').then((m) => ({ default: m.Supporting })));
+const Deadlines = lazy(() => import('./Deadlines').then((m) => ({ default: m.Deadlines })));
+const Notifications = lazy(() => import('./Notifications').then((m) => ({ default: m.Notifications })));
+const Team = lazy(() => import('./Team').then((m) => ({ default: m.Team })));
 const Settings = lazy(() => import('./Settings').then((m) => ({ default: m.Settings })));
 const AI = lazy(() => import('./AI').then((m) => ({ default: m.AI })));
 
@@ -38,21 +40,27 @@ export function WorkspacePage({ page = 'dashboard' }) {
   else if (page === 'agreements' || page === 'archive') view = <Agreements archive={page === 'archive'} />;
   else if (page === 'documents') view = <Documents />;
   else if (page === 'templates') view = <Templates />;
+  else if (page === 'deadlines') view = <Deadlines />;
+  else if (page === 'notifications') view = <Notifications />;
+  else if (page === 'team') view = <Team />;
   else if (page === 'settings') view = <Settings />;
   else if (page === 'ai') {
     view = (
-      <main className={s.page}>
-        <div className={s.heading}>
-          <div>
-            <h1>AI Assistant</h1>
-            <p>A thoughtful second look at your agreements.</p>
-          </div>
+      <main className="mx-auto w-full min-w-0 max-w-[1440px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+        <div className="space-y-1">
+          <p className="font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-[var(--primary)]">
+            Intelligence
+          </p>
+          <h1 className="text-2xl font-semibold tracking-[-0.025em] text-foreground leading-tight">
+            AI Assistant
+          </h1>
+          <p className="text-[13px] text-muted-foreground">
+            Draft, explain, summarize, and review agreements with privacy redaction. Outputs should be reviewed and do not constitute legal advice.
+          </p>
         </div>
         <AI />
       </main>
     );
-  } else if (['deadlines', 'notifications', 'team'].includes(page)) {
-    view = <Supporting page={page} />;
   } else {
     return (
       <main className={s.page}>

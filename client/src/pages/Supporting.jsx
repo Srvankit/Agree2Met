@@ -47,9 +47,19 @@ import { documentsService } from '../services/documentsService';
 import { notificationsService } from '../services/notificationsService';
 import { remindersService } from '../services/remindersService';
 import { isServiceReal } from '../services/serviceMode';
+import { Deadlines } from './Deadlines';
+import { Notifications } from './Notifications';
+import { Team } from './Team';
 import s from './pages.module.css';
 
 export function Supporting({ page }) {
+  if (page === 'deadlines') return <Deadlines />;
+  if (page === 'notifications') return <Notifications />;
+  if (page === 'team') return <Team />;
+  return <SupportingLegacy page={page} />;
+}
+
+function SupportingLegacy({ page }) {
   const { data, update, toast, user } = useWorkspace();
   const navigate = useNavigate();
 
