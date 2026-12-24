@@ -43,6 +43,7 @@ import { ConfirmDialog } from '../components/shared/ConfirmDialog';
 import { AgreementDetailHeader } from '../components/workflow/AgreementDetailHeader';
 import { AgreementOverviewStrip } from '../components/workflow/AgreementOverviewStrip';
 import { DetailTabs } from '../components/workflow/DetailTabs';
+import { DetailErrorState } from '../components/workflow/DetailErrorState';
 import { AppLink } from '../components/demo/Shell';
 import { validActions, canEdit, canWrite } from '../domain/lifecycle';
 import { money, dateLabel, download as mockDownload, documentText, verifyAudit } from '../services/mock';
@@ -404,33 +405,7 @@ export function Detail({ id }) {
     if (error && typeof error === 'object' && error.isAuth) {
       return <SessionRequiredState redirectTo={`/app/agreements/${id}`} />;
     }
-    const statusCode = typeof error === 'object' ? Number(error?.statusCode ?? 0) : 0;
-    const errorTitle =
-      statusCode === 403
-        ? 'Access restricted'
-        : statusCode === 0 && error
-          ? 'Connection error'
-          : statusCode >= 500
-            ? 'Temporary server error'
-            : 'Agreement not found';
-    const errorText =
-      (typeof error === 'object' ? error?.message : error) ||
-      (statusCode === 403
-        ? 'You do not have permission to view this agreement in the current workspace.'
-        : statusCode >= 500
-          ? 'We could not load this agreement right now. Please try again shortly.'
-          : 'It may have been deleted or belongs to another workspace.');
-
-    return (
-      <main className={s.page}>
-        <EmptyState title={errorTitle} text={errorText}>
-          {error && isReal && (
-            <Button onClick={loadRealDetail}>Retry</Button>
-          )}
-          <AppLink page="agreements">Back to agreements</AppLink>
-        </EmptyState>
-      </main>
-    );
+    return <DetailErrorState error={error} isReal={isReal} onRetry={loadRealDetail} />;
   }
 
   const currentUserRole = (user?.role || data.demoRole || 'Member').toUpperCase();

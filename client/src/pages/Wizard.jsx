@@ -20,6 +20,11 @@ import { Button, Input, Select, Textarea, IconButton, Modal } from '../component
 import { Document } from '../components/demo/Document';
 import { WizardStepper } from '../components/workflow/WizardStepper';
 import { DraftSaveIndicator } from '../components/workflow/DraftSaveIndicator';
+import { WizardConflictModal } from '../components/workflow/WizardConflictModal';
+import {
+  validateWizardStep,
+  hasUnsavedDraftContent,
+} from '../components/workflow/wizardHelpers';
 import { ConfirmDialog } from '../components/shared/ConfirmDialog';
 import { canEdit, canWrite } from '../domain/lifecycle';
 import { money } from '../services/mock';
@@ -304,14 +309,7 @@ export function Wizard({ edit = null, categoryId: requestedCategoryId = null }) 
 
     const existingDraftHasContent = (() => {
       try {
-        const raw = localStorage.getItem('agree2met-wizard');
-        if (!raw) return false;
-        const parsed = JSON.parse(raw);
-        return Boolean(
-          String(parsed?.title || '').trim() ||
-            String(parsed?.description || '').trim() ||
-            (Array.isArray(parsed?.parties) && parsed.parties.some((p, idx) => idx > 0 && String(p?.name || p?.email || '').trim())),
-        );
+        return hasUnsavedDraftContent(localStorage.getItem('agree2met-wizard'));
       } catch {
         return false;
       }
@@ -472,31 +470,7 @@ export function Wizard({ edit = null, categoryId: requestedCategoryId = null }) 
   }
 
   function validate(index) {
-    if (index === 0 && (!draft.title.trim() || !draft.deadline)) {
-      return 'Add an agreement name and deadline.';
-    }
-    if (
-      index === 1 &&
-      (draft.parties.length < 2 ||
-        draft.parties.some((p) => !p.name.trim() || !/^\S+@\S+\.\S+$/.test(p.email)))
-    ) {
-      return 'Add at least two parties with a name and valid email.';
-    }
-    if (
-      index === 2 &&
-      (!draft.clauses.length || draft.clauses.some((c) => !c.title.trim() || !c.text.trim()))
-    ) {
-      return 'Each clause needs a heading and text.';
-    }
-    if (
-      index === 3 &&
-      draft.milestones.some(
-        (m) => !m.title.trim() || !Number.isFinite(Number(m.amount)) || Number(m.amount) < 0
-      )
-    ) {
-      return 'Add a milestone name and a non-negative amount.';
-    }
-    return '';
+    return validateWizardStep(draft, index);
   }
 
   function next() {
@@ -1363,125 +1337,33 @@ export function Wizard({ edit = null, categoryId: requestedCategoryId = null }) 
         }}
       />
 
-      {/* Concurrent Modification Conflict Modal */}
-      <Modal
+      {/* Concurrent Modification Conflict Modal (3-path extracted component) */}
+      <WizardConflictModal
         open={conflictModalOpen}
+        step={conflictStep}
+        serverAgreement={serverAgreement}
+        createdCopy={createdCopy}
         onClose={() => {
           setConflictModalOpen(false);
           setConflictStep('CHOICE');
         }}
-        title="Concurrent Modification Conflict"
-      >
-        <div className={s.stack}>
-          {conflictStep === 'CHOICE' && (
-            <>
-              <div className={s.error} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <AlertTriangle size={20} />
-                <span>This agreement was modified in another session. Your local changes conflict with the latest server version.</span>
-              </div>
-              <p>
-                To prevent accidental data loss, you can save your local edits as a <b>new draft copy</b>, reload the latest version from the server, or force overwrite the server version after confirming what will be replaced.
-              </p>
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'flex-end', marginTop: 16 }}>
-                <Button variant="default" onClick={() => setConflictStep('CONFIRM_RELOAD')}>
-                  Reload latest…
-                </Button>
-                <Button
-                  variant="default"
-                  onClick={async () => {
-                    const conflictId = draft.id || edit;
-                    if (conflictId) {
-                      const latest = await agreementsService.getAgreementById(conflictId, data.org).catch(() => null);
-                      if (latest) setServerAgreement(latest);
-                    }
-                    setConflictStep('CONFIRM_OVERWRITE');
-                  }}
-                >
-                  Overwrite server version…
-                </Button>
-                <Button variant="primary" onClick={handleKeepMyVersionAsNewDraft}>
-                  Keep my version as new draft
-                </Button>
-              </div>
-            </>
-          )}
-
-          {conflictStep === 'NEW_DRAFT_CREATED' && createdCopy && (
-            <>
-              <div className={s.success} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <CheckCircle2 size={20} />
-                <span>Your local edits have been safely preserved in a new draft copy without overwriting the server version.</span>
-              </div>
-              <p>
-                <b>New Draft Copy:</b> {createdCopy.title} ({createdCopy.referenceNumber})
-              </p>
-              <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 16 }}>
-                <Button
-                  variant="default"
-                  onClick={() => {
-                    setConflictModalOpen(false);
-                    setConflictStep('CHOICE');
-                  }}
-                >
-                  Close
-                </Button>
-                <Button
-                  variant="primary"
-                  onClick={() => {
-                    setConflictModalOpen(false);
-                    navigate({ to: '/app/agreements/$id', params: { id: createdCopy.id } });
-                  }}
-                >
-                  Open new draft copy →
-                </Button>
-              </div>
-            </>
-          )}
-
-          {conflictStep === 'CONFIRM_RELOAD' && (
-            <>
-              <div className={s.error} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <AlertTriangle size={20} />
-                <span>Confirm Discard & Reload</span>
-              </div>
-              <p>
-                Are you sure you want to discard your local edits? Your unsaved changes in this session will be permanently replaced with the latest server version (v{serverAgreement?.rowVersion || 1}).
-              </p>
-              <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 16 }}>
-                <Button variant="default" onClick={() => setConflictStep('CHOICE')}>
-                  Cancel
-                </Button>
-                <Button variant="danger" onClick={handleReloadLatest}>
-                  Discard local edits & reload
-                </Button>
-              </div>
-            </>
-          )}
-
-          {conflictStep === 'CONFIRM_OVERWRITE' && (
-            <>
-              <div className={s.error} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <AlertTriangle size={20} />
-                <span>Confirm Force Overwrite</span>
-              </div>
-              <p>
-                <b>What will be lost:</b> Changes made in the other session on the server (v{serverAgreement?.rowVersion || 1}) will be permanently overwritten by your local draft.
-              </p>
-              <p className={s.muted}>
-                Server title: <i>{serverAgreement?.title || 'Unknown'}</i> ({serverAgreement?.clauses?.length || 0} clauses).
-              </p>
-              <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 16 }}>
-                <Button variant="default" onClick={() => setConflictStep('CHOICE')}>
-                  Cancel
-                </Button>
-                <Button variant="danger" onClick={handleForceOverwrite}>
-                  Confirm force overwrite
-                </Button>
-              </div>
-            </>
-          )}
-        </div>
-      </Modal>
+        onStepChange={setConflictStep}
+        onPrepareOverwrite={async () => {
+          const conflictId = draft.id || edit;
+          if (conflictId) {
+            const latest = await agreementsService.getAgreementById(conflictId, data.org).catch(() => null);
+            if (latest) setServerAgreement(latest);
+          }
+          setConflictStep('CONFIRM_OVERWRITE');
+        }}
+        onKeepAsNewDraft={handleKeepMyVersionAsNewDraft}
+        onReloadLatest={handleReloadLatest}
+        onForceOverwrite={handleForceOverwrite}
+        onOpenCopy={(copyId) => {
+          setConflictModalOpen(false);
+          navigate({ to: '/app/agreements/$id', params: { id: copyId } });
+        }}
+      />
     </main>
   );
 }
