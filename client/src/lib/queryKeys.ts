@@ -43,6 +43,14 @@ export const queryKeys = {
     storageUsage: (userId?: string | null, orgId?: string | null) =>
       ['documents', orgId || 'none', userId || 'anon', 'storage-usage'] as const,
   },
+  templates: {
+    all: (userId?: string | null, orgId?: string | null) =>
+      ['templates', userId || 'anon', orgId || 'none'] as const,
+    categories: (userId?: string | null, orgId?: string | null) =>
+      ['templates', userId || 'anon', orgId || 'none', 'categories'] as const,
+    clauses: (userId?: string | null, orgId?: string | null, categoryId = '') =>
+      ['templates', userId || 'anon', orgId || 'none', 'clauses', categoryId] as const,
+  },
   dashboard: {
     all: (userId?: string | null, orgId?: string | null) =>
       ['dashboard', userId || 'anon', orgId || 'none'] as const,
