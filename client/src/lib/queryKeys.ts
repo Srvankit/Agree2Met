@@ -23,6 +23,14 @@ export const queryKeys = {
       orgId?: string | null,
       params: Record<string, unknown> = {},
     ) => ['agreements', orgId || 'none', userId || 'anon', 'list', params] as const,
+    detail: (userId?: string | null, orgId?: string | null, agreementId = '') =>
+      ['agreements', orgId || 'none', userId || 'anon', 'detail', agreementId] as const,
+    attachments: (userId?: string | null, orgId?: string | null, agreementId = '') =>
+      ['agreements', orgId || 'none', userId || 'anon', 'attachments', agreementId] as const,
+    versions: (userId?: string | null, orgId?: string | null, agreementId = '') =>
+      ['agreements', orgId || 'none', userId || 'anon', 'versions', agreementId] as const,
+    integrity: (userId?: string | null, orgId?: string | null, agreementId = '') =>
+      ['agreements', orgId || 'none', userId || 'anon', 'integrity', agreementId] as const,
     categories: (orgId?: string | null) => ['agreements', orgId || 'none', 'categories'] as const,
   },
   documents: {
