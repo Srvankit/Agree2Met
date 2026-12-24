@@ -129,3 +129,13 @@ Full docs: [`REMAINING_FEATURES_DATA_SOURCE_MATRIX.md`](file:///c:/Users/AnkitAc
 - **Dedicated pages:** `AI.jsx`, `Deadlines.tsx`, `Notifications.tsx`, `Team.tsx`, `Settings.jsx`, `Account.jsx`.
 - **Detail error-state fix:** `Detail.jsx` now maps HTTP `404` (`Agreement not found`), `403` (`Access restricted`), `500+` (`Temporary server error`), and `0` (`Connection error`).
 - **Scoped query keys added:** `queryKeys.ai`, `queryKeys.deadlines`, `queryKeys.notifications`, `queryKeys.team`, `queryKeys.account`.
+
+---
+
+## 12. Phase 9 Optimization, Refactoring & Hardening (`UI Phase 9`)
+
+Full docs: [`FRONTEND_PERFORMANCE_BASELINE.md`](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/FRONTEND_PERFORMANCE_BASELINE.md), [`FRONTEND_PERFORMANCE_COMPARISON.md`](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/FRONTEND_PERFORMANCE_COMPARISON.md), [`FRONTEND_ARCHITECTURE_COMPLEXITY_AUDIT.md`](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/FRONTEND_ARCHITECTURE_COMPLEXITY_AUDIT.md), [`FRONTEND_REFACTORING_REPORT.md`](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/FRONTEND_REFACTORING_REPORT.md), [`FRONTEND_ACCESSIBILITY_AUDIT.md`](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/FRONTEND_ACCESSIBILITY_AUDIT.md), [`FRONTEND_DEPENDENCY_AUDIT.md`](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/FRONTEND_DEPENDENCY_AUDIT.md).
+
+- **New workflow modules:** `WizardConflictModal.tsx`, `DetailErrorState.tsx`, `wizardHelpers.ts`.
+- **Legacy cleanup:** `Supporting.jsx` reduced `1,325` → `343` lines (`-74.1%`).
+- **Hardening:** `noindex, nofollow` robots meta on private routes; defensive `Array.isArray(data)` guard in `StatusDistributionChart.tsx`; styled root `ErrorComponent` & `NotFoundComponent`; ESLint ignores `coverage/` (`9` → `6` warnings).
