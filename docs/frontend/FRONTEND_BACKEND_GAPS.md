@@ -113,3 +113,13 @@
 
 - Confirmed `POST /agreements/:id/attachments` streams `multipart/form-data` atomically via `Busboy` (`field: 'file'`), validates magic bytes, runs malware scanning, uploads to S3, and returns the finalized `AttachmentDto` in one response (100% compatible with Phase 5 XHR upload).
 - **Unchanged Release Blocker:** `getCategoryTemplateClauses(categoryId)` (`server/src/services/agreement.service.ts:1738`) still lacks caller `organizationId` verification on the backend.
+
+---
+
+## Gap 8 — External Signing Portal & Template Library Notes (UI Phase 7)
+
+- Verified both `/api/v1/categories` and `/api/v1/agreement-categories` mount `categoryRouter` (`server/src/app.ts:106-107`).
+- Confirmed `/api/v1/signing/review` restricts decisions to `role === 'REVIEWER'` only; no dedicated `APPROVER` review endpoint exists.
+- Confirmed no OTP/SMS verification-code resend endpoint exists; only optional sender-set `accessCode` verified on `POST /api/v1/signing/open` (5-attempt lockout).
+- Confirmed starter clauses remain append-only (`GET`/`POST /categories/:id/template-clauses`; no `PUT`/`DELETE` for individual clauses).
+- **Unchanged Release Blocker:** `getCategoryTemplateClauses(categoryId)` (`server/src/services/agreement.service.ts:1738`) remains unmodified on the backend and must be fixed before public deployment.

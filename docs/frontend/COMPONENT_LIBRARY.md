@@ -109,3 +109,13 @@ Full docs: [`AGREEMENT_WIZARD_ARCHITECTURE.md`](file:///c:/Users/AnkitAccess/Agr
 
 - **`client/src/components/workflow/`:** `WizardStepper` (responsive desktop stepper + mobile progress bar with jump-back), `DraftSaveIndicator` (`aria-live="polite"` save status pill), `AgreementDetailHeader`, `AgreementOverviewStrip`, `DetailTabs` (icon-backed scrollable `role="tablist"`).
 - **Scoped query keys added:** `queryKeys.agreements.{detail,attachments,versions,integrity}(userId, orgId, agreementId)`.
+
+---
+
+## 10. External Signing Portal & Template Library (`UI Phase 7`)
+
+Full docs: [`SIGNING_PORTAL_ARCHITECTURE.md`](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/SIGNING_PORTAL_ARCHITECTURE.md), [`SIGNING_PORTAL_SECURITY_REVIEW.md`](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/SIGNING_PORTAL_SECURITY_REVIEW.md), [`TEMPLATE_LIBRARY_ARCHITECTURE.md`](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/TEMPLATE_LIBRARY_ARCHITECTURE.md), [`SIGNING_TEMPLATE_DATA_SOURCE_MATRIX.md`](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/SIGNING_TEMPLATE_DATA_SOURCE_MATRIX.md).
+
+- **`client/src/components/signing/`:** `SigningPortalLayout` (focused external shell with zero `/app/*` navigation), `SigningProgress`, `SigningSessionState` (`loading`, `access_code`, `waiting`, `expired`, `declined`, `rate_limited`, `network_error`, `invalid`), `ConsentConfirmation`, `SignatureCapture` (`Draw`, `Type`, `Upload`), `SigningCompletion` (strict executed-PDF gate).
+- **`client/src/components/templates/`:** `TemplateCard`, `TemplatePreviewDialog` (real starter clauses + admin append-only clause form), `CategoryFormDialog`.
+- **Scoped query keys added:** `queryKeys.templates.{all,categories,clauses}(userId, orgId, categoryId?)` (public signing session data intentionally stays component-local and never enters QueryClient or `localStorage`).
