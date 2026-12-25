@@ -48,7 +48,11 @@ RUN --mount=type=cache,target=/root/.npm,sharing=locked \
  && npx prisma generate \
  && node -e 'const fs=require("fs"),path=require("path");const keep=new Set([".bin",".prisma","@prisma","prisma","argon2","@phc","sharp","@img","detect-libc","node-gyp-build","semver","color","color-convert","color-name","color-string","simple-swizzle","is-arrayish","pino","@pinojs","pino-http","pino-std-serializers","pino-abstract-transport","thread-stream","sonic-boom","atomic-sleep","fast-redact","fast-safe-stringify","get-caller-file","on-exit-leak-free","process-warning","quick-format-unescaped","real-require","safe-stable-stringify","split2"]);for(const e of fs.readdirSync("node_modules")){if(!keep.has(e))fs.rmSync(path.join("node_modules",e),{recursive:true,force:true});}fs.rmSync("node_modules/prisma/prisma-client",{recursive:true,force:true});' \
  && rm -rf \
-      node_modules/argon2/prebuilds node_modules/argon2/src node_modules/argon2/argon2 \
+      node_modules/argon2/prebuilds/darwin-* node_modules/argon2/prebuilds/freebsd-* \
+      node_modules/argon2/prebuilds/win32-* node_modules/argon2/prebuilds/linux-arm \
+      node_modules/argon2/prebuilds/linux-x64/*.musl.node \
+      node_modules/argon2/prebuilds/linux-arm64/*.musl.node \
+      node_modules/argon2/src node_modules/argon2/argon2 \
       node_modules/argon2/build/Release/obj.target \
       node_modules/@prisma/client/generator-build node_modules/@prisma/client/scripts \
       node_modules/@img/sharp-libvips-linux-x64/include \

@@ -48,7 +48,11 @@ RUN --mount=type=cache,target=/root/.npm,sharing=locked \
       node_modules/ioredis node_modules/cookie-parser node_modules/busboy \
       node_modules/multer node_modules/jsonwebtoken node_modules/msgpackr \
       node_modules/pako node_modules/@types \
-      node_modules/argon2/prebuilds node_modules/argon2/src node_modules/argon2/argon2 \
+      node_modules/argon2/prebuilds/darwin-* node_modules/argon2/prebuilds/freebsd-* \
+      node_modules/argon2/prebuilds/win32-* node_modules/argon2/prebuilds/linux-arm \
+      node_modules/argon2/prebuilds/linux-x64/*.musl.node \
+      node_modules/argon2/prebuilds/linux-arm64/*.musl.node \
+      node_modules/argon2/src node_modules/argon2/argon2 \
       node_modules/argon2/build/Release/obj.target \
       node_modules/@prisma/client/generator-build node_modules/@prisma/client/scripts \
       node_modules/@img/sharp-libvips-linux-x64/include \
