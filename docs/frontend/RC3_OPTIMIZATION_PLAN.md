@@ -1,6 +1,7 @@
 # Agree2Met RC-3 — Optimization Plan (Measured Bottlenecks Only)
 
-**Status:** Planning only — **no RC-3 optimizations implemented yet**.  
+**Status:** **Wave 1 COMPLETED on `perf/rc3-wave1`** (Wave 2 & Wave 3 **not** started).  
+**Results:** [RC3_WAVE1_PERFORMANCE_COMPARISON.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/RC3_WAVE1_PERFORMANCE_COMPARISON.md) — `/` mobile **`47 → 69`**, `/` desktop **`89 → 97`**, `/app` mobile **`66 → 72`**, `/app/documents` mobile **`63 → 81` (`CLS 0.18 → 0`)**.  
 **Baseline:** [RC3_PERFORMANCE_BASELINE.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/RC3_PERFORMANCE_BASELINE.md) (`/` mobile score **`47`**, LCP **`9,309 ms`**, TBT **`1,032 ms`**, `64` requests, `1,169.1 kB` uncompressed).
 
 ---

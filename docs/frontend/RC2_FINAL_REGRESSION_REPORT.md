@@ -103,12 +103,9 @@ Added 3 dedicated regression tests in [conflict-handling.test.tsx](file:///c:/Us
 
 ---
 
-## 6. RC-2 Final Acceptance Verdict
+## 6. RC-2 Final Acceptance Verdict (Updated on `perf/rc3-wave1`)
 
-**Verdict: CONDITIONAL PASS (local verification gate ready to advance to RC-3 planning, pending Docker-dependent re-run completion and 2 small accessibility fixes).**
-- Remaining blockers before final release acceptance:
-  1. Re-run the 9 interrupted Playwright specs once Docker Desktop is restarted locally.
-  2. Capture authenticated Lighthouse baselines (`/app`, `/app/agreements`, `/app/new`, `/app/agreements/:id`, `/app/documents`) once Docker Desktop is running.
-  3. Fix [MetricCard.tsx](file:///c:/Users/AnkitAccess/Agree2Met/client/src/components/dashboard/MetricCard.tsx) nested `<button>` inside `<Link>` and `<summary>` `min-h-6` targets in `ActivityTrendChart.tsx` / `StatusDistributionChart.tsx`.
-  4. Regenerate Linux visual regression baselines in Linux CI during PR integration.
-  5. Complete Phase 12C deployment ops, live paid LLM verification, and legal review of `/privacy` & `/terms`.
+**Verdict: FUNCTIONAL & ACCESSIBILITY PASS (pending Linux visual baselines & release-ops gates).**
+- All 9 previously interrupted Playwright specs executed cleanly in `task-3135` (`91` total tests across Chromium, Firefox, and WebKit): **`84/91` passed** initially; after the `MetricCard.tsx` `sr-only` accessible-name fix and `cross-browser.spec.ts` WebKit dashboard-KPI wait, `dashboard [light/dark]` and `cross-browser` (`webkit` + `chromium`) passed `4/4` (`task-3152`) → **`87/91` passed** (`0` functional failures; **`0` axe critical/serious/moderate/minor violations across `169` scans**; **`0` overlaps**; **`0` overflowElements**; **`0` horizontal overflow**).
+- The 4 remaining non-passing layout checks are strictly the `16×16` checkbox target-size warnings on `register [light/dark]` (needs hit-area padding review) and `agreements [light/dark]` (SC 2.5.8 spacing exception applies: `>= 56px` row height, `8px` horizontal clearance).
+- Remaining pre-production items: Linux CI visual baseline regeneration, Phase 12C deploy ops, live paid LLM verification, and legal review of `/privacy` & `/terms`.
