@@ -263,4 +263,145 @@ describe('Wizard Conflict Resolution (All 3 Paths)', () => {
       { timeout: 6000 }
     );
   });
+
+  it('Clean draft opened in edit mode does not trigger autosave', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const initialServer = {
+        id: 'agr-clean-open',
+        title: 'Clean Server Draft',
+        rowVersion: 2,
+        clauses: [{ sectionNumber: '1.0', title: 'Scope', content: 'Initial scope', isMandatory: true, displayOrder: 1 }],
+        parties: [{ name: 'Alex', email: 'alex@agree2met.com', role: 'PRIMARY', signingSequence: 1 }],
+        paymentTerms: { totalAmount: 1000, paymentSchedule: 'MILESTONE', milestones: [] },
+      };
+
+      vi.spyOn(agreementsService, 'isWriteReal').mockReturnValue(true);
+      vi.spyOn(agreementsService, 'getAgreementById').mockResolvedValue(initialServer as any);
+      const autosaveSpy = vi.spyOn(agreementsService, 'autosaveAgreement').mockResolvedValue({
+        rowVersion: 3,
+      } as any);
+
+      render(
+        <QueryClientProvider client={queryClient}>
+          <Wizard edit="agr-clean-open" />
+        </QueryClientProvider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByDisplayValue('Clean Server Draft')).toBeDefined();
+      });
+
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(autosaveSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('Dirty draft autosaves once and does not loop infinitely after rowVersion updates', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const initialServer = {
+        id: 'agr-dirty-once',
+        title: 'Initial Dirty Draft',
+        rowVersion: 1,
+        clauses: [{ sectionNumber: '1.0', title: 'Scope', content: 'Initial scope', isMandatory: true, displayOrder: 1 }],
+        parties: [{ name: 'Alex', email: 'alex@agree2met.com', role: 'PRIMARY', signingSequence: 1 }],
+        paymentTerms: { totalAmount: 1000, paymentSchedule: 'MILESTONE', milestones: [] },
+      };
+
+      vi.spyOn(agreementsService, 'isWriteReal').mockReturnValue(true);
+      vi.spyOn(agreementsService, 'getAgreementById').mockResolvedValue(initialServer as any);
+      const autosaveSpy = vi.spyOn(agreementsService, 'autosaveAgreement').mockResolvedValue({
+        rowVersion: 2,
+      } as any);
+
+      render(
+        <QueryClientProvider client={queryClient}>
+          <Wizard edit="agr-dirty-once" />
+        </QueryClientProvider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByDisplayValue('Initial Dirty Draft')).toBeDefined();
+      });
+
+      fireEvent.change(screen.getByDisplayValue('Initial Dirty Draft'), {
+        target: { value: 'Edited Once Title' },
+      });
+
+      await vi.advanceTimersByTimeAsync(2500);
+      await waitFor(() => {
+        expect(autosaveSpy).toHaveBeenCalledTimes(1);
+        expect(screen.getByText(/All changes saved/i)).toBeDefined();
+      });
+
+      // Advance well past another debounce window — rowVersion update must NOT re-trigger autosave
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(autosaveSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('Explicit Save draft cancels pending debounced autosave and preserves edits', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const initialServer = {
+        id: 'agr-explicit-save',
+        title: 'Before Explicit Save',
+        rowVersion: 1,
+        clauses: [{ sectionNumber: '1.0', title: 'Scope', content: 'Initial scope', isMandatory: true, displayOrder: 1 }],
+        parties: [{ name: 'Alex', email: 'alex@agree2met.com', role: 'PRIMARY', signingSequence: 1 }],
+        paymentTerms: { totalAmount: 1000, paymentSchedule: 'MILESTONE', milestones: [] },
+      };
+
+      vi.spyOn(agreementsService, 'isWriteReal').mockReturnValue(true);
+      vi.spyOn(agreementsService, 'getAgreementById').mockResolvedValue(initialServer as any);
+      const autosaveSpy = vi.spyOn(agreementsService, 'autosaveAgreement').mockResolvedValue({
+        rowVersion: 99,
+      } as any);
+      const updateSpy = vi.spyOn(agreementsService, 'updateAgreement').mockResolvedValue({
+        id: 'agr-explicit-save',
+        title: 'Explicit Saved Title',
+        rowVersion: 2,
+      } as any);
+
+      render(
+        <QueryClientProvider client={queryClient}>
+          <Wizard edit="agr-explicit-save" />
+        </QueryClientProvider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByDisplayValue('Before Explicit Save')).toBeDefined();
+      });
+
+      fireEvent.change(screen.getByDisplayValue('Before Explicit Save'), {
+        target: { value: 'Explicit Saved Title' },
+      });
+
+      // Trigger explicit save before the 2s debounce fires
+      await vi.advanceTimersByTimeAsync(500);
+      fireEvent.click(screen.getByRole('button', { name: /save draft/i }));
+
+      await waitFor(() => {
+        expect(updateSpy).toHaveBeenCalledWith(
+          'agr-explicit-save',
+          expect.objectContaining({
+            title: 'Explicit Saved Title',
+            expectedRowVersion: 1,
+          }),
+          'test-org-123'
+        );
+      });
+
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(autosaveSpy).not.toHaveBeenCalled();
+      expect(screen.getByDisplayValue('Explicit Saved Title')).toBeDefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

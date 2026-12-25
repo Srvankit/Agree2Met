@@ -50,7 +50,35 @@ interface AuditEntry {
   moderateMinor: Array<{ id: string; impact: string; help: string; nodes: number }>;
 }
 
+interface LayoutEntry {
+  route: string;
+  theme: string;
+  width: number;
+  horizontalOverflow: boolean;
+  overflowElements: string[];
+  tinyTargets: string[];
+  overlaps: string[];
+}
+
 const collectedAudit: AuditEntry[] = [];
+const collectedLayout: LayoutEntry[] = [];
+
+function mergeJsonArrayFile<T>(filePath: string, additions: T[], keyFn: (item: T) => string) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  let existing: T[] = [];
+  if (fs.existsSync(filePath)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+      if (Array.isArray(parsed)) existing = parsed;
+    } catch {
+      existing = [];
+    }
+  }
+  const byKey = new Map<string, T>();
+  for (const item of existing) byKey.set(keyFn(item), item);
+  for (const item of additions) byKey.set(keyFn(item), item);
+  fs.writeFileSync(filePath, JSON.stringify(Array.from(byKey.values()), null, 2));
+}
 
 async function setTheme(page: Page, theme: 'light' | 'dark') {
   await page.evaluate(async (t) => {
@@ -222,6 +250,15 @@ async function auditRouteThemeAcrossViewports(
     await test.step(`Viewport ${width}px`, async () => {
       await page.setViewportSize({ width, height: viewportHeight });
       const layout = await checkLayoutAndOverlap(page, width);
+      collectedLayout.push({
+        route: routeName,
+        theme,
+        width,
+        horizontalOverflow: layout.horizontalOverflow,
+        overflowElements: layout.overflowElements,
+        tinyTargets: layout.tinyTargets,
+        overlaps: layout.overlaps,
+      });
       if (
         layout.horizontalOverflow ||
         layout.overflowElements.length > 0 ||
@@ -251,8 +288,9 @@ test.describe('Section 11E — Accessibility & Responsive Audit', () => {
 
   test.afterAll(() => {
     const outPath = path.resolve(process.cwd(), 'e2e/artifacts/a11y-audit-summary.json');
-    fs.mkdirSync(path.dirname(outPath), { recursive: true });
-    fs.writeFileSync(outPath, JSON.stringify(collectedAudit, null, 2));
+    mergeJsonArrayFile(outPath, collectedAudit, (e) => `${e.route}|${e.theme}|${e.width}`);
+    const layoutPath = path.resolve(process.cwd(), 'e2e/artifacts/a11y-layout-summary.json');
+    mergeJsonArrayFile(layoutPath, collectedLayout, (e) => `${e.route}|${e.theme}|${e.width}`);
   });
 
   test.describe('Public & Signing Portal routes: axe-core + responsive checks', () => {
