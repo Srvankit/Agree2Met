@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 
@@ -40,7 +41,7 @@ async function waitForHealth(url, timeoutMs = 45_000) {
   throw new Error(`Timed out waiting for ${url}`);
 }
 
-function runLighthouseCli({ url, preset, outBase, useCdpPort }) {
+function runLighthouseCli({ url, preset, outBase, useCdpPort, expectAuthenticated = false }) {
   const args = [
     path.resolve('node_modules/lighthouse/cli/index.js'),
     url,
@@ -67,10 +68,17 @@ function runLighthouseCli({ url, preset, outBase, useCdpPort }) {
     child.on('exit', (code) => {
       if (code !== 0) return reject(new Error(`Lighthouse exit ${code}: ${stderr.slice(-400)}`));
       const lhr = JSON.parse(fs.readFileSync(`${outBase}.report.json`, 'utf8'));
+      const finalUrl = lhr.finalDisplayedUrl || lhr.finalUrl || '';
+      if (expectAuthenticated && finalUrl.includes('/login')) {
+        return reject(new Error(`Authenticated benchmark redirected to login: ${url} -> ${finalUrl}`));
+      }
       const a = lhr.audits;
       const items = a['network-requests']?.details?.items || [];
       const sum = (pred) => items.filter(pred).reduce((acc, x) => acc + (x.transferSize || 0), 0);
+      const lcpNode = (a['lcp-breakdown-insight']?.details?.items || []).find((i) => i.type === 'node');
       resolve({
+        finalUrl,
+        lcpElement: lcpNode?.nodeLabel ? String(lcpNode.nodeLabel).slice(0, 60) : 'n/a',
         score: Math.round((lhr.categories.performance.score || 0) * 100),
         fcpMs: Math.round(a['first-contentful-paint']?.numericValue || 0),
         lcpMs: Math.round(a['largest-contentful-paint']?.numericValue || 0),
@@ -130,13 +138,15 @@ async function main() {
       }
     }
 
-    // 2. Authenticated routes (real session against isolated agree2met_test via CDP)
-    browser = await chromium.launch({
+    // 2. Authenticated routes (persistent default context so CDP Lighthouse inherits HttpOnly cookie)
+    const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'a2m-lh-rc4-'));
+    browser = await chromium.launchPersistentContext(userDataDir, {
       headless: true,
+      viewport: { width: 1280, height: 800 },
       args: [`--remote-debugging-port=${CDP_PORT}`, '--no-sandbox', '--disable-dev-shm-usage'],
     });
-    const context = await browser.newContext();
-    const page = await context.newPage();
+    const page = browser.pages()[0] || await browser.newPage();
+    const cdp = await browser.newCDPSession(page);
     await page.goto(`${APP_URL}/login`, { waitUntil: 'networkidle' });
     await page.getByLabel('Email address').fill('alex@agree2met.com');
     await page.getByLabel('Password', { exact: true }).fill('Demo@1234');
@@ -159,10 +169,17 @@ async function main() {
         const count = preset === 'mobile' ? RUNS_MOBILE : RUNS_DESKTOP;
         const runs = [];
         for (let i = 1; i <= count; i++) {
+          await cdp.send('Network.clearBrowserCache');
           const outBase = path.join(OUT_DIR, `${slug}-${preset}-run${i}`);
-          const rec = await runLighthouseCli({ url: `${APP_URL}${route}`, preset, outBase, useCdpPort: true });
+          const rec = await runLighthouseCli({
+            url: `${APP_URL}${route}`,
+            preset,
+            outBase,
+            useCdpPort: true,
+            expectAuthenticated: true,
+          });
           runs.push(rec);
-          console.log(`[auth] ${route} [${preset}] #${i}: score=${rec.score} LCP=${rec.lcpMs}ms TBT=${rec.tbtMs}ms CLS=${rec.cls} API=${rec.apiRequests}`);
+          console.log(`[auth] ${route} [${preset}] #${i}: score=${rec.score} LCP=${rec.lcpMs}ms TBT=${rec.tbtMs}ms CLS=${rec.cls} JS=${rec.jsTransferKB}kB API=${rec.apiRequests} el="${rec.lcpElement}"`);
         }
         summary.routes.push({
           route,

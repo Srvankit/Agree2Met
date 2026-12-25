@@ -13,6 +13,7 @@ COPY client/tsconfig.json client/vite.config.ts ./
 COPY client/public ./public
 COPY client/src ./src
 COPY client/scripts/precompress-assets.mjs ./scripts/precompress-assets.mjs
+COPY client/server-prod-utils.mjs ./server-prod-utils.mjs
 COPY ops/sanitize-runtime-package-json.mjs /tmp/sanitize-runtime-package-json.mjs
 RUN test "${VITE_APP_MODE}" = "real" \
  && NODE_ENV=production VITE_APP_MODE=real npm run build \
