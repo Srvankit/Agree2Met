@@ -9,11 +9,13 @@ import {
   useRouterState,
   type ErrorComponentProps,
 } from '@tanstack/react-router';
-import { useEffect, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import appCss from '../styles.css?url';
 import { WorkspaceProvider } from '../context/Workspace';
-import { Shell } from '../components/demo/Shell';
-import { Button } from '../components/demo/ui';
+
+const LazyShell = lazy(() =>
+  import('../components/demo/Shell').then((m) => ({ default: m.Shell })),
+);
 
 function NotFoundComponent() {
   return (
@@ -57,14 +59,16 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
           Something interrupted rendering. Try reloading this view or return to the homepage.
         </p>
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-          <Button
+          <button
+            type="button"
+            className="inline-flex h-9 items-center justify-center rounded-md bg-[var(--primary-solid)] px-4 text-[13px] font-medium text-[var(--primary-solid-foreground)] hover:bg-[var(--primary-solid-hover)] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
             onClick={() => {
               void router.invalidate();
               reset();
             }}
           >
             Try again
-          </Button>
+          </button>
           <Link to="/" className="inline-flex min-h-7 items-center gap-1.5 text-xs font-medium text-primary hover:underline">
             Go home
           </Link>
@@ -113,6 +117,10 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => {
+    setHydrated(true);
+  }, []);
   const path = useRouterState({ select: (r) => r.location.pathname });
   const workspace =
     path === '/app' ||
@@ -122,7 +130,19 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <WorkspaceProvider>
-        {workspace ? <Shell><Outlet /></Shell> : <Outlet />}
+        {workspace ? (
+          hydrated ? (
+            <Suspense fallback={<div className="min-h-dvh bg-background" role="status" aria-label="Loading workspace" />}>
+              <LazyShell>
+                <Outlet />
+              </LazyShell>
+            </Suspense>
+          ) : (
+            <div className="min-h-dvh bg-background" role="status" aria-label="Loading workspace" />
+          )
+        ) : (
+          <Outlet />
+        )}
       </WorkspaceProvider>
     </QueryClientProvider>
   );
