@@ -6,15 +6,18 @@ import { authService } from '../services/authService';
 import { isRealMode, isServiceReal } from '../services/serviceMode';
 import { clearDemoStorage, clearWizardDraftStorage, createEmptyRealWorkspace } from '../services/sessionHygiene';
 import { resetSessionExpiredFlag } from '../services/api';
-import { transition } from '../domain/lifecycle';
-import { aiService } from '../services/aiService';
-import { notificationsService } from '../services/notificationsService';
 import {
   readStoredThemePreference,
   applyThemeToDocument,
   persistThemePreference,
 } from '../lib/theme';
 import { X, CheckCircle2 } from 'lucide-react';
+
+function clearWorkspaceCaches() {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('agree2met:clear-workspace-caches'));
+  }
+}
 
 const Context = createContext(null);
 
@@ -175,8 +178,7 @@ export function WorkspaceProvider({ children }) {
       setUser(null);
       setProfile(null);
       query.clear();
-      aiService.clearCache();
-      notificationsService.clearCache();
+      clearWorkspaceCaches();
     };
     window.addEventListener('agree2met:session-expired', onSessionExpired);
     return () => window.removeEventListener('agree2met:session-expired', onSessionExpired);
@@ -199,7 +201,10 @@ export function WorkspaceProvider({ children }) {
   async function editAgreement(id, changes, action = 'Agreement updated') {
     const a = currentData.current.agreements?.find((x) => x.id === id);
     if (!a) return;
-    if (changes.status && changes.status !== a.status) transition(a.status, changes.status);
+    if (changes.status && changes.status !== a.status) {
+      const { transition } = await import('../domain/lifecycle');
+      transition(a.status, changes.status);
+    }
     const event = await appendAudit(a, action);
     update((d) => ({
       ...d,
@@ -247,8 +252,7 @@ export function WorkspaceProvider({ children }) {
     if (user && matchedOrg?.role) {
       setUser((u) => (u ? { ...u, role: matchedOrg.role } : u));
     }
-    aiService.clearCache();
-    notificationsService.clearCache();
+    clearWorkspaceCaches();
     query.removeQueries({ predicate: (q) => q.queryKey[0] === 'shell' });
     await query.invalidateQueries();
   }
@@ -259,8 +263,7 @@ export function WorkspaceProvider({ children }) {
     resetSessionExpiredFlag();
     await query.cancelQueries();
     query.clear();
-    aiService.clearCache();
-    notificationsService.clearCache();
+    clearWorkspaceCaches();
     await authService.logout();
     if (isRealMode()) {
       clearDemoStorage();
