@@ -375,6 +375,8 @@ test.describe('Section 11E — Accessibility & Responsive Audit', () => {
       await loginAsAlex(page);
 
       await test.step('03-dashboard-light', async () => {
+        await expect(page.getByText('Total agreements').first()).toBeVisible({ timeout: 20_000 });
+        await page.waitForLoadState('networkidle');
         await expect(page).toHaveScreenshot('03-dashboard-light.png', { ...snapOpts, mask: maskDates });
       });
 

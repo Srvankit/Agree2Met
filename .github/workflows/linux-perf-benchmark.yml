@@ -143,7 +143,7 @@ jobs:
       - name: Build client & server production bundles and check deterministic budgets
         run: |
           npm --prefix server run build
-          npm --prefix client run build
+          NODE_ENV=production npm --prefix client run build
           node ops/verify-client-prod-bundle.mjs client/dist
           node client/scripts/check-perf-budgets.mjs
 

@@ -12,6 +12,7 @@ RUN --mount=type=cache,target=/root/.npm,sharing=locked npm ci
 COPY client/tsconfig.json client/vite.config.ts ./
 COPY client/public ./public
 COPY client/src ./src
+COPY client/scripts/precompress-assets.mjs ./scripts/precompress-assets.mjs
 COPY ops/sanitize-runtime-package-json.mjs /tmp/sanitize-runtime-package-json.mjs
 RUN test "${VITE_APP_MODE}" = "real" \
  && NODE_ENV=production VITE_APP_MODE=real npm run build \

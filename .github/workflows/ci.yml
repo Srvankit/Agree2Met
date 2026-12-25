@@ -71,16 +71,18 @@ jobs:
       - name: Install client dependencies
         run: npm ci --prefix client
 
-      - name: Run client unit tests with v8 coverage
-        run: npm --prefix client run test:coverage
-
       - name: Build client production bundle
         env:
           VITE_APP_MODE: real
+          NODE_ENV: production
         run: |
           npm --prefix client run build
           node ops/verify-client-prod-bundle.mjs client/dist
           node client/scripts/check-perf-budgets.mjs
+
+      - name: Run client unit tests with v8 coverage
+        run: |
+          npm --prefix client run test:coverage
           npm --prefix client test -- src/test/server-prod-csp.test.ts src/test/vite-security.test.ts
 
       - name: Upload client coverage artifact
