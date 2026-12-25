@@ -1,7 +1,8 @@
 # Agree2Met RC-3 — Optimization Plan (Measured Bottlenecks Only)
 
-**Status:** **Wave 1 (`1f7f331`) & Wave 2 (`perf/rc3-wave2`) COMPLETED** (Wave 3 **not** started; Wave 2 DB-dependent Playwright & authenticated Lighthouse pending Docker Desktop restart).  
-**Wave 2 Results:** [RC3_WAVE2_PERFORMANCE_COMPARISON.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/RC3_WAVE2_PERFORMANCE_COMPARISON.md) — `/` desk **`98` (`1,073 ms`)**, `/login` desk **`98` (`1,082 ms`)**, `/sign` desk **`99` (`975 ms`)**, `/` requests **`64 → 39`**, CSS **`170.9 → 19.0 kB`**, fonts **`5/129.5 → 3/89.8 kB`**, `0` legacy `.woff` files.  
+**Status:** **Wave 1 (`1f7f331`), Wave 2 (`7c60eb6`, ACCEPTED), & Wave 3 (`perf/rc3-wave3`) COMPLETED** (Wave 3 tests `65..91` + fresh screenshots pending Docker Desktop restart).  
+**Wave 3 Results:** [RC3_WAVE3_PERFORMANCE_COMPARISON.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/RC3_WAVE3_PERFORMANCE_COMPARISON.md) — `/sign` desk **`100` (`730 ms`)** / mob **`91`**, `/login` desk **`99` (`829 ms`)** / mob **`91`**, `/` desk **`99` (`914 ms`)**, `/app/agreements/:id` API calls **`25 → 12` (-52.0%)**, all 8 desktop routes **`98–100`** (`TBT = 0 ms`).  
+**Wave 2 Results:** [RC3_WAVE2_FINAL_ACCEPTANCE_REPORT.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/RC3_WAVE2_FINAL_ACCEPTANCE_REPORT.md) — `91/91` effective Playwright, `0` axe / `0` layout issues across `169` scans & `260` checks, beat Wave 1 on every A/B median.  
 **Wave 1 Results:** [RC3_WAVE1_PERFORMANCE_COMPARISON.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/RC3_WAVE1_PERFORMANCE_COMPARISON.md) — `/` mobile **`47 → 69`**, `/` desktop **`89 → 97`**, `/app` mobile **`66 → 72`**, `/app/documents` mobile **`63 → 81` (`CLS 0.18 → 0`)**.  
 **Baseline:** [RC3_PERFORMANCE_BASELINE.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/RC3_PERFORMANCE_BASELINE.md) (`/` mobile score **`47`**, LCP **`9,309 ms`**, TBT **`1,032 ms`**, `64` requests, `1,169.1 kB` uncompressed).
 
