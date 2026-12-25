@@ -41,9 +41,11 @@ import {
 import { Button } from '@/components/ui/button';
 import { SessionRequiredState } from '@/components/demo/RequireAuth';
 import { MetricCard } from '@/components/dashboard/MetricCard';
-import { ActivityTrendChart } from '@/components/dashboard/ActivityTrendChart';
-import { StatusDistributionChart } from '@/components/dashboard/StatusDistributionChart';
-import { CategoryVolumeChart } from '@/components/dashboard/CategoryVolumeChart';
+import {
+  LazyActivityTrendChart as ActivityTrendChart,
+  LazyStatusDistributionChart as StatusDistributionChart,
+  LazyCategoryVolumeChart as CategoryVolumeChart,
+} from '@/components/dashboard/LazyCharts';
 import { NeedsAttentionPanel } from '@/components/dashboard/NeedsAttentionPanel';
 import { RecentAgreementsPanel, type RecentAgreementRow } from '@/components/dashboard/RecentAgreementsPanel';
 import { UpcomingDeadlinesPanel, type DashboardDeadlineItem } from '@/components/dashboard/UpcomingDeadlinesPanel';

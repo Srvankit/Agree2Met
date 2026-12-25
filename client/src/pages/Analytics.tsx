@@ -32,9 +32,11 @@ import { Button } from '@/components/ui/button';
 import { PageHeader, ErrorState } from '@/components/shared';
 import { SessionRequiredState } from '@/components/demo/RequireAuth';
 import { MetricCard } from '@/components/dashboard/MetricCard';
-import { ActivityTrendChart } from '@/components/dashboard/ActivityTrendChart';
-import { StatusDistributionChart } from '@/components/dashboard/StatusDistributionChart';
-import { CategoryVolumeChart } from '@/components/dashboard/CategoryVolumeChart';
+import {
+  LazyActivityTrendChart as ActivityTrendChart,
+  LazyStatusDistributionChart as StatusDistributionChart,
+  LazyCategoryVolumeChart as CategoryVolumeChart,
+} from '@/components/dashboard/LazyCharts';
 import { cn } from '@/lib/utils';
 
 const GRANULARITY_OPTIONS: Array<{ key: AnalyticsGranularity; label: string }> = [
