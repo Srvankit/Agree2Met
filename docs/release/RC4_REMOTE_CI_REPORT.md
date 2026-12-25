@@ -1,28 +1,30 @@
 # Agree2Met — RC-4 Remote CI Verification Report
 
 **PR:** [#57](https://github.com/Srvankit/Agree2Met/pull/57) (`release/rc4-acceptance` → `main`)  
-**Remote Tested SHA:** `01777192d205445c66fc22b94c2c5f984ecb0fae` (preceded by `ce19de1`, `a7ac4fa`)  
+**Remote Tested Commits:** `0177719` → `e45a340` → `f41406e`  
 **Date:** 2026-12-26
 
 ---
 
-## 1. Final Workflow Matrix (PR #57)
+## 1. Latest Workflow Matrix (PR #57)
 
 | Workflow | Run ID & URL | Tested SHA | Conclusion | Duration | Key Breakdown |
 | --- | --- | --- | :---: | --- | --- |
-| **Agree2Met CI** | [51835530383](https://github.com/Srvankit/Agree2Met/actions/runs/51835530383) | `0177719` | **6/7 PASS** | `8m6s` | `Lint/Typecheck/Security` **`1m7s`**, `Client Unit/Coverage/Build/Budgets` **`44s`**, `Server Unit/Int/AuthZ/Security` **`2m27s`**, `Core Flows` **`3m7s`**, `Workflows` **`5m39s`**, `Cross-Browser` **`2m25s`**, `A11y & Responsive` **FAIL** (`60/60` a11y/responsive PASS; strictly `3` outdated pre-redesign Linux visual baseline tests) |
-| **Production Images & Stack Smoke** | [51835530440](https://github.com/Srvankit/Agree2Met/actions/runs/51835530440) | `0177719` | **Partial (Gitleaks only)** | `2m50s` | `api`/`worker`/`client` builds **PASS**, Size gates **PASS**, `verify-images.sh` **PASS**, **Trivy (`CRITICAL,HIGH`, `--ignore-unfixed`) `0/0/0` PASS**; **Gitleaks** failed on `14` redacted fixture/example placeholders (`0` real secrets); `OSV-Scanner` & `prod-stack-smoke` skipped because Gitleaks exited `1` |
-| **Linux Lighthouse Performance Benchmark** | [51835530407](https://github.com/Srvankit/Agree2Met/actions/runs/51835530407) | `0177719` | **PASS** | `12m27s` | `8/8` Desktop **`99–100`**, `8/8` Mobile TBT **`<= 200 ms`**, `8/8` CLS **`<= 0.0079`**, `6/8` Mobile Score **`>= 90`**; all `finalDisplayedUrl` & LCP elements verified genuine |
-| **Update Linux E2E Visual Baselines** | [51833757475](https://github.com/Srvankit/Agree2Met/actions/runs/51833757475) | `a7ac4fa`* | **PASS** | `2m18s` | Artifact-only (`e2e-linux-snapshots`, `10` PNGs); regenerated **and** verified without `--update-snapshots` |
+| **Agree2Met CI** | [51839059805](https://github.com/Srvankit/Agree2Met/actions/runs/51839059805) | `e45a340` | **6/7 PASS** | `8m` | `Lint/Typecheck/Security` **`1m0s`**, `Client Unit/Coverage/Build/Budgets` **`40s`**, `Server Unit/Int/AuthZ/Security` **`2m15s`**, `Core Flows` **`3m13s`**, `Workflows` **`5m13s`**, `Cross-Browser` **`2m58s`**, `A11y & Responsive` **FAIL** (strictly `3` outdated pre-redesign Linux visual baseline comparisons; `60/60` a11y/responsive PASS). Re-run [51840295770](https://github.com/Srvankit/Agree2Met/actions/runs/51840295770) on `f41406e` **in progress**. |
+| **Production Images & Stack Smoke** | [51839059906](https://github.com/Srvankit/Agree2Met/actions/runs/51839059906) / [51840295849](https://github.com/Srvankit/Agree2Met/actions/runs/51840295849) | `e45a340` / `f41406e` | **Builds/Trivy/Gitleaks/Expiry PASS; OSV FAIL (21 dev-only); Smoke SKIPPED** | — | `api 115.4 MB`, `worker 331.1 MB`, `client 89.5 MB`, `verify-images.sh` PASS, Trivy `0/0/0` PASS, **Gitleaks full-history PASS**, **OSV expiry check PASS** (`GHSA-mrhx-c7xc-m3w5` → `2027-02-14`); **OSV-Scanner** exited `1` on `21` verified dev-only advisories (`0` prod runtime vulns); **`Production Stack Smoke` SKIPPED**. |
+| **Linux Lighthouse Performance Benchmark** | [51835530407](https://github.com/Srvankit/Agree2Met/actions/runs/51835530407) | `0177719`* | **PASS** | `12m27s` | `64/64` real measurements: `8/8` Desktop **`99–100`**, `8/8` Mobile TBT **`<= 186 ms`**, `8/8` CLS **`<= 0.0079`**, `6/8` Mobile Score **`>= 90`**. Follow-up run `51839059869` was auto-canceled on push of `f41406e`; [51840295807](https://github.com/Srvankit/Agree2Met/actions/runs/51840295807) **in progress**. |
+| **Update Linux E2E Visual Baselines** | [51840309072](https://github.com/Srvankit/Agree2Met/actions/runs/51840309072) | `f41406e` | **PASS** | `2m35s` | Artifact-only (`e2e-linux-snapshots`, `10` PNGs). **Toast-free dashboards (`03`–`05`) & unmasked `ACM-2026-*` refs (`06`) visually verified.** Re-verified without `--update-snapshots`. |
 
-*\*`e2e/a11y-responsive.spec.ts` and `client/src/` are byte-identical between `a7ac4fa` and `0177719`.*
+*\*`client/src/` and `server/src/` are byte-identical across `0177719`, `e45a340`, and `f41406e`.*
 
 ---
 
-## 2. Remote CI Defects Discovered & Fixed on `release/rc4-acceptance`
+## 2. CI Fixes Committed on `release/rc4-acceptance`
 
-1. **`ce19de1` → `a7ac4fa` (`linux-perf-benchmark.yml`):** Job-level `NODE_ENV: test` caused Vite to compile `import.meta.env.PROD = false`, keeping `mockStore.ts` literals in the bundle (caught by `verify-client-prod-bundle.mjs`). Fixed with `NODE_ENV=production` on the client build step.
-2. **`ce19de1` → `a7ac4fa` (`ci.yml`):** `client-unit-coverage` ran `wave4-perf-budgets.test.ts` before `npm --prefix client run build`. Fixed by running the production build step before `test:coverage`.
-3. **`ce19de1` → `a7ac4fa` (`e2e/a11y-responsive.spec.ts`):** `03-dashboard-light.png` captured a blank skeleton right after login. Fixed by waiting for `Total agreements` + `networkidle`.
-4. **`ce19de1` → `a7ac4fa` → `0177719` (`docker/Dockerfile.client`):** Build stage needed `client/scripts/precompress-assets.mjs` and `client/server-prod-utils.mjs` (`COPY` in build stage only).
-5. **`a7ac4fa` → `0177719` (`ops/perf/run-rc4-benchmark.mjs`):** First benchmark run's `/app/*` redirected to `/login?reason=auth_required` because Playwright logged in inside a separate context from CDP Lighthouse. Fixed with `launchPersistentContext`, `Network.clearBrowserCache`, and a hard assertion rejecting any `/login` redirect.
+1. **`a7ac4fa` (`linux-perf-benchmark.yml`):** Set `NODE_ENV=production` on client build step (job-level `NODE_ENV: test` prevented `import.meta.env.PROD` tree-shaking).
+2. **`a7ac4fa` (`ci.yml`):** Built client before running `test:coverage` so `wave4-perf-budgets.test.ts` inspects the real bundle.
+3. **`a7ac4fa` / `0177719` (`docker/Dockerfile.client`):** Copied `client/scripts/precompress-assets.mjs` and `client/server-prod-utils.mjs` in the `build` stage only.
+4. **`0177719` (`ops/perf/run-rc4-benchmark.mjs`):** Switched to `launchPersistentContext`, `Network.clearBrowserCache`, and a hard assertion rejecting `/login` redirects.
+5. **`aae28a4` (`e2e/a11y-responsive.spec.ts`):** Narrowed `dateMask` to cols 7 & 8 (`DEADLINE` & `CREATED`) so `ACM-2026-*` references stay visible.
+6. **`59fdbcf` (`.gitleaksignore`, `.github/workflows/prod-images.yml`):** Added exact 14-fingerprint `.gitleaksignore` for verified fixtures/placeholders + explicit `--gitleaks-ignore-path /code/.gitleaksignore`.
+7. **`f41406e` (`e2e/a11y-responsive.spec.ts`):** Updated `dismissTransientToasts(page)` to dismiss the Workspace status toast (`role="status"` + `aria-label="Dismiss"`), eliminating `"Signed in to Agree2Met"` from `03`–`05`.

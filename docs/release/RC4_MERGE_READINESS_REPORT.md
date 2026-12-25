@@ -1,29 +1,29 @@
 # Agree2Met — RC-4 Merge Readiness Report
 
 **PR:** [#57](https://github.com/Srvankit/Agree2Met/pull/57) (`release/rc4-acceptance` → `main`)  
-**Remote PR Head SHA:** `01777192d205445c66fc22b94c2c5f984ecb0fae`  
-**Merge Readiness Verdict:** **CONDITIONAL — DO NOT MERGE YET (2 Small CI Blockers Awaiting Owner Decision)**
+**Remote PR Head SHA (code/tests):** `f41406ebc69d73701d05ee740d3c8bf04b9d915e`  
+**Merge Readiness Verdict:** **CONDITIONAL — DO NOT MERGE YET (Awaiting Owner Visual Approval, OSV Decision & Review Approval)**
 
 ---
 
 ## 1. Ready & Proven on Linux CI
 
-- **Standard CI (`51835530383`):** **6/7 jobs GREEN** (`Lint/Typecheck/Security`, `Client Unit/Coverage/Build/Budgets`, `Server Unit/Int/AuthZ/Security`, `Core Flows`, `Workflows`, `Cross-Browser`) + `60/60` a11y/responsive checks PASS inside the 7th job.
-- **Production Container Builds & Trivy (`51835530440`):** All 3 images built cleanly (`api 115.4 MB`, `client 89.5 MB`, `worker 331.1 MB`), size gates PASS, `verify-images.sh` CLEAN, **Trivy `0/0/0` findings across all 3 images**.
-- **Linux Lighthouse (`51835530407`):** **8/8 Desktop `99–100`**, **8/8 Mobile TBT `<= 186 ms`**, **8/8 CLS `<= 0.0079`**, **6/8 Mobile Score `>= 90`** (`/` **`100`**, `/login` **`100`**, `/app` **`97`**, `/app/documents` **`100`**, `/sign` **`93`**, `/app/new` **`91`**).
-- **Candidate Linux Visual Baselines (`51833757475`):** All `10` PNGs generated and verified on `ubuntu-latest` (including populated `03-dashboard-light.png`).
-- **Disclosure & Security:** `0` confidential references, `0` real secrets, `0` tracked `.env` or `docs/security/*`, `bullmq@^6.9.0` preserved.
+- **Standard CI (`51839059805`):** **6/7 jobs GREEN** (`Lint/Typecheck/Security`, `Client Unit/Coverage/Build/Budgets`, `Server Unit/Int/AuthZ/Security`, `Core Flows`, `Workflows`, `Cross-Browser`) + `60/60` a11y/responsive checks PASS inside the 7th job.
+- **Production Container Builds, Trivy & Gitleaks (`51839059906`):** All 3 images built cleanly (`api 115.4 MB`, `client 89.5 MB`, `worker 331.1 MB`), size gates PASS, `verify-images.sh` CLEAN, **Trivy `0/0/0` findings**, **Gitleaks full-history scan PASS** (14 exact verified fixtures in `.gitleaksignore`; canary confirmed active detection), **OSV expiry check PASS**.
+- **Linux Lighthouse (`51835530407`):** **8/8 Desktop `99–100`**, **8/8 Mobile TBT `<= 186 ms`**, **8/8 CLS `<= 0.0079`**, **6/8 Mobile Score `>= 90`**; 4 temporary integration exceptions registered in [RC4_PERFORMANCE_EXCEPTION_REGISTER.md](./RC4_PERFORMANCE_EXCEPTION_REGISTER.md).
+- **Refreshed Candidate Linux Visual Baselines (`51840309072`):** All `10` PNGs generated and verified without `--update-snapshots` (`03`–`05` toast-free, `06` `ACM-2026-*` references visible!).
+- **Disclosure & Security:** `0` confidential references, `0` real secrets, `0` tracked `.env` or `docs/security/*`, `0` prod runtime OSV vulns, `bullmq@^6.9.0` preserved.
 
 ---
 
 ## 2. Exact Blockers Remaining Before Merging PR #57
 
-1. **Owner visual approval of `10` candidate Linux PNGs** (`linux-snapshots-51833757475`) → commit to `e2e/a11y-responsive.spec.ts-snapshots/` so `Playwright E2E (Accessibility & Responsive)` turns GREEN.
-2. **Owner approval for narrow `.gitleaks.toml` fixture allowlist** (exact `14` verified fake-fixture/placeholder fingerprints only) → unblocks `OSV-Scanner` and `Production Stack Smoke` in `prod-images.yml`.
-3. **Owner sign-off on narrow mobile LCP/score exceptions** (`/app/agreements` `83` / `4.58s`, `/app/agreements/:id` `83` / `4.48s`, `/sign` LCP `3.21s`, `/app/new` LCP `2.77s`).
+1. **Owner decision on `21` dev-only OSV-Scanner findings** (Option A upgrade devDeps, Option B split blocking prod vs advisory dev scan, or Option C expiring ADR entries) → unblocks **`Production Stack Smoke`** (currently **SKIPPED**, NOT passed).
+2. **Owner visual approval of `10` refreshed candidate Linux PNGs** (`51840309072`, `e2e-linux-snapshots`) → commit to `e2e/a11y-responsive.spec.ts-snapshots/` so `Playwright E2E (Accessibility & Responsive)` turns **GREEN**.
+3. **Owner confirmation of temporary performance exceptions** ([RC4_PERFORMANCE_EXCEPTION_REGISTER.md](./RC4_PERFORMANCE_EXCEPTION_REGISTER.md)).
 4. **GitHub ruleset:** Requires `1` approving review on `main` (`Protect main branch`).
 
-## 3. Separate Post-Merge Release Blockers (Not Blocking RC-4 Merge to `main`, Blocking Production Launch)
+## 3. Separate Post-Merge Release Blockers (Blocking Production Launch)
 
 - Rebase & integrate **PR #56 (`phase/12c-deploy-ops`, 8 unique commits / 37 files)** after PR #57 merges (close superseded **PR #55** after PR #57 merges).
 - Replace `/privacy` & `/terms` draft placeholders with counsel-approved text.

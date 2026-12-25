@@ -36,6 +36,6 @@
 - **Mobile TBT `<= 200 ms`:** **8/8 MET** (`38–186 ms`).
 - **CLS `<= 0.1`:** **8/8 MET** (`0.0000–0.0079`; `/app/documents` mobile fixed `0.1800 → 0.0002`!).
 - **Mobile Score `>= 90`:** **6/8 MET** (`/` `100`, `/login` `100`, `/sign` `93`, `/app` `97`, `/app/new` `91`, `/app/documents` `100`).
-- **Proposed narrow permanent exception (for owner decision — no Wave 5 initiated):**
+- **Temporary integration exceptions (owner-approved for RC-4 integration preparation; NOT permanent production acceptance — see [RC4_PERFORMANCE_EXCEPTION_REGISTER.md](./RC4_PERFORMANCE_EXCEPTION_REGISTER.md); no Wave 5 initiated):**
   - `/app/agreements` (`83`, LCP `4.58s`) & `/app/agreements/:id` (`83`, LCP `4.48s`) mobile under cold-cache 4× CPU + Slow 4G: LCP elements are real DB-backed rows/titles (`Allsafe Cybersecurity - EMPLOYMENT OFFER`, `Stark Industries - SALES AGREEMENT`) rendered after `ssr: false` client mount + lazy `Shell` + authenticated API GET.
   - `/sign` mobile LCP `3.21s` (tokenless state; Score `93`, TBT `38 ms`) and `/app/new` mobile LCP `2.77s` (Score `91`, TBT `55 ms`).
