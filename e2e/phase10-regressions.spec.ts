@@ -22,7 +22,7 @@ test.describe.serial('Phase 11.0 Item 6 — Real-Browser Regressions for Phase 1
     await page.waitForLoadState('networkidle');
 
     // 1. Shell Modals: AI Drawer + Notifications Popover
-    await page.getByRole('button', { name: 'Open AI assistant' }).click();
+    await page.getByRole('button', { name: 'Open AI assistant', exact: true }).click();
     const aiDialog = page.getByRole('dialog', { name: /Agree2Met AI/i });
     await expect(aiDialog).toBeVisible();
     await page.keyboard.press('Escape');
