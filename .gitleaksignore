@@ -1,0 +1,25 @@
+# Agree2Met — Exact fingerprint allowlist for verified historical false positives (Gitleaks v8.24.2).
+# Preserves all default rules, full-history scanning, and fail-closed CI behavior for any new/real secret.
+# Format: <commit>:<path>:<rule-id>:<line>
+
+# Category 1: Environment template / container name placeholders (production preflight rejects placeholders)
+fa5cc6236ec7139a537e491e7d7d295f9f4b8e8f:ops/monitor.env.example:generic-api-key:6
+ec4530a20843a32e6651ca13895430704418078d:.env.production.example:generic-api-key:34
+ec4530a20843a32e6651ca13895430704418078d:.env.production.example:generic-api-key:37
+ec4530a20843a32e6651ca13895430704418078d:.env.production.example:generic-api-key:55
+
+# Category 2: CI-only ephemeral storage key for isolated test compose stack
+22dad0d30e5dac62878f89318d0c6c4abd13c3da:.github/workflows/prod-images.yml:generic-api-key:378
+
+# Category 3: Synthetic sequential-hex test fixtures (cannot authenticate against any real service)
+3e21c1aa91675ce02e219eb6aa1538dd9eff453a:server/tests/unit/preflight-prod.test.ts:generic-api-key:21
+3e21c1aa91675ce02e219eb6aa1538dd9eff453a:server/tests/unit/preflight-prod.test.ts:generic-api-key:22
+3e21c1aa91675ce02e219eb6aa1538dd9eff453a:server/tests/unit/preflight-prod.test.ts:generic-api-key:87
+3e21c1aa91675ce02e219eb6aa1538dd9eff453a:server/tests/unit/preflight-prod.test.ts:generic-api-key:88
+affaa892f57a3e619bdd6b9d8e7c8785bf229bb1:server/tests/integration/collaboration-creator-api.test.ts:generic-api-key:421
+ba63ee69b5bef5c603d16c597cc2ba1aeadd00eb:server/tests/integration/collaboration-creator-api.test.ts:generic-api-key:421
+
+# Category 4: Documentation example & non-secret Prisma seed metadata key ('phase1_initialized')
+7cc6f6eabf4f726d8d506da9413f4c6eb9f215cc:API_DOCUMENTATION.md:generic-api-key:283
+7cc6f6eabf4f726d8d506da9413f4c6eb9f215cc:server/prisma/seed.ts:generic-api-key:8
+7cc6f6eabf4f726d8d506da9413f4c6eb9f215cc:server/prisma/seed.ts:generic-api-key:11

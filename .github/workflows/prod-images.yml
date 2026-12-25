@@ -231,7 +231,7 @@ jobs:
             -v "${PWD}:/code:ro" \
             -v "${PWD}/ci-reports:/out" \
             ghcr.io/gitleaks/gitleaks:v8.24.2 \
-            git /code --redact --exit-code 1 --report-format sarif --report-path /out/gitleaks.sarif
+            git /code --gitleaks-ignore-path /code/.gitleaksignore --redact --exit-code 1 --report-format sarif --report-path /out/gitleaks.sarif
 
       - name: Verify OSV-Scanner exception expiry dates
         shell: bash
