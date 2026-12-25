@@ -30,10 +30,9 @@ test.describe('Section 11F.5 / 11F.7 / 11F.8 / 11F.10 — Notifications, Reminde
     await auth.login('alex@agree2met.com', 'Demo@1234');
 
     try {
-      // Bell modal & mark read
+      // Bell popover & escape dismiss
       await page.getByRole('button', { name: 'Open notifications' }).click();
-      const bellDlg = page.locator('dialog[aria-label="Notifications"][open]');
-      await expect(bellDlg).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
       await page.keyboard.press('Escape');
 
       // Settings -> Notifications: enable in-app, disable email for REMINDER_SENT, save
@@ -264,8 +263,8 @@ test.describe('Section 11F.5 / 11F.7 / 11F.8 / 11F.10 — Notifications, Reminde
     // 11F.10 API unreachable shows error state + Retry works after unroute
     await page.route('**/api/v1/dashboard/**', (route) => route.abort());
     await page.goto('/app');
-    await expect(page.getByRole('alert')).toBeVisible({ timeout: 15_000 });
-    const retryBtn = page.getByRole('button', { name: 'Retry' });
+    await expect(page.getByRole('alert').first()).toBeVisible({ timeout: 15_000 });
+    const retryBtn = page.getByRole('button', { name: /^(Retry|Try again)$/i }).first();
     await expect(retryBtn).toBeVisible();
     await page.unroute('**/api/v1/dashboard/**');
     await retryBtn.click();
@@ -310,9 +309,9 @@ test.describe('Section 11F.5 / 11F.7 / 11F.8 / 11F.10 — Notifications, Reminde
 
     // 11F.10 Offline banner behavior
     await context.setOffline(true);
-    await expect(page.getByText(/currently offline/i)).toBeVisible({ timeout: 5_000 });
+    await expect(page.getByText(/you are offline/i)).toBeVisible({ timeout: 5_000 });
     await context.setOffline(false);
-    await expect(page.getByText(/currently offline/i)).toHaveCount(0);
+    await expect(page.getByText(/you are offline/i)).toHaveCount(0);
 
     // 11F.10 Root ErrorBoundary renders safe fallback without stack trace
     await page.goto('/app/route-does-not-exist-check');

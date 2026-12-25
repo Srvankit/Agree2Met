@@ -573,13 +573,15 @@ test.describe('Section 11E — Accessibility & Responsive Audit', () => {
     });
     expect(badgeCheck).toBe(true);
 
-    // 4. Visible focus indicator check
+    // 4. Visible focus indicator check (supports outline or focus-visible ring box-shadow)
     await page.getByRole('button', { name: 'Toggle theme' }).focus();
-    const outlineStyle = await page.evaluate(() => {
+    const focusStyle = await page.evaluate(() => {
       const el = document.activeElement as HTMLElement | null;
-      return el ? getComputedStyle(el).outlineStyle : 'none';
+      if (!el) return { outlineStyle: 'none', boxShadow: 'none' };
+      const cs = getComputedStyle(el);
+      return { outlineStyle: cs.outlineStyle, boxShadow: cs.boxShadow };
     });
-    expect(outlineStyle).not.toBe('none');
+    expect(focusStyle.outlineStyle !== 'none' || focusStyle.boxShadow !== 'none').toBe(true);
 
     // 5. Prefers-reduced-motion emulation
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -590,19 +592,21 @@ test.describe('Section 11E — Accessibility & Responsive Audit', () => {
     expect(parseFloat(btnTransition)).toBeLessThanOrEqual(0.01);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
 
-    // 6. Modals focus trap / Esc / focus return + Command palette Ctrl+K
+    // 6. Modals/Popovers focus trap / Esc / focus return + Command palette Ctrl+K
     const bellBtn = page.getByRole('button', { name: 'Open notifications' });
     await bellBtn.focus();
     await page.keyboard.press('Enter');
-    await expect(page.locator('dialog[aria-label="Notifications"][open]')).toBeVisible();
+    const notifHeading = page.getByRole('heading', { name: 'Notifications' });
+    await expect(notifHeading).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(page.locator('dialog[aria-label="Notifications"][open]')).toHaveCount(0);
+    await expect(notifHeading).toBeHidden();
     await expect(bellBtn).toBeFocused();
 
     await page.keyboard.press('Control+k');
-    await expect(page.locator('dialog[aria-label="Search workspace"][open]')).toBeVisible();
+    const cmdInput = page.getByPlaceholder('Search agreements, pages, or actions…');
+    await expect(cmdInput).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(page.locator('dialog[aria-label="Search workspace"][open]')).toHaveCount(0);
+    await expect(cmdInput).toBeHidden();
   });
 
   test('Agreements mobile drawer, card collapse, detail tabs ArrowRight & wizard keyboard validation', async ({
@@ -610,31 +614,34 @@ test.describe('Section 11E — Accessibility & Responsive Audit', () => {
   }) => {
     await loginAsAlex(page);
 
-    // 7. Agreements table: mobile card collapse + row <details> Esc + Tabs ArrowRight + File upload focus
+    // 7. Agreements table: mobile card collapse + row action menu Esc + Tabs ArrowRight + File upload focus
     await page.goto('/app/agreements');
     await page.waitForLoadState('networkidle');
-    const rowSummary = page.locator('details summary[aria-label="More actions"]').first();
-    await rowSummary.focus();
+    const rowMenuBtn = page.getByRole('button', { name: /^Actions for /i }).first();
+    await rowMenuBtn.focus();
     await page.keyboard.press('Enter');
-    await expect(rowSummary.locator('..')).toHaveAttribute('open', '');
+    await expect(page.getByRole('menu')).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(rowSummary.locator('..')).not.toHaveAttribute('open', '');
-    await expect(rowSummary).toBeFocused();
+    await expect(page.getByRole('menu')).toBeHidden();
+    await expect(rowMenuBtn).toBeFocused();
 
     // Mobile drawer + table card collapse at 375px
     await page.setViewportSize({ width: 375, height: 800 });
-    await expect(page.locator('[class*="mobileCards"]')).toBeVisible();
-    await expect(page.locator('[class*="tableDesktop"]')).toBeHidden();
+    await expect(page.locator('ul.sm\\:hidden').first()).toBeVisible();
+    await expect(page.locator('table').first()).toBeHidden();
     const drawerToggle = page.getByRole('button', { name: 'Toggle sidebar' });
     await drawerToggle.click();
-    await expect(page.locator('aside')).toBeVisible();
-    const sidebarBox = await page.locator('aside').boundingBox();
-    expect(sidebarBox!.x).toBeGreaterThanOrEqual(-1);
-    await page.getByRole('button', { name: 'Close navigation' }).click({ position: { x: 300, y: 200 } });
+    const mobileNav = page.getByRole('dialog', { name: 'Workspace navigation' });
+    await expect(mobileNav).toBeVisible();
+    await expect.poll(async () => (await mobileNav.boundingBox())?.x ?? -999).toBeGreaterThanOrEqual(-1);
+    await page.keyboard.press('Escape');
+    await expect(mobileNav).toBeHidden();
 
-    // Modal fits inside 375px viewport
+    // Notification popover fits inside 375px viewport
     await page.getByRole('button', { name: 'Open notifications' }).click();
-    const dlgBox = await page.locator('dialog[open]').boundingBox();
+    const notifPanel = page.locator('[role="dialog"], [data-radix-popper-content-wrapper]').first();
+    await expect(notifPanel).toBeVisible();
+    const dlgBox = await notifPanel.boundingBox();
     expect(dlgBox!.x).toBeGreaterThanOrEqual(0);
     expect(dlgBox!.x + dlgBox!.width).toBeLessThanOrEqual(376);
     await page.keyboard.press('Escape');

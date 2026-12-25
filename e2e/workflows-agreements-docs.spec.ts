@@ -123,19 +123,19 @@ test.describe('Section 11F.3 & 11F.6 — Agreements Lifecycle, 3-Path Conflict &
     // Tab 1 modifies and saves -> bumps rowVersion on server
     await page.getByLabel('Agreement name').fill(`${title} - Server v2`);
     await page.getByRole('button', { name: 'Save draft' }).click();
-    await expect(page.getByText(/Draft saved/i)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/All changes saved|Draft saved/i).first()).toBeVisible({ timeout: 15_000 });
 
     // Conflict Path 1: Keep my version as new draft
     await tab2.getByLabel('Agreement name').fill(`${title} - Stale Tab2`);
     await tab2.getByRole('button', { name: 'Save draft' }).click();
-    await expect(tab2.locator('dialog[open]')).toBeVisible({ timeout: 10_000 });
+    await expect(tab2.getByRole('dialog')).toBeVisible({ timeout: 10_000 });
     await tab2.getByRole('button', { name: 'Keep my version as new draft' }).click();
     await expect(tab2.getByText(/new draft copy/i).first()).toBeVisible({ timeout: 15_000 });
     await tab2.getByRole('button', { name: 'Close' }).click();
 
     // Conflict Path 2: Reload latest (first require confirmation -> confirm discard & reload)
     await tab2.getByRole('button', { name: 'Save draft' }).click();
-    await expect(tab2.locator('dialog[open]')).toBeVisible({ timeout: 10_000 });
+    await expect(tab2.getByRole('dialog')).toBeVisible({ timeout: 10_000 });
     await tab2.getByRole('button', { name: /Reload latest/i }).click();
     await expect(tab2.getByText(/Confirm Discard & Reload/i)).toBeVisible();
     await tab2.getByRole('button', { name: /Discard local edits & reload/i }).click();
@@ -146,11 +146,11 @@ test.describe('Section 11F.3 & 11F.6 — Agreements Lifecycle, 3-Path Conflict &
     await expect(page.getByLabel('Agreement name')).toHaveValue(`${title} - Server v2`, { timeout: 15_000 });
     await page.getByLabel('Agreement name').fill(`${title} - Server v3`);
     await page.getByRole('button', { name: 'Save draft' }).click();
-    await expect(page.getByText(/Draft saved/i)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/All changes saved|Draft saved/i).first()).toBeVisible({ timeout: 15_000 });
 
     await tab2.getByLabel('Agreement name').fill(`${title} - Force Winner`);
     await tab2.getByRole('button', { name: 'Save draft' }).click();
-    await expect(tab2.locator('dialog[open]')).toBeVisible({ timeout: 10_000 });
+    await expect(tab2.getByRole('dialog')).toBeVisible({ timeout: 10_000 });
     await tab2.getByRole('button', { name: /Overwrite server version/i }).click();
     await expect(tab2.getByText(/Confirm Force Overwrite/i).first()).toBeVisible();
     await tab2.getByRole('button', { name: /Confirm force overwrite/i }).click();
@@ -238,7 +238,7 @@ test.describe('Section 11F.3 & 11F.6 — Agreements Lifecycle, 3-Path Conflict &
     await page.waitForLoadState('networkidle');
     await page.getByLabel('Agreement name').fill(`${title} v2`);
     await page.getByRole('button', { name: 'Save draft' }).click();
-    await expect(page.getByText(/Draft saved/i)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/All changes saved|Draft saved/i).first()).toBeVisible({ timeout: 15_000 });
 
     const detail = new DetailPage(page);
     await detail.goto(agId);

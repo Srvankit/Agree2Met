@@ -35,7 +35,7 @@ test.describe('Section 11F.1 / 11F.2 / 11F.9 — Auth Lifecycle, Team & Tenancy,
     expect(verifyMatch).not.toBeNull();
 
     await page.goto(`/verify-email?token=${verifyMatch![1]}`);
-    await expect(page.getByText(/verified|can now sign in/i).first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/Email verified successfully/i)).toBeVisible({ timeout: 15_000 });
 
     // Login & reload preserves session
     await auth.login(email, pw1);
@@ -60,7 +60,7 @@ test.describe('Section 11F.1 / 11F.2 / 11F.9 — Auth Lifecycle, Team & Tenancy,
     await page.reload();
     await page.waitForLoadState('networkidle');
     await expect(page.getByLabel('Display name')).toHaveValue('Jordan Updated Auth');
-    await expect(page.locator('img[alt="User avatar"]')).toBeVisible();
+    await expect(page.locator('img[alt="Jordan Updated Auth"]').first()).toBeVisible();
 
     // Change password -> old password fails -> new password works
     await page.getByLabel('Current password').fill(pw1);
@@ -116,6 +116,7 @@ test.describe('Section 11F.1 / 11F.2 / 11F.9 — Auth Lifecycle, Team & Tenancy,
     const revokeBtns = page.getByRole('button', { name: 'Revoke session' });
     await expect(revokeBtns.first()).toBeVisible({ timeout: 15_000 });
     await revokeBtns.first().click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Revoke session' }).click();
     await expect(page.getByText(/Session revoked/i)).toBeVisible();
 
     // Context B session should no longer authenticate on protected calls
@@ -171,7 +172,7 @@ test.describe('Section 11F.1 / 11F.2 / 11F.9 — Auth Lifecycle, Team & Tenancy,
     );
     const vTok = `${vMsg.detail.HTML || ''}\n${vMsg.detail.Text || ''}`.match(/\/verify-email\?token=([A-Za-z0-9._-]+)/);
     await pageB.goto(`/verify-email?token=${vTok![1]}`);
-    await expect(pageB.getByText(/verified|sign in/i).first()).toBeVisible();
+    await expect(pageB.getByText(/Email verified successfully/i)).toBeVisible({ timeout: 15_000 });
     await authB.login(collabEmail, collabPw);
 
     // Context A (Alex, OWNER of Acme) invites Casey as MEMBER
@@ -180,11 +181,10 @@ test.describe('Section 11F.1 / 11F.2 / 11F.9 — Auth Lifecycle, Team & Tenancy,
     await page.goto('/app/team');
     await page.waitForLoadState('networkidle');
     await page.getByRole('button', { name: 'Invite member' }).first().click();
-    const dlg = page.locator('dialog[open]').first();
-    await dlg.getByLabel('Full name').fill('Casey Collab');
+    const dlg = page.getByRole('dialog').first();
     await dlg.getByLabel('Email address').fill(collabEmail);
     await dlg.getByLabel('Role').selectOption('MEMBER');
-    await dlg.getByRole('button', { name: 'Invite member' }).click();
+    await dlg.getByRole('button', { name: /Send invitation|Invite member/i }).click();
     await expect(page.getByText(new RegExp(`Invitation sent to ${collabEmail}`, 'i'))).toBeVisible();
 
     // Context B receives invite in Mailpit and accepts via /accept-invitation
@@ -221,20 +221,20 @@ test.describe('Section 11F.1 / 11F.2 / 11F.9 — Auth Lifecycle, Team & Tenancy,
     await orgSelectB.selectOption(acmeOptValue!);
     await pageB.goto('/app/agreements');
     await pageB.waitForLoadState('networkidle');
-    await expect(pageB.getByText(/Live organization repository/i)).toBeVisible();
+    await expect(pageB.getByRole('heading', { name: 'Agreements', level: 1 })).toBeVisible();
     await expect(pageB.locator('a[href^="/app/agreements/"]').first()).toBeVisible();
 
     await orgSelectB.selectOption(personalOptValue!);
     await pageB.goto('/app/agreements');
     await pageB.waitForLoadState('networkidle');
-    await expect(pageB.getByText(/0 agreements/i).first()).toBeVisible();
+    await expect(pageB.getByText(/0 agreements|No agreements yet/i).first()).toBeVisible();
 
     // Role changes in Context A (Alex) -> Reload /app/team so newly accepted member appears
     await orgSelectB.selectOption(acmeOptValue!);
     await page.reload();
     await page.waitForLoadState('networkidle');
     const memberSelect = page
-      .locator('main section > div')
+      .locator('main section > div > div')
       .filter({ has: page.locator('p', { hasText: collabEmail }) })
       .getByRole('combobox');
 
@@ -288,7 +288,7 @@ test.describe('Section 11F.1 / 11F.2 / 11F.9 — Auth Lifecycle, Team & Tenancy,
     await page.goto('/account');
     await page.waitForLoadState('networkidle');
     await page.getByRole('button', { name: 'Delete account' }).click();
-    const alexDelDlg = page.locator('dialog[open]').first();
+    const alexDelDlg = page.getByRole('dialog').first();
     await alexDelDlg.getByLabel('Type "DELETE" to confirm').fill('DELETE');
     await alexDelDlg.getByLabel('Enter your password to confirm').fill('Demo@1234');
     await alexDelDlg.getByRole('button', { name: 'Permanently delete account' }).click();
@@ -298,7 +298,7 @@ test.describe('Section 11F.1 / 11F.2 / 11F.9 — Auth Lifecycle, Team & Tenancy,
     await pageB.goto('/account');
     await pageB.waitForLoadState('networkidle');
     await pageB.getByRole('button', { name: 'Delete account' }).click();
-    const delDlg = pageB.locator('dialog[open]').first();
+    const delDlg = pageB.getByRole('dialog').first();
     await delDlg.getByLabel('Type "DELETE" to confirm').fill('DELETE');
     await delDlg.getByLabel('Enter your password to confirm').fill(collabPw);
     await delDlg.getByRole('button', { name: 'Permanently delete account' }).click();

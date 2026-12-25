@@ -41,8 +41,9 @@ export class AuthPage {
   }
 
   async logoutFromSidebar() {
-    await this.page.locator('aside details summary').click();
-    await this.page.locator('aside').getByRole('button', { name: 'Sign out' }).click();
+    const accountTrigger = this.page.locator('aside button[aria-haspopup="menu"]').last();
+    await accountTrigger.click();
+    await this.page.getByRole('menuitem', { name: 'Sign out' }).click();
     await this.page.waitForURL((u) => u.pathname === '/');
   }
 }
