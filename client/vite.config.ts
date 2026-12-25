@@ -2,7 +2,6 @@ import { defineConfig } from "vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
-import tsconfigPaths from "vite-tsconfig-paths";
 import {
   isProductionBuildContext,
   resolveDockerHostOptions,
@@ -22,6 +21,9 @@ export default defineConfig(({ command, mode }) => {
   const dockerHostOptions = resolveDockerHostOptions(ctx);
 
   return {
+    resolve: {
+      tsconfigPaths: true,
+    },
     server: {
       port: 5173,
       strictPort: true,
@@ -38,6 +40,21 @@ export default defineConfig(({ command, mode }) => {
             "import.meta.env.VITE_ALLOW_DOCKER_HOST": JSON.stringify("false"),
             "import.meta.env.VITE_APP_MODE": JSON.stringify(resolvedAppMode),
           },
+          build: {
+            rolldownOptions: {
+              output: {
+                codeSplitting: {
+                  groups: [
+                    {
+                      name: "lucide-icons",
+                      test: /node_modules[\\/]lucide-react[\\/]/,
+                      priority: 20,
+                    },
+                  ],
+                },
+              },
+            },
+          },
           ssr: {
             noExternal: ["lucide-react", "clsx", "tailwind-merge"],
           },
@@ -49,7 +66,6 @@ export default defineConfig(({ command, mode }) => {
       }),
       viteReact(),
       tailwindcss(),
-      tsconfigPaths(),
     ],
   };
 });
