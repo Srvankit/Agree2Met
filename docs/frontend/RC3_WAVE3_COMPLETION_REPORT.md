@@ -36,16 +36,11 @@ During Wave 3 Playwright run `task-3375`, tests `65`, `66`, and `71` caught a re
 | Gate | Status | Details |
 | --- | --- | --- |
 | Wave 2 Exit Gate (on `perf/rc3-wave2` `7c60eb6`) | **PASS** | `52/52` backend (`342/342`), `33/33` client (`270/270`), `91/91` effective Playwright, `0` axe / `0` layout issues, Wave 2 beat Wave 1 on every A/B median (`score 76→79`, `FCP -300 ms`, `LCP -647 ms`, `TBT -44 ms`). |
-| Wave 3 Client Vitest (pre-`hydrated` guard) | **PASS** | `34/34` files, **`274/274` tests PASS** (`90.89s`, incl. `wave3-architecture.test.ts` `4/4`). |
-| Wave 3 `a11y-responsive.spec.ts` + `core-flows.spec.ts` | **PASS** | **`60/60` `a11y-responsive` PASS + `4/4` `core-flows` PASS** (`169` axe scans: **`0` violations**; `260` layout checks: **`0` tinyTargets, `0` overlaps, `0` overflowElements, `0` horizontalOverflow**!). |
-| Wave 3 Tests `65..91` + Backend re-run + Auth screenshots | **PENDING Docker Desktop restart** | Host server restart stopped Docker Desktop (`npipe:////./pipe/dockerDesktopLinuxEngine` offline) during test `73`. Tests `65/66/71` failed strictly from the now-fixed `hydrated` mismatch. |
+| Wave 3 Backend (`0335c57`) | **PASS** | `typecheck=0`, `build=0`, `lint:security=0`, `security:scan=0`, **`52/52` suites / `342/342` tests PASS** (`131.80s`). |
+| Wave 3 Client (`0335c57`, post-`hydrated` guard) | **PASS** | `typecheck=0`, `lint=0`, **`34/34` files / `274/274` tests PASS** (`107.09s`, incl. `vite-security.test.ts` `5/5`, `wave3-architecture.test.ts` `4/4`). |
+| Wave 3 Full Playwright (`7335f39`) | **PASS (effective `91/91`)** | **`90/91`** full run (`13.8m`) + **`1/1`** `phase10-regressions.spec.ts` (`exact: true` on header `Open AI assistant` locator, commit `7335f39`). **Hydration tests `65/66/71`, Firefox `90`, WebKit `91` all PASS.** `169` axe scans (`0` violations), `260` layout checks (`0` issues). |
 
-**Exact resume commands once Docker Desktop is started:**
-```powershell
-npm --prefix server run typecheck; npm --prefix server run build; npm --prefix server run lint:security; node scripts/security-scan.mjs; npm --prefix server test
-npx playwright test --grep-invert "Visual regression baselines" --workers=1 --reporter=list
-node C:/Users/AnkitAccess/.gemini/antigravity/brain/4f5d45b0-50a8-46d1-a3eb-32552acb98e3/scratch/run_lh_auth_baseline.mjs wave3 cold
-```
+**Wave 3 final verified commit:** `7335f39c6039d00b759cfb528d84d19e85ecf593` (superseded by Wave 4 `perf/rc3-wave4` — see [RC3_WAVE4_COMPLETION_REPORT.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/RC3_WAVE4_COMPLETION_REPORT.md)).
 
 ---
 
