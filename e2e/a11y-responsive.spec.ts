@@ -146,7 +146,7 @@ async function checkLayoutAndOverlap(page: Page, width: number) {
       document.querySelectorAll('a, button, input, select, textarea, summary, [role="tab"], [role="button"]'),
     ) as HTMLElement[];
 
-    const boxes: Array<{ label: string; left: number; top: number; right: number; bottom: number; width: number; height: number }> = [];
+    const boxes: Array<{ el: HTMLElement; label: string; left: number; top: number; right: number; bottom: number; width: number; height: number }> = [];
     const overflowElements: string[] = [];
     const tinyTargets: string[] = [];
 
@@ -162,7 +162,7 @@ async function checkLayoutAndOverlap(page: Page, width: number) {
 
       // Check viewport overflow unless explicitly inside a scrollable wrapper or collapsed mobile sidebar
       const inMobileClosedSidebar = vw <= 900 && el.closest('aside') && !el.closest('[class*="mobileOpen"]');
-      const scrollWrap = el.closest('[class*="tableWrap"], [class*="tabs"], [class*="settingsNav"]');
+      const scrollWrap = el.closest('[class*="tableWrap"], [class*="tabs"], [class*="settingsNav"], .overflow-x-auto');
       const inScrollableWrap = Boolean(scrollWrap);
       const navContainer = el.closest('nav[class*="navigation"]');
       const clippedInNavScroll = navContainer
@@ -185,6 +185,7 @@ async function checkLayoutAndOverlap(page: Page, width: number) {
         }
 
         boxes.push({
+          el,
           label,
           left: rect.left,
           top: rect.top,
@@ -196,11 +197,27 @@ async function checkLayoutAndOverlap(page: Page, width: number) {
       }
     }
 
+    const isPasswordTogglePair = (x: HTMLElement, y: HTMLElement) => {
+      const check = (inp: HTMLElement, btn: HTMLElement) => {
+        if (inp.tagName !== 'INPUT' || btn.tagName !== 'BUTTON') return false;
+        const type = (inp as HTMLInputElement).type;
+        if (type !== 'password' && type !== 'text') return false;
+        const aria = btn.getAttribute('aria-label') || '';
+        if (!/password/i.test(aria)) return false;
+        const padRight = parseFloat(window.getComputedStyle(inp).paddingRight || '0');
+        const ir = inp.getBoundingClientRect();
+        const br = btn.getBoundingClientRect();
+        return padRight >= br.width - 2 && br.right <= ir.right + 2 && br.left >= ir.left;
+      };
+      return check(x, y) || check(y, x);
+    };
+
     const overlaps: string[] = [];
     for (let i = 0; i < boxes.length; i++) {
       for (let j = i + 1; j < boxes.length; j++) {
         const a = boxes[i];
         const b = boxes[j];
+        if (isPasswordTogglePair(a.el, b.el)) continue;
         const ix = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left));
         const iy = Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
         if (ix > 10 && iy > 4) {

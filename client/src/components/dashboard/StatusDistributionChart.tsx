@@ -152,7 +152,7 @@ export function StatusDistributionChart({
       </div>
 
       <details className="border-t border-border pt-2.5 text-xs text-muted-foreground">
-        <summary className="cursor-pointer select-none font-medium hover:text-foreground">
+        <summary className="inline-flex min-h-6 cursor-pointer select-none items-center font-medium hover:text-foreground">
           View status data table
         </summary>
         <div className="mt-2 overflow-x-auto rounded-lg border border-border">

@@ -49,45 +49,19 @@ export function MetricCard({
   const showDelta =
     !error && !loading && typeof delta === 'number' && Number.isFinite(delta) && delta !== 0;
 
-  const content = (
-    <div
-      className={cn(
-        'group relative flex h-full flex-col justify-between rounded-xl border border-border bg-surface p-5 shadow-[var(--shadow-xs)] transition-colors',
-        href && 'hover:border-border-strong hover:bg-subtle/20',
-        className,
-      )}
+  const titleNode = href ? (
+    <Link
+      to={href}
+      className="truncate text-[13px] font-medium text-muted-foreground hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring rounded"
     >
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate text-[13px] font-medium text-muted-foreground">{label}</span>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-label={`Definition of ${label}`}
-                onClick={(e) => e.stopPropagation()}
-                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground/70 hover:bg-subtle hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <Info className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="top" className="max-w-[240px] text-xs leading-relaxed">
-              <p>{definition}</p>
-            </TooltipContent>
-          </Tooltip>
-        </div>
+      {label}
+    </Link>
+  ) : (
+    <span className="truncate text-[13px] font-medium text-muted-foreground">{label}</span>
+  );
 
-        <span
-          className={cn(
-            'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border',
-            ACCENT_ICON_STYLES[accent],
-          )}
-          aria-hidden="true"
-        >
-          <Icon className="h-4 w-4" />
-        </span>
-      </div>
-
+  const metricBody = (
+    <>
       <div className="mt-4">
         {loading ? (
           <Skeleton className="h-8 w-20" />
@@ -135,19 +109,58 @@ export function MetricCard({
           />
         )}
       </div>
-    </div>
+    </>
   );
 
-  if (href) {
-    return (
-      <Link
-        to={href}
-        className="block h-full rounded-xl focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        {content}
-      </Link>
-    );
-  }
+  return (
+    <div
+      className={cn(
+        'group relative flex h-full flex-col justify-between rounded-xl border border-border bg-surface p-5 shadow-[var(--shadow-xs)] transition-colors',
+        href && 'hover:border-border-strong hover:bg-subtle/20',
+        className,
+      )}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-1.5">
+          {titleNode}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label={`Definition of ${label}`}
+                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground/70 hover:bg-subtle hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Info className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top" className="max-w-[240px] text-xs leading-relaxed">
+              <p>{definition}</p>
+            </TooltipContent>
+          </Tooltip>
+        </div>
 
-  return content;
+        <span
+          className={cn(
+            'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border',
+            ACCENT_ICON_STYLES[accent],
+          )}
+          aria-hidden="true"
+        >
+          <Icon className="h-4 w-4" />
+        </span>
+      </div>
+
+      {href ? (
+        <Link
+          to={href}
+          className="block rounded-md focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span className="sr-only">{label} </span>
+          {metricBody}
+        </Link>
+      ) : (
+        metricBody
+      )}
+    </div>
+  );
 }

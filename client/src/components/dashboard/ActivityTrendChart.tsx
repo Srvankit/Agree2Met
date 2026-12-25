@@ -171,7 +171,7 @@ export function ActivityTrendChart({
       </div>
 
       <details className="text-xs text-muted-foreground">
-        <summary className="cursor-pointer select-none font-medium hover:text-foreground">
+        <summary className="inline-flex min-h-6 cursor-pointer select-none items-center font-medium hover:text-foreground">
           View chart data table
         </summary>
         <div className="mt-2 overflow-x-auto rounded-lg border border-border">

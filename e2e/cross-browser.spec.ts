@@ -17,6 +17,7 @@ test.describe('Section 11E.5 — Cross-Browser Smoke (Chromium, Firefox, WebKit)
     await page.getByLabel('Password', { exact: true }).fill('Demo@1234');
     await page.getByRole('button', { name: 'Sign in' }).click();
     await page.waitForURL('**/app');
+    await expect(page.getByText('Total agreements').first()).toBeVisible({ timeout: 20_000 });
     await page.waitForLoadState('networkidle');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 
