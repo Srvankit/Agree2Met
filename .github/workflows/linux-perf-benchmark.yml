@@ -1,6 +1,9 @@
 name: Linux Lighthouse Performance Benchmark
 
 on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
     inputs:
       runs_mobile:
@@ -12,11 +15,25 @@ on:
         required: false
         default: '3'
 
+concurrency:
+  group: linux-perf-benchmark-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
   linux-lighthouse-benchmark:
     name: Benchmark 8 Primary Routes (Linux, Chromium, Isolated Test DB)
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' &&
+       github.head_ref == 'release/rc4-acceptance' &&
+       github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
     services:
       postgres:
         image: postgres:16-alpine
@@ -100,8 +117,8 @@ jobs:
       RATE_LIMIT_MAX: '5000'
       VITE_APP_MODE: real
       VITE_API_BASE_URL: http://localhost:5000/api/v1
-      LH_RUNS_MOBILE: ${{ github.event.inputs.runs_mobile || '5' }}
-      LH_RUNS_DESKTOP: ${{ github.event.inputs.runs_desktop || '3' }}
+      LH_RUNS_MOBILE: ${{ github.event_name == 'workflow_dispatch' && (github.event.inputs.runs_mobile || '5') || '5' }}
+      LH_RUNS_DESKTOP: ${{ github.event_name == 'workflow_dispatch' && (github.event.inputs.runs_desktop || '3') || '3' }}
 
     steps:
       - uses: actions/checkout@v4
