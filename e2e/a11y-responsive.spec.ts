@@ -345,6 +345,22 @@ test.describe('Section 11E — Accessibility & Responsive Audit', () => {
 
   test.describe('Visual regression baselines for 10 key pages (tolerance 2.5%)', () => {
     const snapOpts = { maxDiffPixelRatio: 0.025, animations: 'disabled' as const };
+    // Mask only timestamp/date cells (Deadline col 7 & Created col 8 in AgreementDataTable) so ACM-2026-* references stay visible.
+    const dateMask = (page: any) => [
+      page.locator('small'),
+      page.locator('tbody tr td:nth-child(7)'),
+      page.locator('tbody tr td:nth-child(8)'),
+    ];
+    const dismissTransientToasts = async (page: any) => {
+      const closeBtns = page.getByRole('button', { name: 'Close toast' });
+      for (let i = 0; i < 5; i++) {
+        if ((await closeBtns.count()) === 0) break;
+        const first = closeBtns.first();
+        if (!(await first.isVisible().catch(() => false))) break;
+        await first.click().catch(() => {});
+      }
+      await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 10_000 });
+    };
 
     test('Public & Signing Portal visual baselines (landing, login, sign)', async ({ page }) => {
       await page.setViewportSize({ width: 1280, height: 800 });
@@ -369,7 +385,7 @@ test.describe('Section 11E — Accessibility & Responsive Audit', () => {
     });
 
     test('Authenticated dashboard & wizard visual baselines (light, dark, mobile 375)', async ({ page }) => {
-      const maskDates = [page.locator('small'), page.locator('td:has-text("202")')];
+      const maskDates = dateMask(page);
 
       await page.setViewportSize({ width: 1280, height: 800 });
       await loginAsAlex(page);
@@ -377,17 +393,20 @@ test.describe('Section 11E — Accessibility & Responsive Audit', () => {
       await test.step('03-dashboard-light', async () => {
         await expect(page.getByText('Total agreements').first()).toBeVisible({ timeout: 20_000 });
         await page.waitForLoadState('networkidle');
+        await dismissTransientToasts(page);
         await expect(page).toHaveScreenshot('03-dashboard-light.png', { ...snapOpts, mask: maskDates });
       });
 
       await test.step('04-dashboard-dark', async () => {
         await setTheme(page, 'dark');
+        await dismissTransientToasts(page);
         await expect(page).toHaveScreenshot('04-dashboard-dark.png', { ...snapOpts, mask: maskDates });
       });
 
       await test.step('05-dashboard-mobile-375', async () => {
         await setTheme(page, 'light');
         await page.setViewportSize({ width: 375, height: 800 });
+        await dismissTransientToasts(page);
         await expect(page).toHaveScreenshot('05-dashboard-mobile-375.png', { ...snapOpts, mask: maskDates });
       });
 
@@ -395,12 +414,13 @@ test.describe('Section 11E — Accessibility & Responsive Audit', () => {
         await page.setViewportSize({ width: 1280, height: 800 });
         await page.goto('/app/new');
         await page.waitForLoadState('networkidle');
+        await dismissTransientToasts(page);
         await expect(page).toHaveScreenshot('08-wizard.png', snapOpts);
       });
     });
 
     test('Authenticated agreements & detail visual baselines (desktop, mobile 375)', async ({ page }) => {
-      const maskDates = [page.locator('small'), page.locator('td:has-text("202")')];
+      const maskDates = dateMask(page);
 
       await page.setViewportSize({ width: 1280, height: 800 });
       await loginAsAlex(page);
@@ -408,11 +428,14 @@ test.describe('Section 11E — Accessibility & Responsive Audit', () => {
       await test.step('06-agreements-desktop', async () => {
         await page.goto('/app/agreements');
         await page.waitForLoadState('networkidle');
+        await expect(page.locator('tbody tr').first()).toBeVisible({ timeout: 20_000 });
+        await dismissTransientToasts(page);
         await expect(page).toHaveScreenshot('06-agreements-desktop.png', { ...snapOpts, mask: maskDates });
       });
 
       await test.step('07-agreements-mobile-375', async () => {
         await page.setViewportSize({ width: 375, height: 800 });
+        await dismissTransientToasts(page);
         await expect(page).toHaveScreenshot('07-agreements-mobile-375.png', { ...snapOpts, mask: maskDates });
       });
 
@@ -422,6 +445,7 @@ test.describe('Section 11E — Accessibility & Responsive Audit', () => {
         await page.waitForURL('**/app/agreements/**');
         await expect(page.getByRole('tab', { name: 'Overview' })).toBeVisible();
         await page.waitForLoadState('networkidle');
+        await dismissTransientToasts(page);
         await expect(page).toHaveScreenshot('09-agreement-detail.png', { ...snapOpts, mask: maskDates });
       });
     });
