@@ -352,6 +352,20 @@ test.describe('Section 11E — Accessibility & Responsive Audit', () => {
       page.locator('tbody tr td:nth-child(8)'),
     ];
     const dismissTransientToasts = async (page: any) => {
+      // 1. Workspace status toast (client/src/context/Workspace.jsx: role="status" with aria-label="Dismiss")
+      const workspaceToasts = page
+        .getByRole('status')
+        .filter({ has: page.getByRole('button', { name: 'Dismiss', exact: true }) });
+      for (let i = 0; i < 5; i++) {
+        if ((await workspaceToasts.count()) === 0) break;
+        const dismissBtn = workspaceToasts.first().getByRole('button', { name: 'Dismiss', exact: true });
+        if (!(await dismissBtn.isVisible().catch(() => false))) break;
+        await dismissBtn.click().catch(() => {});
+      }
+      await expect(workspaceToasts).toHaveCount(0, { timeout: 10_000 });
+      await expect(page.getByText('Signed in to Agree2Met')).toHaveCount(0, { timeout: 10_000 });
+
+      // 2. Sonner toasts (if any are active on the route)
       const closeBtns = page.getByRole('button', { name: 'Close toast' });
       for (let i = 0; i < 5; i++) {
         if ((await closeBtns.count()) === 0) break;
