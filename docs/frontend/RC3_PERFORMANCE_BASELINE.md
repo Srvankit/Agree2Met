@@ -80,6 +80,6 @@ The 5 protected routes (`/app`, `/app/agreements`, `/app/new`, `/app/agreements/
 ## 4. Reproducible Command
 
 ```powershell
-node C:/Users/AnkitAccess/.gemini/antigravity/brain/4f5d45b0-50a8-46d1-a3eb-32552acb98e3/scratch/run_lh_baseline.mjs
+node ops/perf/run-rc4-benchmark.mjs
 ```
 (Starts `client/server-prod.mjs` on `127.0.0.1:3100`, runs 3× mobile + 3× desktop Lighthouse per route against Playwright Chromium, prints exact medians, and shuts down cleanly.)

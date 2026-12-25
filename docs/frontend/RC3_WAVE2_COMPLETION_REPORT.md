@@ -37,7 +37,7 @@
 ```powershell
 npm --prefix server run typecheck; npm --prefix server run build; npm --prefix server run lint:security; node scripts/security-scan.mjs; npm --prefix server test
 npx playwright test --grep-invert "Visual regression baselines" --workers=1 --reporter=list
-node C:/Users/AnkitAccess/.gemini/antigravity/brain/4f5d45b0-50a8-46d1-a3eb-32552acb98e3/scratch/run_lh_auth_baseline.mjs wave2 cold
+node ops/perf/run-rc4-benchmark.mjs
 ```
 
 ---
