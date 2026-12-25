@@ -178,9 +178,20 @@ async function checkLayoutAndOverlap(page: Page, width: number) {
       }
 
       if (!inMobileClosedSidebar && !clippedInNavScroll && !clippedInWrap) {
-        // Check WCAG 2.2 AA 2.5.8 24x24 minimum target size for standalone actionable buttons/links (inline text links exempt per WCAG 2.5.8)
+        // Measure effective clickable box (supports CSS pseudo-element hit-area expansion like before:-inset-1)
+        const beforeCs = window.getComputedStyle(el, '::before');
+        const beforeW = parseFloat(beforeCs.width || '0');
+        const beforeH = parseFloat(beforeCs.height || '0');
+        const hasExpandedHitArea =
+          beforeCs.content !== 'none' &&
+          beforeCs.position === 'absolute' &&
+          Number.isFinite(beforeW) &&
+          Number.isFinite(beforeH) &&
+          beforeW >= 23.5 &&
+          beforeH >= 23.5;
+
         const isInlineTextLink = el.tagName === 'A' && !el.className.includes('button') && !el.className.includes('navLink');
-        if (!isInlineTextLink && (rect.width < 23.5 || rect.height < 23.5)) {
+        if (!isInlineTextLink && !hasExpandedHitArea && (rect.width < 23.5 || rect.height < 23.5)) {
           tinyTargets.push(`${label} (${Math.round(rect.width)}x${Math.round(rect.height)})`);
         }
 
