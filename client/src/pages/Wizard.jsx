@@ -355,9 +355,11 @@ export function Wizard({ edit = null, categoryId: requestedCategoryId = null }) 
     })();
   }, [loaded, edit, requestedCategoryId, categories, data.org, toast]);
 
-  // Debounced Autosave (2s)
+  // Debounced Autosave (2s) — only runs after actual user edits (`dirty`)
+  // so opening /app/new?edit=<id> never bumps rowVersion or loops infinitely.
+  const autosaveTimerRef = useRef(null);
   useEffect(() => {
-    if (!loaded) return;
+    if (!loaded || !dirty) return;
     setAutosave('Saving…');
 
     const timer = setTimeout(async () => {
@@ -431,9 +433,13 @@ export function Wizard({ edit = null, categoryId: requestedCategoryId = null }) 
         }
       }
     }, 2000);
+    autosaveTimerRef.current = timer;
 
-    return () => clearTimeout(timer);
-  }, [draft, loaded, edit, isWriteReal, data.org]);
+    return () => {
+      clearTimeout(timer);
+      if (autosaveTimerRef.current === timer) autosaveTimerRef.current = null;
+    };
+  }, [draft, loaded, dirty, edit, isWriteReal, data.org]);
 
   function change(key, value) {
     setDraft((d) => ({ ...d, [key]: value }));
@@ -609,6 +615,10 @@ export function Wizard({ edit = null, categoryId: requestedCategoryId = null }) 
 
   async function save(actionType = 'DRAFT') {
     if (sending) return;
+    if (autosaveTimerRef.current) {
+      clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = null;
+    }
 
     // Validate all 4 initial steps for review or send
     if (actionType === 'REVIEW' || actionType === 'SEND') {

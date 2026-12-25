@@ -69,7 +69,7 @@ export function WorkspaceSelector({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           disabled={options.length === 0}
-          className="w-full appearance-none truncate bg-transparent text-[13px] font-medium text-foreground outline-none cursor-pointer disabled:cursor-default"
+          className="min-h-6 w-full appearance-none truncate bg-transparent text-[13px] font-medium text-foreground outline-none cursor-pointer disabled:cursor-default"
         >
           {options.length === 0 ? (
             <option value="">No workspace</option>

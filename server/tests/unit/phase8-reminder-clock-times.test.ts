@@ -162,20 +162,20 @@ describe('Sub-Phase 8C/11F.5 — Reminder & Notification Clock Determinism Acros
   );
 
   it('registers all repeatable cron schedules including minute reminder & notification sweeps idempotently', async () => {
-    const addSpy = vi.spyOn(cronSchedulerQueue, 'add').mockResolvedValue({} as any);
+    const upsertSpy = vi.spyOn(cronSchedulerQueue, 'upsertJobScheduler').mockResolvedValue({} as any);
 
     await registerCronSchedules();
 
-    const registered = addSpy.mock.calls.map(([name, , opts]) => ({
-      name,
-      pattern: (opts as any)?.repeat?.pattern,
-      jobId: (opts as any)?.jobId,
+    const registered = upsertSpy.mock.calls.map(([schedulerId, repeatOpts, jobTemplate]) => ({
+      name: (jobTemplate as any)?.name,
+      pattern: (repeatOpts as any)?.pattern,
+      schedulerId,
     }));
 
     expect(registered).toEqual(
       expect.arrayContaining([
-        { name: JOB_DUE_REMINDERS, pattern: '* * * * *', jobId: 'minute-due-reminders' },
-        { name: JOB_SWEEP_NOTIFICATIONS, pattern: '* * * * *', jobId: 'minute-notification-sweep' },
+        { name: JOB_DUE_REMINDERS, pattern: '* * * * *', schedulerId: 'minute-due-reminders' },
+        { name: JOB_SWEEP_NOTIFICATIONS, pattern: '* * * * *', schedulerId: 'minute-notification-sweep' },
       ]),
     );
     expect(registered).toHaveLength(7);

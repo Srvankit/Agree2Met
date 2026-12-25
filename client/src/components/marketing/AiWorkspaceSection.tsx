@@ -92,7 +92,7 @@ export function AiWorkspaceSection() {
         {/* Interactive AI demo card */}
         <div className="min-w-0 rounded-xl border border-border bg-surface shadow-[var(--shadow-sm)] overflow-hidden">
           <div
-            className="flex flex-nowrap gap-1 overflow-x-auto border-b border-border bg-subtle/50 p-2"
+            className="flex flex-wrap gap-1 border-b border-border bg-subtle/50 p-2"
             role="tablist"
             aria-label="AI assistant modes"
           >

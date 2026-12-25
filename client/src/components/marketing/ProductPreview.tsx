@@ -124,10 +124,11 @@ export function ProductPreview() {
                   key={id}
                   role="tab"
                   type="button"
+                  aria-label={label}
                   aria-selected={active}
                   onClick={() => setTab(id)}
                   className={cn(
-                    'inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors',
+                    'inline-flex min-h-6 items-center gap-1.5 rounded px-2.5 py-1.5 text-xs font-medium transition-colors',
                     active
                       ? 'bg-[var(--accent)] text-[var(--primary)]'
                       : 'text-muted-foreground hover:text-foreground',

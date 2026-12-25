@@ -66,7 +66,7 @@ export function MetricCard({
                 type="button"
                 aria-label={`Definition of ${label}`}
                 onClick={(e) => e.stopPropagation()}
-                className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-foreground/70 hover:bg-subtle hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground/70 hover:bg-subtle hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Info className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
