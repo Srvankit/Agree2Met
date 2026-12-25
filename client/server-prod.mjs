@@ -7,6 +7,7 @@ import ssrApp from './dist/server/server.js';
 import {
   DEFAULT_MAX_SSR_SCRIPTS,
   MIME_TYPES,
+  buildSsrScriptPreloadHeader,
   compressBuffer,
   externalizeInlineScripts,
   isCompressibleExt,
@@ -151,6 +152,12 @@ const server = http.createServer(async (req, res) => {
       delete resHeaders['content-encoding'];
       const htmlBuf = Buffer.from(cspSafeHtml, 'utf8');
       resHeaders['content-length'] = String(htmlBuf.byteLength);
+      const preloadHeader = buildSsrScriptPreloadHeader(cspSafeHtml, 4);
+      if (preloadHeader) {
+        resHeaders['link'] = resHeaders['link']
+          ? `${resHeaders['link']}, ${preloadHeader}`
+          : preloadHeader;
+      }
       res.writeHead(webResponse.status, resHeaders);
       res.end(req.method === 'HEAD' ? undefined : htmlBuf);
       return;

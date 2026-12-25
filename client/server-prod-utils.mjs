@@ -186,3 +186,23 @@ export function tryResolveCompressedVariant(fullPath, rawSize, encoding) {
   }
   return null;
 }
+
+const SSR_SCRIPT_SRC_REGEX = /src="(\/_ssr-script\/[a-f0-9]{64}\.js)"/g;
+
+/**
+ * Builds an RFC 8288 HTTP Link preload header for up to maxPreloads unique
+ * CSP-externalized SSR scripts so the browser discovers them alongside HTML headers.
+ */
+export function buildSsrScriptPreloadHeader(html, maxPreloads = 4) {
+  if (!html || typeof html !== 'string') return null;
+  const seen = new Set();
+  const entries = [];
+  for (const match of html.matchAll(SSR_SCRIPT_SRC_REGEX)) {
+    const url = match[1];
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+    entries.push(`<${url}>; rel=preload; as=script`);
+    if (entries.length >= maxPreloads) break;
+  }
+  return entries.length > 0 ? entries.join(', ') : null;
+}
