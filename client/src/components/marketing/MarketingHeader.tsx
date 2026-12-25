@@ -105,7 +105,7 @@ export function MarketingHeader({
         'sticky top-0 z-[var(--z-header)] w-full transition-[background-color,border-color,box-shadow] duration-200',
         scrolled
           ? 'border-b border-border bg-surface/90 backdrop-blur-md shadow-[var(--shadow-xs)]'
-          : 'border-b border-transparent bg-background/80 backdrop-blur-sm',
+          : 'border-b border-transparent bg-background',
       )}
     >
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">

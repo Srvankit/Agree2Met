@@ -206,3 +206,18 @@ export function buildSsrScriptPreloadHeader(html, maxPreloads = 4) {
   }
   return entries.length > 0 ? entries.join(', ') : null;
 }
+
+/**
+ * Discovers the primary latin Inter Variable woff2 asset path from dist/client/assets
+ * without hardcoding hashed filenames, for HTTP Link font preload headers.
+ */
+export function discoverPrimaryFontPreload(clientDistDir) {
+  try {
+    const assetsDir = path.join(path.resolve(clientDistDir), 'assets');
+    const files = fs.readdirSync(assetsDir);
+    const match = files.find((f) => /^inter-latin-wght-normal-.*\.woff2$/i.test(f));
+    return match ? `</assets/${match}>; rel=preload; as=font; type=font/woff2; crossorigin` : null;
+  } catch {
+    return null;
+  }
+}

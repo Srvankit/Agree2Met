@@ -6,6 +6,7 @@ import zlib from 'node:zlib';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
   compressBuffer,
+  discoverPrimaryFontPreload,
   isCompressibleExt,
   negotiateEncoding,
   tryResolveCompressedVariant,
@@ -83,5 +84,13 @@ describe('production HTTP compression negotiation & safety', () => {
 
     expect(tryResolveCompressedVariant(resolved!.fullPath, resolved!.size, 'identity')).toBeNull();
     expect(tryResolveStaticAsset(tempRoot, '/../bundle.js')).toBeNull();
+  });
+
+  it('discovers primary latin Inter Variable font preload dynamically without hardcoded hashes', () => {
+    const assetDir = path.join(tempRoot, 'assets');
+    fs.mkdirSync(assetDir, { recursive: true });
+    fs.writeFileSync(path.join(assetDir, 'inter-latin-wght-normal-AbCd1234.woff2'), Buffer.from('font'));
+    const header = discoverPrimaryFontPreload(tempRoot);
+    expect(header).toBe('</assets/inter-latin-wght-normal-AbCd1234.woff2>; rel=preload; as=font; type=font/woff2; crossorigin');
   });
 });

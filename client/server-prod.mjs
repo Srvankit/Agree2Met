@@ -9,6 +9,7 @@ import {
   MIME_TYPES,
   buildSsrScriptPreloadHeader,
   compressBuffer,
+  discoverPrimaryFontPreload,
   externalizeInlineScripts,
   isCompressibleExt,
   negotiateEncoding,
@@ -21,6 +22,7 @@ const CLIENT_DIST = path.resolve(__dirname, 'dist', 'client');
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
 const SSR_SCRIPT_ROUTE = /^\/_ssr-script\/([a-f0-9]{64})\.js$/;
+const PRIMARY_FONT_PRELOAD = discoverPrimaryFontPreload(CLIENT_DIST);
 const ssrScriptStore = new Map();
 const ssrCompressedCache = new Map();
 
@@ -152,11 +154,13 @@ const server = http.createServer(async (req, res) => {
       delete resHeaders['content-encoding'];
       const htmlBuf = Buffer.from(cspSafeHtml, 'utf8');
       resHeaders['content-length'] = String(htmlBuf.byteLength);
-      const preloadHeader = buildSsrScriptPreloadHeader(cspSafeHtml, 4);
-      if (preloadHeader) {
+      const scriptPreload = buildSsrScriptPreloadHeader(cspSafeHtml, 4);
+      const preloads = [PRIMARY_FONT_PRELOAD, scriptPreload].filter(Boolean);
+      if (preloads.length > 0) {
+        const joined = preloads.join(', ');
         resHeaders['link'] = resHeaders['link']
-          ? `${resHeaders['link']}, ${preloadHeader}`
-          : preloadHeader;
+          ? `${resHeaders['link']}, ${joined}`
+          : joined;
       }
       res.writeHead(webResponse.status, resHeaders);
       res.end(req.method === 'HEAD' ? undefined : htmlBuf);

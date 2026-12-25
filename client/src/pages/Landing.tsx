@@ -66,7 +66,7 @@ export function Landing() {
 
           <div className="relative mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
             <div className="mx-auto max-w-3xl text-center space-y-6 mb-14 sm:mb-16">
-              <div className="inline-flex items-center gap-2 rounded-full border border-border bg-surface/90 px-3 py-1 font-mono text-[11px] font-medium text-muted-foreground shadow-[var(--shadow-xs)]">
+              <div className="inline-flex items-center gap-2 rounded-full border border-border bg-surface/90 px-3 py-1 font-mono text-[11px] font-normal text-muted-foreground shadow-[var(--shadow-xs)]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[var(--primary)]" aria-hidden="true" />
                 Agree2Met · Beta · Digital agreement workflows
               </div>
@@ -127,12 +127,24 @@ export function Landing() {
         </section>
 
         <FeatureShowcase />
-        <WorkflowSection />
-        <AiWorkspaceSection />
-        <SecuritySection />
-        <SolutionsSection />
-        <FAQSection />
-        <FinalCTA isAuthenticated={isAuthenticated} registrationMode={registrationMode} />
+        <div className="[content-visibility:auto] [contain-intrinsic-size:auto_680px]">
+          <WorkflowSection />
+        </div>
+        <div className="[content-visibility:auto] [contain-intrinsic-size:auto_640px]">
+          <AiWorkspaceSection />
+        </div>
+        <div className="[content-visibility:auto] [contain-intrinsic-size:auto_560px]">
+          <SecuritySection />
+        </div>
+        <div className="[content-visibility:auto] [contain-intrinsic-size:auto_560px]">
+          <SolutionsSection />
+        </div>
+        <div className="[content-visibility:auto] [contain-intrinsic-size:auto_540px]">
+          <FAQSection />
+        </div>
+        <div className="[content-visibility:auto] [contain-intrinsic-size:auto_420px]">
+          <FinalCTA isAuthenticated={isAuthenticated} registrationMode={registrationMode} />
+        </div>
       </main>
 
       <MarketingFooter isAuthenticated={isAuthenticated} registrationMode={registrationMode} />

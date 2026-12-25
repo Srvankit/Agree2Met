@@ -94,7 +94,7 @@ export function ProductPreview() {
       {/* Subtle restrained radial backdrop behind frame */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 -top-6 h-56 rounded-full bg-[radial-gradient(ellipse_at_center,color-mix(in_oklch,var(--primary),transparent_88%),transparent_70%)] blur-2xl"
+        className="pointer-events-none absolute inset-x-0 -top-6 h-56 rounded-full bg-[radial-gradient(ellipse_at_center,color-mix(in_oklch,var(--primary),transparent_88%),transparent_70%)]"
       />
 
       <div className="relative overflow-hidden rounded-xl border border-border bg-surface shadow-[var(--shadow-lg)]">
@@ -326,7 +326,7 @@ export function ProductPreview() {
                           {item.seq}
                         </span>
                         <div>
-                          <p className="font-mono text-xs font-medium text-foreground">
+                          <p className="font-mono text-xs font-normal text-foreground">
                             {item.event}
                           </p>
                           <p className="text-[11px] text-muted-foreground inline-flex items-center gap-1.5">
