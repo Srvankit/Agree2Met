@@ -188,10 +188,8 @@ export function Detail({ id }) {
         setVer1(String(prevNum));
         setVer2(String(latestNum));
       }
-      loadSigningStatus();
-      loadAgreementReminders();
-      loadAttachments();
-      loadIntegrityChecks();
+      // Tab-specific resources (signingStatus, reminders, attachments, integrityChecks)
+      // are fetched lazily by the active-tab useEffect below to avoid redundant initial calls.
     } catch (err) {
       console.warn('Failed to load agreement detail:', err);
       const statusCode = Number(err?.statusCode ?? err?.status ?? 0);
@@ -211,7 +209,7 @@ export function Detail({ id }) {
     } finally {
       setLoading(false);
     }
-  }, [isReal, id, data.org, loadSigningStatus, loadAgreementReminders, loadAttachments, loadIntegrityChecks]);
+  }, [isReal, id, data.org]);
 
   useEffect(() => {
     if (tab === 'Parties') {
@@ -230,18 +228,31 @@ export function Detail({ id }) {
     loadRealDetail();
   }, [loadRealDetail]);
 
-  // Load version details & server structured diff when version selections change in real mode
+  // Load version details & server structured diff lazily when the Versions tab is active.
+  // Deduplicates identical versions and skips self-diff (from === to).
   useEffect(() => {
-    if (!isReal || !id || !realVersions.length) return;
+    if (tab !== 'Versions' || !isReal || !id || !realVersions.length) return;
+    const v1Num = Number(ver1);
+    const v2Num = Number(ver2);
+    if (!Number.isFinite(v1Num) || !Number.isFinite(v2Num)) return;
     let active = true;
 
     async function loadVersionDetails() {
       setDiffLoading(true);
       try {
+        if (v1Num === v2Num) {
+          const single = await agreementsService.getVersion(id, v1Num, data.org).catch(() => null);
+          if (active) {
+            setV1Detail(single);
+            setV2Detail(single);
+            setServerDiff(null);
+          }
+          return;
+        }
         const [d1, d2, diffRes] = await Promise.all([
-          agreementsService.getVersion(id, Number(ver1), data.org).catch(() => null),
-          agreementsService.getVersion(id, Number(ver2), data.org).catch(() => null),
-          agreementsService.compareVersions(id, Number(ver1), Number(ver2), data.org).catch(() => null),
+          agreementsService.getVersion(id, v1Num, data.org).catch(() => null),
+          agreementsService.getVersion(id, v2Num, data.org).catch(() => null),
+          agreementsService.compareVersions(id, v1Num, v2Num, data.org).catch(() => null),
         ]);
         if (active) {
           setV1Detail(d1);
@@ -259,7 +270,7 @@ export function Detail({ id }) {
     return () => {
       active = false;
     };
-  }, [isReal, id, ver1, ver2, realVersions, data.org]);
+  }, [tab, isReal, id, ver1, ver2, realVersions, data.org]);
 
   // Compute section diff between v1 and v2 for Versions tab (before any early returns per Rules of Hooks)
   const sectionDiff = useMemo(() => {
