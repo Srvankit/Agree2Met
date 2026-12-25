@@ -18,9 +18,9 @@
 
 ## 2. Wave 4 Commits on `perf/rc3-wave4`
 
-1. `e583223` — `fix(cls): reserve storage quota card geometry in Documents library` ([Documents.tsx](file:///c:/Users/AnkitAccess/Agree2Met/client/src/pages/Documents.tsx), [phase5-repository-documents.test.tsx](file:///c:/Users/AnkitAccess/Agree2Met/client/src/test/phase5-repository-documents.test.tsx))
-2. `6b2eff3` — `perf(mobile): preload Inter font, drop landing mono-500, add content-visibility, remove hero blurs` ([server-prod.mjs](file:///c:/Users/AnkitAccess/Agree2Met/client/server-prod.mjs), [server-prod-utils.mjs](file:///c:/Users/AnkitAccess/Agree2Met/client/server-prod-utils.mjs), [Landing.tsx](file:///c:/Users/AnkitAccess/Agree2Met/client/src/pages/Landing.tsx), [MarketingHeader.tsx](file:///c:/Users/AnkitAccess/Agree2Met/client/src/components/marketing/MarketingHeader.tsx), [ProductPreview.tsx](file:///c:/Users/AnkitAccess/Agree2Met/client/src/components/marketing/ProductPreview.tsx), [FinalCTA.tsx](file:///c:/Users/AnkitAccess/Agree2Met/client/src/components/marketing/FinalCTA.tsx), [SectionHeading.tsx](file:///c:/Users/AnkitAccess/Agree2Met/client/src/components/marketing/SectionHeading.tsx), [server-prod-compression.test.ts](file:///c:/Users/AnkitAccess/Agree2Met/client/src/test/server-prod-compression.test.ts))
-3. `bf118a7` — `test(budgets): add deterministic Wave 4 performance budget script and tests` ([check-perf-budgets.mjs](file:///c:/Users/AnkitAccess/Agree2Met/client/scripts/check-perf-budgets.mjs), [wave4-perf-budgets.test.ts](file:///c:/Users/AnkitAccess/Agree2Met/client/src/test/wave4-perf-budgets.test.ts))
+1. `e583223` — `fix(cls): reserve storage quota card geometry in Documents library` ([Documents.tsx](../../client/src/pages/Documents.tsx), [phase5-repository-documents.test.tsx](../../client/src/test/phase5-repository-documents.test.tsx))
+2. `6b2eff3` — `perf(mobile): preload Inter font, drop landing mono-500, add content-visibility, remove hero blurs` ([server-prod.mjs](../../client/server-prod.mjs), [server-prod-utils.mjs](../../client/server-prod-utils.mjs), [Landing.tsx](../../client/src/pages/Landing.tsx), [MarketingHeader.tsx](../../client/src/components/marketing/MarketingHeader.tsx), [ProductPreview.tsx](../../client/src/components/marketing/ProductPreview.tsx), [FinalCTA.tsx](../../client/src/components/marketing/FinalCTA.tsx), [SectionHeading.tsx](../../client/src/components/marketing/SectionHeading.tsx), [server-prod-compression.test.ts](../../client/src/test/server-prod-compression.test.ts))
+3. `bf118a7` — `test(budgets): add deterministic Wave 4 performance budget script and tests` ([check-perf-budgets.mjs](../../client/scripts/check-perf-budgets.mjs), [wave4-perf-budgets.test.ts](../../client/src/test/wave4-perf-budgets.test.ts))
 
 ---
 
@@ -37,8 +37,8 @@
 
 ## 4. Related Reports
 
-- [RC3_WAVE4_PERFORMANCE_COMPARISON.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/RC3_WAVE4_PERFORMANCE_COMPARISON.md)
-- [RC3_MOBILE_PERFORMANCE_ANALYSIS.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/RC3_MOBILE_PERFORMANCE_ANALYSIS.md)
-- [RC3_FINAL_PERFORMANCE_BUDGETS.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/RC3_FINAL_PERFORMANCE_BUDGETS.md)
-- [RC3_FINAL_ACCEPTANCE_REPORT.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/RC3_FINAL_ACCEPTANCE_REPORT.md)
-- [RC3_LINUX_BENCHMARK_PLAN.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/RC3_LINUX_BENCHMARK_PLAN.md)
+- [RC3_WAVE4_PERFORMANCE_COMPARISON.md](./RC3_WAVE4_PERFORMANCE_COMPARISON.md)
+- [RC3_MOBILE_PERFORMANCE_ANALYSIS.md](./RC3_MOBILE_PERFORMANCE_ANALYSIS.md)
+- [RC3_FINAL_PERFORMANCE_BUDGETS.md](./RC3_FINAL_PERFORMANCE_BUDGETS.md)
+- [RC3_FINAL_ACCEPTANCE_REPORT.md](./RC3_FINAL_ACCEPTANCE_REPORT.md)
+- [RC3_LINUX_BENCHMARK_PLAN.md](./RC3_LINUX_BENCHMARK_PLAN.md)

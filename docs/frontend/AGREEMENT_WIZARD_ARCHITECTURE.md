@@ -1,7 +1,7 @@
 # Agree2Met — Agreement Creation Wizard Architecture (UI Phase 6)
 
 ## 1. Design Strategy
-Preserves 100% of the battle-tested business logic, 3-path optimistic-locking conflict resolution modal, AI clause drafting/explanation triggers, autosave (`expectedRowVersion`), mandatory `finalConfirmed` send guard, and Phase 1 static test contracts in [`client/src/pages/Wizard.jsx`](file:///c:/Users/AnkitAccess/Agree2Met/client/src/pages/Wizard.jsx), while elevating the shell, progress navigation, save telemetry, typography, spacing, and live preview panel into the flagship **Precision Legal Workspace** design system.
+Preserves 100% of the battle-tested business logic, 3-path optimistic-locking conflict resolution modal, AI clause drafting/explanation triggers, autosave (`expectedRowVersion`), mandatory `finalConfirmed` send guard, and Phase 1 static test contracts in [`client/src/pages/Wizard.jsx`](../../client/src/pages/Wizard.jsx), while elevating the shell, progress navigation, save telemetry, typography, spacing, and live preview panel into the flagship **Precision Legal Workspace** design system.
 
 ## 2. Modular Workflow Components (`client/src/components/workflow/`)
 - **`WizardStepper.tsx`:**

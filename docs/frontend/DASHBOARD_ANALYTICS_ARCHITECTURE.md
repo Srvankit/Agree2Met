@@ -3,8 +3,8 @@
 ## 1. Module Structure
 
 - **Pages:**
-  - [`client/src/pages/Dashboard.tsx`](file:///c:/Users/AnkitAccess/Agree2Met/client/src/pages/Dashboard.tsx) — Authenticated workspace overview (replaces legacy `Dashboard.jsx`). Preserves `<h1>Good morning, {name}</h1>` and `Total agreements` E2E contracts.
-  - [`client/src/pages/Analytics.tsx`](file:///c:/Users/AnkitAccess/Agree2Met/client/src/pages/Analytics.tsx) — Dedicated agreement intelligence workspace routed directly by `WorkspacePage.jsx` for `page === 'analytics'` (decoupled from the legacy `Supporting.jsx` monolith).
+  - [`client/src/pages/Dashboard.tsx`](../../client/src/pages/Dashboard.tsx) — Authenticated workspace overview (replaces legacy `Dashboard.jsx`). Preserves `<h1>Good morning, {name}</h1>` and `Total agreements` E2E contracts.
+  - [`client/src/pages/Analytics.tsx`](../../client/src/pages/Analytics.tsx) — Dedicated agreement intelligence workspace routed directly by `WorkspacePage.jsx` for `page === 'analytics'` (decoupled from the legacy `Supporting.jsx` monolith).
 - **Reusable Widgets (`client/src/components/dashboard/`):**
   - `MetricCard.tsx` — KPI card with tooltip definition, tabular numerals, optional server delta badge, skeleton loading, and `— Unavailable` error rendering.
   - `ActivityTrendChart.tsx` — Recharts `AreaChart` (`type="linear"`, `isAnimationActive={false}`) with zero-filled series, `<details>` accessible data table, and `inert` decorative SVG container.
@@ -16,9 +16,9 @@
   - `LatestActivityPanel.tsx` — Timeline feed with `UserAvatar` and permission-safe summaries.
   - `QuickActionsStrip.tsx` — Balanced `3×2` grid gated by `usePermissions()` (`canWrite`, `canManage`).
 - **Query & Helper Layer:**
-  - [`client/src/lib/queryKeys.ts`](file:///c:/Users/AnkitAccess/Agree2Met/client/src/lib/queryKeys.ts) — All `dashboard` and `analytics` keys scoped strictly by `(userId, orgId)`.
-  - [`client/src/hooks/useDashboardData.ts`](file:///c:/Users/AnkitAccess/Agree2Met/client/src/hooks/useDashboardData.ts) — Independent per-widget TanStack Query hooks (no hardcoded `retry` override, letting `QueryClient` policy govern retries uniformly).
-  - [`client/src/lib/analyticsHelpers.ts`](file:///c:/Users/AnkitAccess/Agree2Met/client/src/lib/analyticsHelpers.ts) — Pure range-query builders, period/duration/currency/relative-day formatters, and demo-mode-only aggregators.
+  - [`client/src/lib/queryKeys.ts`](../../client/src/lib/queryKeys.ts) — All `dashboard` and `analytics` keys scoped strictly by `(userId, orgId)`.
+  - [`client/src/hooks/useDashboardData.ts`](../../client/src/hooks/useDashboardData.ts) — Independent per-widget TanStack Query hooks (no hardcoded `retry` override, letting `QueryClient` policy govern retries uniformly).
+  - [`client/src/lib/analyticsHelpers.ts`](../../client/src/lib/analyticsHelpers.ts) — Pure range-query builders, period/duration/currency/relative-day formatters, and demo-mode-only aggregators.
 
 ## 2. Cache Sharing & Tenant Isolation
 

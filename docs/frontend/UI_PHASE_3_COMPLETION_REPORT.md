@@ -63,7 +63,7 @@ All existing routes, service contracts, security controls, and registration-mode
 
 ## 6. Visual Verification Screenshots
 
-All **16 fresh screenshots** captured via headless Chromium Playwright in **demo mode** (see Section 10 for offline backend note) are stored under [`docs/frontend/screenshots/phase3/`](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/screenshots/phase3/):
+All **16 fresh screenshots** captured via headless Chromium Playwright in **demo mode** (see Section 10 for offline backend note) are stored under [`docs/frontend/screenshots/phase3/`](./screenshots/phase3):
 
 1. `01-landing-full-desktop.png` — Full logged-out landing page (1440px, light)
 2. `02-hero-desktop.png` — Hero section & interactive product preview (1440px, light)

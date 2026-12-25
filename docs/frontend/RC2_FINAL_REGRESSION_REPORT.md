@@ -52,7 +52,7 @@ npx playwright test e2e/cross-browser.spec.ts e2e/harness-canaries.spec.ts e2e/l
 
 ## 2. Preserved Accessibility Evidence (`e2e/artifacts/a11y-audit-summary.json` & `a11y-layout-summary.json`)
 
-Fixed Playwright worker overwrite in [a11y-responsive.spec.ts](file:///c:/Users/AnkitAccess/Agree2Met/e2e/a11y-responsive.spec.ts) via `mergeJsonArrayFile` so worker restarts merge instead of overwriting.
+Fixed Playwright worker overwrite in [a11y-responsive.spec.ts](../../e2e/a11y-responsive.spec.ts) via `mergeJsonArrayFile` so worker restarts merge instead of overwriting.
 
 - **Total `axe-core` WCAG 2.0/2.1/2.2 A/AA scans preserved:** **`169` scans** across **`29` unique route states** (all 26 routes + `sign-consent`, `sign-capture-type`, `sign-completed`).
 - **Critical violations:** **`0`**
@@ -65,7 +65,7 @@ Fixed Playwright worker overwrite in [a11y-responsive.spec.ts](file:///c:/Users/
 
 | Category | Route(s) & Element | Evidence & WCAG 2.2 AA Assessment | Classification |
 | --- | --- | --- | --- |
-| **Nested interactive element (REAL)** | `dashboard`: `a("...") <-> button (24x24)` (all 6 KPI cards) | [MetricCard.tsx](file:///c:/Users/AnkitAccess/Agree2Met/client/src/components/dashboard/MetricCard.tsx#L142-L150) wraps `{content}` (which contains `<button>` info tooltip trigger) inside `<Link to={href}>`. Invalid nested interactive HTML. | **Genuine defect** — fix with sibling/overlay layout in next UI fix pass. |
+| **Nested interactive element (REAL)** | `dashboard`: `a("...") <-> button (24x24)` (all 6 KPI cards) | [MetricCard.tsx](../../client/src/components/dashboard/MetricCard.tsx#L142-L150) wraps `{content}` (which contains `<button>` info tooltip trigger) inside `<Link to={href}>`. Invalid nested interactive HTML. | **Genuine defect** — fix with sibling/overlay layout in next UI fix pass. |
 | **Target height `< 24px` (REAL)** | `dashboard` & `analytics`: `<summary>` (`View chart data table`, `View status data table`), `16px` tall | In `ActivityTrendChart.tsx:174` and `StatusDistributionChart.tsx:155`, standalone `<summary>` disclosure triggers render `16px` tall without `min-h-6` (`24px`). Not inline prose links. | **Genuine minor SC 2.5.8 issue** — fix with `inline-flex min-h-6 items-center`. |
 | **Checkbox `16×16` (spacing)** | `agreements`: table row `<button>` (`16×16px`, x100) | Inside `>= 56px` table rows (`py-3` + icon); vertical center distance well exceeds `24px`, and `<td class="py-3 pl-4 pr-2">` leaves `8px` gap (`>= 4px` overhang of a `24px` diameter circle). | **WCAG 2.2 SC 2.5.8 spacing exception likely applies**; increasing hit area to `24px` recommended for touch ergonomics. |
 | **Checkbox `16×16` (needs check)** | `register`: terms `<input type="checkbox">` (`16×16px`, x10) | Positioned next to inline text links (`/terms`, `/privacy`); exact `24px`-circle clearance against inline link box not yet measured. | **Unconfirmed — treat as polish item** (increase hit area / label padding). |
@@ -76,7 +76,7 @@ Fixed Playwright worker overwrite in [a11y-responsive.spec.ts](file:///c:/Users/
 
 ## 3. Autosave Regression Coverage (Task 4)
 
-Added 3 dedicated regression tests in [conflict-handling.test.tsx](file:///c:/Users/AnkitAccess/Agree2Met/client/src/test/conflict-handling.test.tsx) (`7/7` PASS, `3.04s`, `AUTOSAVE_TEST=0`):
+Added 3 dedicated regression tests in [conflict-handling.test.tsx](../../client/src/test/conflict-handling.test.tsx) (`7/7` PASS, `3.04s`, `AUTOSAVE_TEST=0`):
 1. `Clean draft opened in edit mode does not trigger autosave` (`5s` elapsed → `0` calls).
 2. `Dirty draft autosaves once and does not loop infinitely after rowVersion updates` (`2.5s` → `1` call + `"All changes saved"`, additional `5s` → still `1` call).
 3. `Explicit Save draft cancels pending debounced autosave and preserves edits` (`updateAgreement` called once, `4s` later `autosaveAgreement` still `0` calls, edited title preserved).
@@ -110,4 +110,4 @@ Added 3 dedicated regression tests in [conflict-handling.test.tsx](file:///c:/Us
 - The 4 remaining non-passing layout checks are strictly the `16×16` checkbox target-size warnings on `register [light/dark]` (needs hit-area padding review) and `agreements [light/dark]` (SC 2.5.8 spacing exception applies: `>= 56px` row height, `8px` horizontal clearance).
 - **Wave 2 & Wave 3 final accessibility closure:** `demo/ui.jsx` `Skeleton` `role="status"` + `checkbox.tsx` `before:-inset-1.5` (`26×26px` ≥ `24px`) closed ALL remaining findings! Both Wave 2 (`7c60eb6`) and Wave 3 (`perf/rc3-wave3`) achieved **`169` axe scans: `0` critical/serious/moderate/minor violations**, **`260` viewport checks: `0` tinyTargets, `0` overlaps, `0` overflowElements, `0` horizontalOverflow**, and **`60/60` `a11y-responsive` + `4/4` `core-flows` PASS**!
 - Remaining pre-production items: Linux CI visual baseline regeneration, Phase 12C deploy ops, live paid LLM verification, and legal review of `/privacy` & `/terms`.
-- **RC-3 Wave 3 & Wave 4 closure update:** Wave 3 passed the full exit gate at **`7335f39`** (`52/52` backend / `342/342` tests, `34/34` client / `274/274` tests, `90/91` full Playwright + `1/1` `phase10-regressions` `exact: true` = effective **`91/91` PASS**; all 3 hydration tests `65/66/71`, Firefox `90`, WebKit `91` PASS; `169` axe scans `0` violations; `260` layout checks `0` issues). Wave 4 (`perf/rc3-wave4`) eliminated `/app/documents` mobile CLS (`0.1800 → 0.0004`), passed `35/35` client suites / `280/280` tests, passed all deterministic performance budgets, and passed **`91/91` consolidated functional Playwright tests in a single clean run (`19.5m`, `PW_RC=0`, `0` failed / `0` skipped / `0` retried)**. See [RC3_FINAL_ACCEPTANCE_REPORT.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/RC3_FINAL_ACCEPTANCE_REPORT.md).
+- **RC-3 Wave 3 & Wave 4 closure update:** Wave 3 passed the full exit gate at **`7335f39`** (`52/52` backend / `342/342` tests, `34/34` client / `274/274` tests, `90/91` full Playwright + `1/1` `phase10-regressions` `exact: true` = effective **`91/91` PASS**; all 3 hydration tests `65/66/71`, Firefox `90`, WebKit `91` PASS; `169` axe scans `0` violations; `260` layout checks `0` issues). Wave 4 (`perf/rc3-wave4`) eliminated `/app/documents` mobile CLS (`0.1800 → 0.0004`), passed `35/35` client suites / `280/280` tests, passed all deterministic performance budgets, and passed **`91/91` consolidated functional Playwright tests in a single clean run (`19.5m`, `PW_RC=0`, `0` failed / `0` skipped / `0` retried)**. See [RC3_FINAL_ACCEPTANCE_REPORT.md](./RC3_FINAL_ACCEPTANCE_REPORT.md).

@@ -1,6 +1,6 @@
 # Agree2Met RC-3 — Final Route-Level Performance Budgets
 
-**Enforced deterministically by:** [check-perf-budgets.mjs](file:///c:/Users/AnkitAccess/Agree2Met/client/scripts/check-perf-budgets.mjs) & [wave4-perf-budgets.test.ts](file:///c:/Users/AnkitAccess/Agree2Met/client/src/test/wave4-perf-budgets.test.ts) (no hardcoded asset hashes!).
+**Enforced deterministically by:** [check-perf-budgets.mjs](../../client/scripts/check-perf-budgets.mjs) & [wave4-perf-budgets.test.ts](../../client/src/test/wave4-perf-budgets.test.ts) (no hardcoded asset hashes!).
 
 ---
 

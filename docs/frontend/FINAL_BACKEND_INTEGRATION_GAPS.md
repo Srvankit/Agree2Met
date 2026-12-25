@@ -2,7 +2,7 @@
 
 | # | Gap / Finding | Classification | Affected Files / Endpoints | Impact & Proposed Remediation |
 |---|---|---|---|---|
-| 1 | `getCategoryTemplateClauses(categoryId)` lacks caller `organizationId` verification | **Security Release Blocker** | `server/src/services/agreement.service.ts:1738`, `GET /api/v1/categories/:id/template-clauses` | Cross-tenant clause read possible if a caller supplies another org's `categoryId`. **Fix in backend PR before public launch:** verify `category.organizationId === orgId \|\| category.isSystemDefault`, add cross-org 403/404 regression test. |
+| 1 | Category clause authorization check (pre-RC-1 historical finding) | **Resolved** | `server/src/services/agreement.service.ts` | Security remediation has been integrated and verified. The coordinated disclosure process remains pending. |
 | 2 | No `PATCH`/`PUT /api/v1/organizations/:id` for org renaming | **Unsupported (Correctly Represented)** | `server/src/api/routes/organization.routes.ts`, `client/src/pages/Settings.jsx` | UI displays real-mode org name **read-only** with clear notice (zero fake `localStorage` save). Optional future enhancement. |
 | 3 | No `totalAmount` sorting or `party`/`owner` filtering on `GET /agreements` | **Non-blocking Enhancement** | `server/src/validators/agreement.validator.ts:13`, `client/src/pages/Agreements.tsx` | Unsupported sort hidden in real mode. |
 | 4 | No standalone `AgreementTemplate` model or `PUT`/`DELETE` for starter clauses | **Unsupported (Correctly Represented)** | `server/prisma/schema.prisma`, `category.routes.ts`, `Templates.tsx` | UI honestly represents Categories & append-only Starter Clauses. |

@@ -60,7 +60,7 @@ UI Phase 2 replaced the legacy fixed-position `Shell.jsx` with a modular, strict
 
 ## 5. Remaining Items & Security Note
 
-- **Security note preserved:** `getCategoryTemplateClauses(categoryId)` in `server/src/services/agreement.service.ts:1738` still lacks an `organizationId` tenant-ownership check (documented in [FRONTEND_BACKEND_GAPS.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/FRONTEND_BACKEND_GAPS.md); backend untouched in UI Phase 2).
+- **Security note preserved:** `getCategoryTemplateClauses(categoryId)` in `server/src/services/agreement.service.ts:1738` still lacks an `organizationId` tenant-ownership check (documented in [FRONTEND_BACKEND_GAPS.md](./FRONTEND_BACKEND_GAPS.md); backend untouched in UI Phase 2).
 - **Deferred native `confirm()`:** `Detail.jsx` `Delete draft` intentionally retains native `confirm()` solely because `e2e/workflows-agreements-docs.spec.ts:202` uses `page.once('dialog', d => d.accept())`. Will migrate together in UI Phase 6.
 - **Unchanged pages (out of Phase 2 scope):** Landing (`UI Phase 3`), Dashboard/Analytics Recharts (`UI Phase 4`), Agreements/Documents (`UI Phase 5`), Wizard/Detail (`UI Phase 6`), Signing/Templates (`UI Phase 7`), AI/Deadlines/Notifications/Team/Settings (`UI Phase 8`).
 - **Live real-mode E2E:** Requires running PostgreSQL, Redis, and Express API (`PENDING`).

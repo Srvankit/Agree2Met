@@ -1,7 +1,7 @@
 # Agree2Met — Agreement Detail Workspace Architecture (UI Phase 6)
 
 ## 1. Design Strategy
-Preserves 100% of Phase 1–10 integrations inside [`client/src/pages/Detail.jsx`](file:///c:/Users/AnkitAccess/Agree2Met/client/src/pages/Detail.jsx) (`Overview`, `Document`, `Documents`, `Parties`, `Activity & Audit`, `Versions` diff/restore, `Files` upload/preview/delete, `Reminders`, AI `Review risks`/`Summarize`/`Explain`, cryptographic audit hash chain verification, `update` destructuring with zero `data.update`), while upgrading its visual hierarchy and responsive ergonomics onto modular strict-TypeScript components.
+Preserves 100% of Phase 1–10 integrations inside [`client/src/pages/Detail.jsx`](../../client/src/pages/Detail.jsx) (`Overview`, `Document`, `Documents`, `Parties`, `Activity & Audit`, `Versions` diff/restore, `Files` upload/preview/delete, `Reminders`, AI `Review risks`/`Summarize`/`Explain`, cryptographic audit hash chain verification, `update` destructuring with zero `data.update`), while upgrading its visual hierarchy and responsive ergonomics onto modular strict-TypeScript components.
 
 ## 2. Modular Components (`client/src/components/workflow/`)
 - **`AgreementDetailHeader.tsx`:** Breadcrumb back link (`← All agreements`), H1 title, monospace `referenceNumber` badge, category, created date, shared `StatusBadge`, and responsive contextual actions slot.
@@ -9,7 +9,7 @@ Preserves 100% of Phase 1–10 integrations inside [`client/src/pages/Detail.jsx
 - **`DetailTabs.tsx`:** Scrollable horizontal `role="tablist"` with semantic Lucide icons preserving every existing tab label and E2E selector.
 
 ## 3. Server-State Query Keys
-Extended [`client/src/lib/queryKeys.ts`](file:///c:/Users/AnkitAccess/Agree2Met/client/src/lib/queryKeys.ts) with user- and organization-scoped keys:
+Extended [`client/src/lib/queryKeys.ts`](../../client/src/lib/queryKeys.ts) with user- and organization-scoped keys:
 - `queryKeys.agreements.detail(userId, orgId, agreementId)`
 - `queryKeys.agreements.attachments(userId, orgId, agreementId)`
 - `queryKeys.agreements.versions(userId, orgId, agreementId)`

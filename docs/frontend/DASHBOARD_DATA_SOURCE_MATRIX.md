@@ -1,6 +1,6 @@
 # Agree2Met — Dashboard & Analytics Data-Source Matrix (UI Phase 4)
 
-Every widget on [`Dashboard.tsx`](file:///c:/Users/AnkitAccess/Agree2Met/client/src/pages/Dashboard.tsx) and [`Analytics.tsx`](file:///c:/Users/AnkitAccess/Agree2Met/client/src/pages/Analytics.tsx) maps directly to verified backend SQL/Prisma endpoints inspected under `server/src/services/` (zero backend code modified in Phase 4).
+Every widget on [`Dashboard.tsx`](../../client/src/pages/Dashboard.tsx) and [`Analytics.tsx`](../../client/src/pages/Analytics.tsx) maps directly to verified backend SQL/Prisma endpoints inspected under `server/src/services/` (zero backend code modified in Phase 4).
 
 ---
 

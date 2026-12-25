@@ -9,7 +9,7 @@
 ## 1. Executive Summary
 
 - **Chunking A/B experiment (Rolldown `codeSplitting`):** Selected **Experiment B (`lucide-icons` only)** over Experiment A (`lucide-icons` + `radix-ui`). Cut public `/` total requests **`64 → 39` (-39.1%)**, script requests **`51 → 28` (-45.1%)**, and achieved desktop **`98 / 98 / 99`** with sub-second `/sign` desktop LCP (`975 ms`).
-- **Font & CSS optimization:** Eliminated all **`34` legacy `.woff` files (`462.3 kB`)**; moved `Source Serif 4` to route-scoped [document-fonts.css](file:///c:/Users/AnkitAccess/Agree2Met/client/src/styles/document-fonts.css) (`Detail`, `Signing`, `Wizard`); scoped `JetBrains Mono` to Latin/Latin-ext `.woff2` (`-69.5%` disk); kept full `Inter Variable` Unicode coverage; removed `pages.module.css` from `__root.tsx`.
+- **Font & CSS optimization:** Eliminated all **`34` legacy `.woff` files (`462.3 kB`)**; moved `Source Serif 4` to route-scoped [document-fonts.css](../../client/src/styles/document-fonts.css) (`Detail`, `Signing`, `Wizard`); scoped `JetBrains Mono` to Latin/Latin-ext `.woff2` (`-69.5%` disk); kept full `Inter Variable` Unicode coverage; removed `pages.module.css` from `__root.tsx`.
   - Global `styles-*.css`: `145.4 kB` (`31.1 kB` br) → **`116.7 kB` (`17.3 kB` br, -44.4% br)**.
   - `/` fonts loaded (verified via `document.fonts`): **`5` (`129.5 kB`) → `3` (`89.8 kB`, -30.7%)**.
   - `/` CSS wire transfer: `170.9 kB` (orig) → `36.5 kB` (W1) → **`19.0 kB` (W2, -88.9% vs orig)**.
@@ -44,10 +44,10 @@ node C:/Users/AnkitAccess/.gemini/antigravity/brain/4f5d45b0-50a8-46d1-a3eb-3255
 
 ## 3. Related Wave 2 Reports
 
-- [RC3_WAVE2_PERFORMANCE_COMPARISON.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/RC3_WAVE2_PERFORMANCE_COMPARISON.md)
-- [RC3_CHUNK_OPTIMIZATION_ANALYSIS.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/RC3_CHUNK_OPTIMIZATION_ANALYSIS.md)
-- [RC3_FONT_OPTIMIZATION_REPORT.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/RC3_FONT_OPTIMIZATION_REPORT.md)
-- [RC3_SSR_PERFORMANCE_REPORT.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/RC3_SSR_PERFORMANCE_REPORT.md)
+- [RC3_WAVE2_PERFORMANCE_COMPARISON.md](./RC3_WAVE2_PERFORMANCE_COMPARISON.md)
+- [RC3_CHUNK_OPTIMIZATION_ANALYSIS.md](./RC3_CHUNK_OPTIMIZATION_ANALYSIS.md)
+- [RC3_FONT_OPTIMIZATION_REPORT.md](./RC3_FONT_OPTIMIZATION_REPORT.md)
+- [RC3_SSR_PERFORMANCE_REPORT.md](./RC3_SSR_PERFORMANCE_REPORT.md)
 
 ---
 

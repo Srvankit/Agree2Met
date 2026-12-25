@@ -35,11 +35,11 @@ UI Phase 7 closed Phase 6's verification gaps cleanly (`28/28` files, `240/240` 
 
 ## 4. Contract Audit & Documentation Deliverables
 
-- [SIGNING_TEMPLATE_DATA_SOURCE_MATRIX.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/SIGNING_TEMPLATE_DATA_SOURCE_MATRIX.md)
-- [SIGNING_PORTAL_SECURITY_REVIEW.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/SIGNING_PORTAL_SECURITY_REVIEW.md)
-- [SIGNING_PORTAL_ARCHITECTURE.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/SIGNING_PORTAL_ARCHITECTURE.md)
-- [TEMPLATE_LIBRARY_ARCHITECTURE.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/TEMPLATE_LIBRARY_ARCHITECTURE.md)
-- Updated [COMPONENT_LIBRARY.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/COMPONENT_LIBRARY.md), [FRONTEND_BACKEND_GAPS.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/FRONTEND_BACKEND_GAPS.md), and [UI_PHASE_6_COMPLETION_REPORT.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/UI_PHASE_6_COMPLETION_REPORT.md).
+- [SIGNING_TEMPLATE_DATA_SOURCE_MATRIX.md](./SIGNING_TEMPLATE_DATA_SOURCE_MATRIX.md)
+- [SIGNING_PORTAL_SECURITY_REVIEW.md](./SIGNING_PORTAL_SECURITY_REVIEW.md)
+- [SIGNING_PORTAL_ARCHITECTURE.md](./SIGNING_PORTAL_ARCHITECTURE.md)
+- [TEMPLATE_LIBRARY_ARCHITECTURE.md](./TEMPLATE_LIBRARY_ARCHITECTURE.md)
+- Updated [COMPONENT_LIBRARY.md](./COMPONENT_LIBRARY.md), [FRONTEND_BACKEND_GAPS.md](./FRONTEND_BACKEND_GAPS.md), and [UI_PHASE_6_COMPLETION_REPORT.md](./UI_PHASE_6_COMPLETION_REPORT.md).
 
 ---
 

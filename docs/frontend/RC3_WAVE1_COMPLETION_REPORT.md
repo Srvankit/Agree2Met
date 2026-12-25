@@ -9,7 +9,7 @@
 ## 1. Executive Summary
 
 - **HTTP Compression (zero new deps):** Build-time `.br` / `.gz` precompression in `client/scripts/precompress-assets.mjs` + RFC 9110 negotiation in `client/server-prod.mjs` & `server-prod-utils.mjs`. Precompressed **`60` static assets** (`3,437.0 kB` raw → `1,014.5 kB` gz / **`943.5 kB` br, -72.5%**). SSR HTML stays uncompressed for BREACH hygiene; binary assets stay uncompressed.
-- **Lazy Recharts:** Wrapped `ActivityTrendChart`, `StatusDistributionChart`, and `CategoryVolumeChart` in [LazyCharts.tsx](file:///c:/Users/AnkitAccess/Agree2Met/client/src/components/dashboard/LazyCharts.tsx) with height-matched skeleton fallbacks (`CLS ≈ 0`). Recharts = **`0`** on all public routes and all 4 non-chart authenticated routes. `pdfjs-dist` stays strictly lazy-loaded.
+- **Lazy Recharts:** Wrapped `ActivityTrendChart`, `StatusDistributionChart`, and `CategoryVolumeChart` in [LazyCharts.tsx](../../client/src/components/dashboard/LazyCharts.tsx) with height-matched skeleton fallbacks (`CLS ≈ 0`). Recharts = **`0`** on all public routes and all 4 non-chart authenticated routes. `pdfjs-dist` stays strictly lazy-loaded.
 - **Performance Impact (16/16 route × preset checks improved, 0 regressions):**
   - `/` mobile: **`47 → 69` (+22)**, LCP `9,309 → 5,628 ms` (**-39.5%**), TBT `1,032 → 331 ms` (**-67.9%**), JS `755.6 → 242.9 kB` (**-67.9%**), CSS `170.9 → 36.5 kB` (**-78.6%**), CLS `0.0614 → 0`.
   - `/` desktop: **`89 → 97` (+8)**, LCP `2,085 → 1,225 ms` (**-41.2%**).
@@ -35,11 +35,11 @@
 
 ## 3. Related Wave 1 Reports
 
-- [RC3_WAVE1_PERFORMANCE_COMPARISON.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/RC3_WAVE1_PERFORMANCE_COMPARISON.md)
-- [RC3_COMPRESSION_VERIFICATION.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/RC3_COMPRESSION_VERIFICATION.md)
-- [RC3_CHART_LOADING_ANALYSIS.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/RC3_CHART_LOADING_ANALYSIS.md)
-- [RC2_FINAL_REGRESSION_REPORT.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/RC2_FINAL_REGRESSION_REPORT.md)
-- [RC3_OPTIMIZATION_PLAN.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/RC3_OPTIMIZATION_PLAN.md)
+- [RC3_WAVE1_PERFORMANCE_COMPARISON.md](./RC3_WAVE1_PERFORMANCE_COMPARISON.md)
+- [RC3_COMPRESSION_VERIFICATION.md](./RC3_COMPRESSION_VERIFICATION.md)
+- [RC3_CHART_LOADING_ANALYSIS.md](./RC3_CHART_LOADING_ANALYSIS.md)
+- [RC2_FINAL_REGRESSION_REPORT.md](./RC2_FINAL_REGRESSION_REPORT.md)
+- [RC3_OPTIMIZATION_PLAN.md](./RC3_OPTIMIZATION_PLAN.md)
 
 ---
 

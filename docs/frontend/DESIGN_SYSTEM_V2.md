@@ -1,6 +1,6 @@
 # Agree2Met — Design System v2 Specification (`Precision Legal Workspace`)
 
-> **Status:** Active foundation (UI Phase 1 implemented in [`client/src/styles.css`](file:///c:/Users/AnkitAccess/Agree2Met/client/src/styles.css)).
+> **Status:** Active foundation (UI Phase 1 implemented in [`client/src/styles.css`](../../client/src/styles.css)).
 > **Scope:** Authoritative reference for tokens, typography, themes, layout spacing, layering, motion, accessibility, and styling rules across UI Phases 2–10.
 
 ---
@@ -20,7 +20,7 @@ Agree2Met combines the **calm precision of enterprise developer tools** (Linear,
 
 ## 2. Single Source of Truth — Token Architecture
 
-All semantic tokens live in [`client/src/styles.css`](file:///c:/Users/AnkitAccess/Agree2Met/client/src/styles.css) under `:root`, `[data-theme=dark]`, and `@media (prefers-color-scheme: dark)`.
+All semantic tokens live in [`client/src/styles.css`](../../client/src/styles.css) under `:root`, `[data-theme=dark]`, and `@media (prefers-color-scheme: dark)`.
 
 Tailwind CSS v4 maps directly to these variables via `@theme inline` — **zero duplicate token systems**. Legacy CSS Modules (`*.module.css`) consume the exact same `var(--...)` custom properties.
 
@@ -126,7 +126,7 @@ Target breakpoints: `375px` (mobile), `640px` (`sm`), `768px` (`md`), `1024px` (
 ## 8. Rules for UI Phases 2–10
 
 1. Never introduce raw hardcoded hex colors in components — always use semantic CSS tokens.
-2. Replace `ui.jsx` / `pages.module.css` incrementally with `@/components/shared` primitives (see [COMPONENT_LIBRARY.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/COMPONENT_LIBRARY.md)).
+2. Replace `ui.jsx` / `pages.module.css` incrementally with `@/components/shared` primitives (see [COMPONENT_LIBRARY.md](./COMPONENT_LIBRARY.md)).
 3. Use `var(--font-document)` on all agreement paper previews and reading views, and `var(--font-mono)` on reference IDs and hashes.
 4. Keep PDF rendering templates and print stylesheets intact (`@media print` rules remain verified).
 5. Run `theme-contrast.test.ts` whenever any token changes.

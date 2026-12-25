@@ -27,7 +27,7 @@
 
 During Wave 3 Playwright run `task-3375`, tests `65`, `66`, and `71` caught a real hydration race introduced by lazy-loading `Shell` directly inside SSR:
 - `WorkspaceSelector` SSR-rendered `"No workspace"` (`disabled=""`), while `LazyShell` suspended during client hydration long enough for `WorkspaceProvider` to load `"Acme Corporation"` — producing a React hydration mismatch!
-- **Fix in [__root.tsx](file:///c:/Users/AnkitAccess/Agree2Met/client/src/routes/__root.tsx):** Added a `hydrated` mount guard strictly on the `workspace === true` branch (which is already `ssr: false` in `app.tsx:5`) so SSR and the first client hydration tick emit the exact same `<div role="status" aria-label="Loading workspace" />` shell, keeping public routes (`/`, `/login`, `/sign`) 100% SSR-rendered!
+- **Fix in [__root.tsx](../../client/src/routes/__root.tsx):** Added a `hydrated` mount guard strictly on the `workspace === true` branch (which is already `ssr: false` in `app.tsx:5`) so SSR and the first client hydration tick emit the exact same `<div role="status" aria-label="Loading workspace" />` shell, keeping public routes (`/`, `/login`, `/sign`) 100% SSR-rendered!
 
 ---
 
@@ -40,17 +40,17 @@ During Wave 3 Playwright run `task-3375`, tests `65`, `66`, and `71` caught a re
 | Wave 3 Client (`0335c57`, post-`hydrated` guard) | **PASS** | `typecheck=0`, `lint=0`, **`34/34` files / `274/274` tests PASS** (`107.09s`, incl. `vite-security.test.ts` `5/5`, `wave3-architecture.test.ts` `4/4`). |
 | Wave 3 Full Playwright (`7335f39`) | **PASS (effective `91/91`)** | **`90/91`** full run (`13.8m`) + **`1/1`** `phase10-regressions.spec.ts` (`exact: true` on header `Open AI assistant` locator, commit `7335f39`). **Hydration tests `65/66/71`, Firefox `90`, WebKit `91` all PASS.** `169` axe scans (`0` violations), `260` layout checks (`0` issues). |
 
-**Wave 3 final verified commit:** `7335f39c6039d00b759cfb528d84d19e85ecf593` (superseded by Wave 4 `perf/rc3-wave4` — see [RC3_WAVE4_COMPLETION_REPORT.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/RC3_WAVE4_COMPLETION_REPORT.md)).
+**Wave 3 final verified commit:** `7335f39c6039d00b759cfb528d84d19e85ecf593` (superseded by Wave 4 `perf/rc3-wave4` — see [RC3_WAVE4_COMPLETION_REPORT.md](./RC3_WAVE4_COMPLETION_REPORT.md)).
 
 ---
 
 ## 4. Related Reports & Wave 4 Recommendations
 
-- [RC3_ROOT_ARCHITECTURE_ANALYSIS.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/RC3_ROOT_ARCHITECTURE_ANALYSIS.md)
-- [RC3_QUERY_OPTIMIZATION_REPORT.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/RC3_QUERY_OPTIMIZATION_REPORT.md)
-- [RC3_ROUTE_DEPENDENCY_BUDGETS.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/RC3_ROUTE_DEPENDENCY_BUDGETS.md)
-- [RC3_WAVE3_PERFORMANCE_COMPARISON.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/RC3_WAVE3_PERFORMANCE_COMPARISON.md)
-- [RC3_WAVE2_FINAL_ACCEPTANCE_REPORT.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/RC3_WAVE2_FINAL_ACCEPTANCE_REPORT.md)
+- [RC3_ROOT_ARCHITECTURE_ANALYSIS.md](./RC3_ROOT_ARCHITECTURE_ANALYSIS.md)
+- [RC3_QUERY_OPTIMIZATION_REPORT.md](./RC3_QUERY_OPTIMIZATION_REPORT.md)
+- [RC3_ROUTE_DEPENDENCY_BUDGETS.md](./RC3_ROUTE_DEPENDENCY_BUDGETS.md)
+- [RC3_WAVE3_PERFORMANCE_COMPARISON.md](./RC3_WAVE3_PERFORMANCE_COMPARISON.md)
+- [RC3_WAVE2_FINAL_ACCEPTANCE_REPORT.md](./RC3_WAVE2_FINAL_ACCEPTANCE_REPORT.md)
 
 **Wave 4 Recommended Plan:**
 1. Re-run the full `91/91` Playwright suite + `server test` + fresh `docs/frontend/screenshots/rc3-wave3/` after Docker Desktop restarts (verifying zero hydration errors!).

@@ -19,7 +19,7 @@
 ## 2. Proposed Performance Exceptions (For Owner Approval)
 
 1. **Simulated 4× CPU / Slow-4G Cold-Cache Mobile Scores on Windows Dev Host:**
-   - `/` mobile (`77` median, `r3: 82`, TBT `294 ms` / `r3: 150 ms`): request temporary conditional acceptance pending clean Linux CI runner benchmark ([RC3_LINUX_BENCHMARK_PLAN.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/RC3_LINUX_BENCHMARK_PLAN.md)).
+   - `/` mobile (`77` median, `r3: 82`, TBT `294 ms` / `r3: 150 ms`): request temporary conditional acceptance pending clean Linux CI runner benchmark ([RC3_LINUX_BENCHMARK_PLAN.md](./RC3_LINUX_BENCHMARK_PLAN.md)).
    - Authenticated routes cold-cache mobile (`/app` `75`, `/app/agreements` `82`, `/app/new` `89`, `/app/agreements/:id` `81`; all Desktop **`98–100`**): request exception for authenticated `ssr: false` workspace cold load pending Linux CI measurement, because further reductions require architectural changes (SSR auth or backend aggregation endpoints).
 
 ---

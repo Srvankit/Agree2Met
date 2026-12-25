@@ -14,7 +14,7 @@
 
 ## 2. Wave 1 Implementation
 
-Created [LazyCharts.tsx](file:///c:/Users/AnkitAccess/Agree2Met/client/src/components/dashboard/LazyCharts.tsx) wrapping all three chart components in `React.lazy` + `<Suspense fallback={<ChartSkeleton height={...} />}>` with matched minimum heights to preserve **`CLS ≈ 0`**, and switched imports in [Dashboard.tsx](file:///c:/Users/AnkitAccess/Agree2Met/client/src/pages/Dashboard.tsx) and [Analytics.tsx](file:///c:/Users/AnkitAccess/Agree2Met/client/src/pages/Analytics.tsx).
+Created [LazyCharts.tsx](../../client/src/components/dashboard/LazyCharts.tsx) wrapping all three chart components in `React.lazy` + `<Suspense fallback={<ChartSkeleton height={...} />}>` with matched minimum heights to preserve **`CLS ≈ 0`**, and switched imports in [Dashboard.tsx](../../client/src/pages/Dashboard.tsx) and [Analytics.tsx](../../client/src/pages/Analytics.tsx).
 
 No manual vendor chunking was added in Wave 1.
 

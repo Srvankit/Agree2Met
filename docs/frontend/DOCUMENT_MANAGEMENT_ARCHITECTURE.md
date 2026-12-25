@@ -2,7 +2,7 @@
 
 ## 1. Module Structure
 
-- **Page:** [`client/src/pages/Documents.tsx`](file:///c:/Users/AnkitAccess/Agree2Met/client/src/pages/Documents.tsx) — dedicated Document Library page extracted cleanly from `Supporting.jsx` and routed directly by `WorkspacePage.jsx` for `page === 'documents'`.
+- **Page:** [`client/src/pages/Documents.tsx`](../../client/src/pages/Documents.tsx) — dedicated Document Library page extracted cleanly from `Supporting.jsx` and routed directly by `WorkspacePage.jsx` for `page === 'documents'`.
 - **Reusable Components (`client/src/components/repository/`):**
   - `FileTypeIcon.tsx` — Semantic Lucide icons with OKLCH tint tokens for PDF, images, spreadsheets, text, and generic files.
   - `DocumentUploadDialog.tsx` — Accessible drag-and-drop & keyboard file picker, agreement selector dropdown, pre-upload extension & size validation (`storageUsage.maxUploadBytes`), **real XHR upload progress** (`xhr.upload.onprogress`), cancel button (`AbortController`), and security scan notice.

@@ -40,7 +40,7 @@ Probed against live `node client/server-prod.mjs` (`http://127.0.0.1:3101`):
 
 ## 3. Automated Regression Coverage
 
-- [server-prod-compression.test.ts](file:///c:/Users/AnkitAccess/Agree2Met/client/src/test/server-prod-compression.test.ts) — **`4/4` PASS** (`25ms`) covering RFC 9110 negotiation, binary exclusions, `< 1024 B` threshold, Brotli/Gzip round-trip byte identity, sidecar resolution, and path-traversal rejection.
-- [server-prod-csp.test.ts](file:///c:/Users/AnkitAccess/Agree2Met/client/src/test/server-prod-csp.test.ts) — PASS (strict CSP script externalization intact without `'unsafe-inline'`).
-- [vite-security.test.ts](file:///c:/Users/AnkitAccess/Agree2Met/client/src/test/vite-security.test.ts) — **`5/5` PASS** (`1,755ms`).
+- [server-prod-compression.test.ts](../../client/src/test/server-prod-compression.test.ts) — **`4/4` PASS** (`25ms`) covering RFC 9110 negotiation, binary exclusions, `< 1024 B` threshold, Brotli/Gzip round-trip byte identity, sidecar resolution, and path-traversal rejection.
+- [server-prod-csp.test.ts](../../client/src/test/server-prod-csp.test.ts) — PASS (strict CSP script externalization intact without `'unsafe-inline'`).
+- [vite-security.test.ts](../../client/src/test/vite-security.test.ts) — **`5/5` PASS** (`1,755ms`).
 - `node ops/verify-client-prod-bundle.mjs client/dist` — **`EXIT=0`** (`263` JS files, `VITE_APP_MODE=real`, `0` demo/mock keys).

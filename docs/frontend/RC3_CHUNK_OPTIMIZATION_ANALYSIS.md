@@ -35,7 +35,7 @@ Inspecting `lh-after/landing-mobile-run2.json` showed **51 separate `<script>` r
 
 ## 3. Decision & Rejected Approaches
 
-- **Selected:** **Experiment B (`lucide-icons` group only)** in [vite.config.ts](file:///c:/Users/AnkitAccess/Agree2Met/client/vite.config.ts). Cuts **23 tiny icon HTTP requests** with minimal decoded-JS growth and achieves the best desktop scores (`98 / 98 / 99`) and fastest desktop LCP (`975–1,082 ms`).
+- **Selected:** **Experiment B (`lucide-icons` group only)** in [vite.config.ts](../../client/vite.config.ts). Cuts **23 tiny icon HTTP requests** with minimal decoded-JS growth and achieves the best desktop scores (`98 / 98 / 99`) and fastest desktop LCP (`975–1,082 ms`).
 - **Rejected:** **Experiment A (`radix-ui` group)** — grouped unused authenticated Radix primitives (`Dialog`, `DropdownMenu`, `Select`, etc.) into a single `126.1 kB` raw (`36.9 kB` br) chunk loaded eagerly on `/`, `/login`, and `/sign`, adding `+12–21 kB` decoded JS and hurting `/sign` mobile (`83 → 76`) and `/` desktop TBT (`7 → 319 ms`).
 - **Preserved:** `recharts` (`LazyCharts.tsx`) and `pdfjs-dist` (`DocumentPreviewDialog.tsx:73`) remain strictly separate and lazy-loaded.
 - **Native Vite 8 tooling:** Migrated from `vite-tsconfig-paths` plugin to `resolve: { tsconfigPaths: true }`, eliminating all 3 Vite build warnings.

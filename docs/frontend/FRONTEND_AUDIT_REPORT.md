@@ -174,10 +174,10 @@ No live backend database/Redis stack was started during this audit-only phase (p
 
 | Document | Contents |
 |---|---|
-| [FRONTEND_PAGE_INVENTORY.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/FRONTEND_PAGE_INVENTORY.md) | Complete inventory of all 22 routes, 14 page modules, modals, layouts, secondary/admin screens, endpoints, data sources, auth/RBAC, UX/a11y/responsive issues, and redesign priorities. |
-| [FRONTEND_FUNCTIONALITY_MATRIX.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/FRONTEND_FUNCTIONALITY_MATRIX.md) | All confirmed broken features, mock/hardcoded leaks, missing/wrong API calls, dead controls, missing CSS classes, auth/RBAC flaws, unused dependencies, performance bottlenecks, and FE vs BE defect classification. |
-| [DESIGN_SYSTEM_AUDIT.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/DESIGN_SYSTEM_AUDIT.md) | Tokens, typography, colors, components, charts, dark/light themes, breakpoints, and retain/refactor/replace/consolidate matrix for all 46 `components/ui/*` + 8 `components/demo/*` components. |
-| [FRONTEND_TRANSFORMATION_PLAN.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/FRONTEND_TRANSFORMATION_PLAN.md) | Sequential phased roadmap (UI Phases 1–10) with scoped tasks, affected files, dependencies, acceptance criteria, testing requirements, and complexity estimates. |
+| [FRONTEND_PAGE_INVENTORY.md](./FRONTEND_PAGE_INVENTORY.md) | Complete inventory of all 22 routes, 14 page modules, modals, layouts, secondary/admin screens, endpoints, data sources, auth/RBAC, UX/a11y/responsive issues, and redesign priorities. |
+| [FRONTEND_FUNCTIONALITY_MATRIX.md](./FRONTEND_FUNCTIONALITY_MATRIX.md) | All confirmed broken features, mock/hardcoded leaks, missing/wrong API calls, dead controls, missing CSS classes, auth/RBAC flaws, unused dependencies, performance bottlenecks, and FE vs BE defect classification. |
+| [DESIGN_SYSTEM_AUDIT.md](./DESIGN_SYSTEM_AUDIT.md) | Tokens, typography, colors, components, charts, dark/light themes, breakpoints, and retain/refactor/replace/consolidate matrix for all 46 `components/ui/*` + 8 `components/demo/*` components. |
+| [FRONTEND_TRANSFORMATION_PLAN.md](./FRONTEND_TRANSFORMATION_PLAN.md) | Sequential phased roadmap (UI Phases 1–10) with scoped tasks, affected files, dependencies, acceptance criteria, testing requirements, and complexity estimates. |
 
 ---
 

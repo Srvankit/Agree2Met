@@ -44,16 +44,16 @@ Inspected `docker-compose.yml`, `server/.env` (host/port only — zero secrets p
 
 ## 4. Dashboard & Analytics Architecture
 
-Full architecture documented in [DASHBOARD_ANALYTICS_ARCHITECTURE.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/DASHBOARD_ANALYTICS_ARCHITECTURE.md).
-- Replaced legacy `Dashboard.jsx` with strict TSX [`Dashboard.tsx`](file:///c:/Users/AnkitAccess/Agree2Met/client/src/pages/Dashboard.tsx) using balanced **3×2 KPI grid**, **linear Recharts `AreaChart`**, **reconciled `PieChart` donut**, **`NeedsAttentionPanel`**, responsive **`RecentAgreementsPanel`**, **`UpcomingDeadlinesPanel`**, **`LatestActivityPanel`**, **`CategoryVolumeChart`**, optional AI card, and permission-aware **3×2 `QuickActionsStrip`**.
-- Extracted [`Analytics.tsx`](file:///c:/Users/AnkitAccess/Agree2Met/client/src/pages/Analytics.tsx) cleanly out of `Supporting.jsx` with real `7d`/`30d`/`90d`/`12m` ranges, `day`/`week`/`month` granularity, timezone-aware queries, formula-escaped CSV export, PostgreSQL turnaround percentiles, and signer response timing.
+Full architecture documented in [DASHBOARD_ANALYTICS_ARCHITECTURE.md](./DASHBOARD_ANALYTICS_ARCHITECTURE.md).
+- Replaced legacy `Dashboard.jsx` with strict TSX [`Dashboard.tsx`](../../client/src/pages/Dashboard.tsx) using balanced **3×2 KPI grid**, **linear Recharts `AreaChart`**, **reconciled `PieChart` donut**, **`NeedsAttentionPanel`**, responsive **`RecentAgreementsPanel`**, **`UpcomingDeadlinesPanel`**, **`LatestActivityPanel`**, **`CategoryVolumeChart`**, optional AI card, and permission-aware **3×2 `QuickActionsStrip`**.
+- Extracted [`Analytics.tsx`](../../client/src/pages/Analytics.tsx) cleanly out of `Supporting.jsx` with real `7d`/`30d`/`90d`/`12m` ranges, `day`/`week`/`month` granularity, timezone-aware queries, formula-escaped CSV export, PostgreSQL turnaround percentiles, and signer response timing.
 - Preserved E2E contracts (`<h1>Good morning, {name}</h1>`, `Total agreements`, `Avg turnaround`).
 
 ---
 
 ## 5. Data-Source Matrix & Real vs Mock Verification
 
-Full matrix documented in [DASHBOARD_DATA_SOURCE_MATRIX.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/DASHBOARD_DATA_SOURCE_MATRIX.md).
+Full matrix documented in [DASHBOARD_DATA_SOURCE_MATRIX.md](./DASHBOARD_DATA_SOURCE_MATRIX.md).
 - **Removed legacy fakes/leaks:** hardcoded `value: 25000`, `deadline: '2026-12-31'`, real-mode empty-state fallback to `data.agreements`, demo `rows` passed to real-mode charts, hardcoded `32.5h`, and `total * 15000`.
 - **Single source of truth for stats:** `useSidebarAgreementsCount` (`useShellData.ts`) and `useDashboardStatsQuery` (`useDashboardData.ts`) share **`['dashboard', userId, orgId, 'stats']`** — zero duplicate `/dashboard/stats` calls.
 - **Partial API failure isolation:** Replaced single `Promise.all` with 5 independent TanStack Query hooks; failing widgets render `— Unavailable` / `ErrorState` while healthy panels continue working.
@@ -144,7 +144,7 @@ Mock-based Vitest integration tests (`phase4-dashboard-analytics.test.tsx`) and 
 
 ## 12. Remaining Backend Capability Gaps & Blockers
 
-See [FRONTEND_BACKEND_GAPS.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/FRONTEND_BACKEND_GAPS.md):
+See [FRONTEND_BACKEND_GAPS.md](./FRONTEND_BACKEND_GAPS.md):
 - Gap 5: `/dashboard/stats` omits individual `draft`/`rejected`/`cancelled` counts; `/dashboard/recent` omits `updatedAt`/`totalAmount`; `/dashboard/deadlines` filters `>= CURRENT_DATE` only; no user-assigned pending-actions queue endpoint.
 - Existing production release blocker (unchanged): `getCategoryTemplateClauses(categoryId)` tenant-isolation check in `server/`.
 - Live real-mode backend verification pending Docker Desktop startup (`docker compose up -d` + `npm --prefix server run dev`).

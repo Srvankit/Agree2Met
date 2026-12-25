@@ -45,11 +45,11 @@ UI Phase 8 completes the visual and functional unification of every remaining au
 
 ## 4. Architecture & Data-Source Documentation
 
-- [REMAINING_FEATURES_DATA_SOURCE_MATRIX.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/REMAINING_FEATURES_DATA_SOURCE_MATRIX.md)
-- [AI_WORKSPACE_ARCHITECTURE.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/AI_WORKSPACE_ARCHITECTURE.md)
-- [DEADLINES_NOTIFICATIONS_ARCHITECTURE.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/DEADLINES_NOTIFICATIONS_ARCHITECTURE.md)
-- [TEAM_SETTINGS_ACCOUNT_ARCHITECTURE.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/TEAM_SETTINGS_ACCOUNT_ARCHITECTURE.md)
-- Updated [COMPONENT_LIBRARY.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/COMPONENT_LIBRARY.md) and [FRONTEND_BACKEND_GAPS.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/FRONTEND_BACKEND_GAPS.md).
+- [REMAINING_FEATURES_DATA_SOURCE_MATRIX.md](./REMAINING_FEATURES_DATA_SOURCE_MATRIX.md)
+- [AI_WORKSPACE_ARCHITECTURE.md](./AI_WORKSPACE_ARCHITECTURE.md)
+- [DEADLINES_NOTIFICATIONS_ARCHITECTURE.md](./DEADLINES_NOTIFICATIONS_ARCHITECTURE.md)
+- [TEAM_SETTINGS_ACCOUNT_ARCHITECTURE.md](./TEAM_SETTINGS_ACCOUNT_ARCHITECTURE.md)
+- Updated [COMPONENT_LIBRARY.md](./COMPONENT_LIBRARY.md) and [FRONTEND_BACKEND_GAPS.md](./FRONTEND_BACKEND_GAPS.md).
 
 ---
 

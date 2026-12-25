@@ -47,4 +47,4 @@ Cross-run analysis of Wave 2 (`lh-wave2`, `lh-wave2b`) and Wave 3 (`lh-wave3`) s
   - Sequence: HTML + `index-*.js` (`85.5 kB` br) → React mount → `hydrated=true` → lazy `Shell-*.js` (`23.0 kB` br) + route chunk (`Dashboard`, `Agreements`, `Detail`) → `/auth/me` + initial data GETs → LCP text paints.
 - **Why Wave 4 stops here (risk vs reward):**
   - Moving further would require either removing `WorkspaceProvider` auth checks off the shell (security/UX risk) or introducing new backend aggregation endpoints (explicitly out of scope without owner approval) or server-side authenticated rendering (major architectural rewrite).
-  - Recommended next verification step is **Linux CI runner benchmarking** ([RC3_LINUX_BENCHMARK_PLAN.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/RC3_LINUX_BENCHMARK_PLAN.md)) before approving any further optimization or performance exception.
+  - Recommended next verification step is **Linux CI runner benchmarking** ([RC3_LINUX_BENCHMARK_PLAN.md](./RC3_LINUX_BENCHMARK_PLAN.md)) before approving any further optimization or performance exception.

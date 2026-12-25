@@ -2,7 +2,7 @@
 
 ## 1. Module Structure
 
-- **Page:** [`client/src/pages/Agreements.tsx`](file:///c:/Users/AnkitAccess/Agree2Met/client/src/pages/Agreements.tsx) — unified strict TypeScript page handling both `/app/agreements` (`archive={false}`) and `/app/archive` (`archive={true}`), replacing legacy `Agreements.jsx`.
+- **Page:** [`client/src/pages/Agreements.tsx`](../../client/src/pages/Agreements.tsx) — unified strict TypeScript page handling both `/app/agreements` (`archive={false}`) and `/app/archive` (`archive={true}`), replacing legacy `Agreements.jsx`.
 - **Reusable Components (`client/src/components/repository/`):**
   - `StatusTabs.tsx` — Accessible `role="tablist"` lifecycle navigation (`All agreements`, `Needs action`, `Drafts`, `Completed`, `Expired`), preserving `e2e/a11y-responsive.spec.ts:646` `role="tab"` `"Drafts"`.
   - `ActiveFilterChips.tsx` — Removable active-filter pills + `Clear all` action.

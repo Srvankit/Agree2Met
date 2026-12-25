@@ -6,8 +6,8 @@
 
 ## 1. Before Wave 3 (Problems Confirmed via Source Audit)
 
-1. **[__root.tsx](file:///c:/Users/AnkitAccess/Agree2Met/client/src/routes/__root.tsx):** Statically imported `Shell` (`AppShell`, `54.7 kB` + `CommandPalette` + `NotificationMenu` + `Sidebar` + `Sheet` + `useShellData` + `agreementsService` + `dashboardService` + `tooltip`) **and** `Button` from `components/demo/ui` (`ui.jsx` + `ui.module.css` `5.3 kB`), even though `workspace === false` on every public route (`/`, `/login`, `/register`, `/sign`, `/terms`, `/privacy`, `/forgot-password`, `/reset-password`, `/verify-email`, `/accept-invitation`, `/status`).
-2. **[Workspace.jsx](file:///c:/Users/AnkitAccess/Agree2Met/client/src/context/Workspace.jsx):** Statically imported `aiService`, `notificationsService` (solely for `.clearCache()` on logout/switchOrg/sessionExpired), and `domain/lifecycle` (`transition`, used only inside demo-mode `editAgreement`).
+1. **[__root.tsx](../../client/src/routes/__root.tsx):** Statically imported `Shell` (`AppShell`, `54.7 kB` + `CommandPalette` + `NotificationMenu` + `Sidebar` + `Sheet` + `useShellData` + `agreementsService` + `dashboardService` + `tooltip`) **and** `Button` from `components/demo/ui` (`ui.jsx` + `ui.module.css` `5.3 kB`), even though `workspace === false` on every public route (`/`, `/login`, `/register`, `/sign`, `/terms`, `/privacy`, `/forgot-password`, `/reset-password`, `/verify-email`, `/accept-invitation`, `/status`).
+2. **[Workspace.jsx](../../client/src/context/Workspace.jsx):** Statically imported `aiService`, `notificationsService` (solely for `.clearCache()` on logout/switchOrg/sessionExpired), and `domain/lifecycle` (`transition`, used only inside demo-mode `editAgreement`).
 
 ---
 

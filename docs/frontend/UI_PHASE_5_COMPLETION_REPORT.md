@@ -9,7 +9,7 @@
 
 ## 1. Executive Summary
 
-UI Phase 5 closed Phase 4's regression suite cleanly under `--maxWorkers=1` (**26/26 files, 225/225 tests** + added `NeedsAttentionPanel` error test + recaptured `phase4/15-dashboard-error-state.png`), redesigned `/app/agreements` and `/app/archive` in strict TypeScript ([`Agreements.tsx`](file:///c:/Users/AnkitAccess/Agree2Met/client/src/pages/Agreements.tsx)), extracted a dedicated [`Documents.tsx`](file:///c:/Users/AnkitAccess/Agree2Met/client/src/pages/Documents.tsx) library out of `Supporting.jsx`, built real-progress XHR upload and safe `pdfjs-dist`/`<img>`/`<pre>` preview dialogs, eliminated every legacy hardcoded fake (`25000`, `'2026-12-31'`, ignored date filter, unsupported `'Highest value'` real-mode sort), and achieved **0 axe violations** across all 6 scanned views/themes and **0 horizontal overflow** across all 9 viewport checks (`375`–`1920`).
+UI Phase 5 closed Phase 4's regression suite cleanly under `--maxWorkers=1` (**26/26 files, 225/225 tests** + added `NeedsAttentionPanel` error test + recaptured `phase4/15-dashboard-error-state.png`), redesigned `/app/agreements` and `/app/archive` in strict TypeScript ([`Agreements.tsx`](../../client/src/pages/Agreements.tsx)), extracted a dedicated [`Documents.tsx`](../../client/src/pages/Documents.tsx) library out of `Supporting.jsx`, built real-progress XHR upload and safe `pdfjs-dist`/`<img>`/`<pre>` preview dialogs, eliminated every legacy hardcoded fake (`25000`, `'2026-12-31'`, ignored date filter, unsupported `'Highest value'` real-mode sort), and achieved **0 axe violations** across all 6 scanned views/themes and **0 horizontal overflow** across all 9 viewport checks (`375`–`1920`).
 
 ---
 
@@ -17,7 +17,7 @@ UI Phase 5 closed Phase 4's regression suite cleanly under `--maxWorkers=1` (**2
 
 - Executed `npx vitest run --maxWorkers=1` without concurrent builds: **`Test Files 26 passed (26), Tests 225 passed (225)`** (`61.46s`, `VITEST_EXIT=0`).
 - Added focused assertion in `phase4-dashboard-analytics.test.tsx` proving `NeedsAttentionPanel` shows *"Attention counts are temporarily unavailable."* (never *"All caught up"*) when `/dashboard/stats` errors while `/dashboard/deadlines` succeeds.
-- Committed as `7e66aa0` and visually re-verified via recaptured [`docs/frontend/screenshots/phase4/15-dashboard-error-state.png`](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/screenshots/phase4/15-dashboard-error-state.png).
+- Committed as `7e66aa0` and visually re-verified via recaptured [`docs/frontend/screenshots/phase4/15-dashboard-error-state.png`](./screenshots/phase4/15-dashboard-error-state.png).
 
 ---
 
@@ -31,15 +31,15 @@ Inspected Docker Desktop (`npipe:////./pipe/dockerDesktopLinuxEngine` unavailabl
 
 ## 4. Verified Backend Capability Matrix
 
-Full matrix: [AGREEMENT_DOCUMENT_DATA_SOURCE_MATRIX.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/AGREEMENT_DOCUMENT_DATA_SOURCE_MATRIX.md).
+Full matrix: [AGREEMENT_DOCUMENT_DATA_SOURCE_MATRIX.md](./AGREEMENT_DOCUMENT_DATA_SOURCE_MATRIX.md).
 - Eliminated legacy defects: hardcoded `value: 25000` / `deadline: '2026-12-31'`, unsupported `'Highest value'` sort in real mode, ignored date filter, `canWrite(data.demoRole)` bypass risk, missing bulk-delete `ConfirmDialog`, silent `console.warn` document errors, and blank demo PDF preview canvas.
 
 ---
 
 ## 5. Agreements, Archive & Document Management Architecture
 
-- [AGREEMENT_REPOSITORY_ARCHITECTURE.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/AGREEMENT_REPOSITORY_ARCHITECTURE.md)
-- [DOCUMENT_MANAGEMENT_ARCHITECTURE.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/DOCUMENT_MANAGEMENT_ARCHITECTURE.md)
+- [AGREEMENT_REPOSITORY_ARCHITECTURE.md](./AGREEMENT_REPOSITORY_ARCHITECTURE.md)
+- [DOCUMENT_MANAGEMENT_ARCHITECTURE.md](./DOCUMENT_MANAGEMENT_ARCHITECTURE.md)
 - Key components under `client/src/components/repository/`: `StatusTabs`, `ActiveFilterChips`, `AgreementDataTable` + `AgreementRowMenu`, `FileTypeIcon`, `DocumentUploadDialog`, `DocumentPreviewDialog`.
 - User+org-scoped cache keys in `queryKeys.ts` + `useRepositoryData.ts` (`placeholderData: keepPreviousData`, `invalidateAgreementCaches`, `invalidateDocumentCaches`).
 
@@ -75,7 +75,7 @@ Full matrix: [AGREEMENT_DOCUMENT_DATA_SOURCE_MATRIX.md](file:///c:/Users/AnkitAc
 19. `19-documents-empty-state.png` *(demo)*
 20. `20-repository-error-state.png` *(intercepted real-mode simulation on port 5174; captured before updating error subtitle from `0 non-archived...` to `Agreement count unavailable.`)*
 
-Plus recaptured Phase 4 [`docs/frontend/screenshots/phase4/15-dashboard-error-state.png`](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/screenshots/phase4/15-dashboard-error-state.png) confirming *"Attention counts are temporarily unavailable."*
+Plus recaptured Phase 4 [`docs/frontend/screenshots/phase4/15-dashboard-error-state.png`](./screenshots/phase4/15-dashboard-error-state.png) confirming *"Attention counts are temporarily unavailable."*
 
 ---
 
@@ -121,7 +121,7 @@ Plus recaptured Phase 4 [`docs/frontend/screenshots/phase4/15-dashboard-error-st
 
 ## 12. Newly Discovered Gaps & Remaining Blockers
 
-- Added Gap 6 to [FRONTEND_BACKEND_GAPS.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/FRONTEND_BACKEND_GAPS.md) (no `party`/`owner` filter, no `totalAmount` sort, no folders/tags/favorites/version trees on library).
+- Added Gap 6 to [FRONTEND_BACKEND_GAPS.md](./FRONTEND_BACKEND_GAPS.md) (no `party`/`owner` filter, no `totalAmount` sort, no folders/tags/favorites/version trees on library).
 - Legacy E2E selector **fixed in Phase 6 preflight** (`e2e/workflows-agreements-docs.spec.ts` updated from `tbody details[open]` / `input[type="checkbox"]` to Radix `DropdownMenu` `Actions for` + `menuitem` + `[role="checkbox"]` + `alertdialog` confirmation).
 - Single-worker Phase 6 preflight (`npx vitest run --maxWorkers=1`): **`Test Files 27 passed (27), Tests 233 passed (233)`** (`64.48s`, `VITEST_EXIT=0`).
 - Verified `client/public/pdf.worker.min.mjs` exists and `server/src/services/attachment.service.ts` Busboy multipart upload matches `attachmentsService.uploadAttachment` (`field: 'file'`, atomic scan & S3 persistence).

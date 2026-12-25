@@ -17,7 +17,7 @@
 ### Measured Fonts Loaded on `/` (Verified via `document.fonts` + Lighthouse)
 - **Before (Wave 1):** **`5` files (`129.5 kB`)** — `Inter Variable`, `JetBrains Mono 400`, `JetBrains Mono 500`, `Source Serif 4 400`, `Source Serif 4 400 Italic`.
 - **After (Wave 2):** **`3` files (`89.8 kB`, -30.7%)** — `['Inter Variable 100 900 normal', 'JetBrains Mono 400 normal', 'JetBrains Mono 500 normal']`. **`Source Serif 4` is 100% deferred off `/`!**
-- Document-reading routes importing [document-fonts.css](file:///c:/Users/AnkitAccess/Agree2Met/client/src/styles/document-fonts.css): `Detail.jsx`, `Signing.jsx`, `Wizard.jsx`.
+- Document-reading routes importing [document-fonts.css](../../client/src/styles/document-fonts.css): `Detail.jsx`, `Signing.jsx`, `Wizard.jsx`.
 
 ---
 

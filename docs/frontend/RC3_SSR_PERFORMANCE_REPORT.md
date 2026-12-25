@@ -23,7 +23,7 @@ Three fresh Node.js processes spawned sequentially against the production build 
 
 ## 2. CSP-Safe HTTP `Link` Preload Header for Externalized SSR Scripts
 
-- Added `buildSsrScriptPreloadHeader(html, maxPreloads = 4)` in [server-prod-utils.mjs](file:///c:/Users/AnkitAccess/Agree2Met/client/server-prod-utils.mjs) and wired it into [server-prod.mjs](file:///c:/Users/AnkitAccess/Agree2Met/client/server-prod.mjs).
+- Added `buildSsrScriptPreloadHeader(html, maxPreloads = 4)` in [server-prod-utils.mjs](../../client/server-prod-utils.mjs) and wired it into [server-prod.mjs](../../client/server-prod.mjs).
 - Live verified response on `GET /`:
   - `status: 200`
   - `Content-Encoding: none` (**SSR HTML strictly uncompressed — BREACH mitigation intact**)
@@ -32,4 +32,4 @@ Three fresh Node.js processes spawned sequentially against the production build 
   - Strict CSP (`script-src 'self'`, zero `'unsafe-inline'`, zero `'unsafe-eval'`).
   - Zero public caching headers added to SSR HTML responses.
   - Preloaded script URLs are deduplicated and capped at `4`.
-  - Unit regression coverage added in [server-prod-csp.test.ts](file:///c:/Users/AnkitAccess/Agree2Met/client/src/test/server-prod-csp.test.ts).
+  - Unit regression coverage added in [server-prod-csp.test.ts](../../client/src/test/server-prod-csp.test.ts).

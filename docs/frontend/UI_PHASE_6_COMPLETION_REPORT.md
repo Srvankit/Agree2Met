@@ -9,7 +9,7 @@
 
 ## 1. Executive Summary
 
-UI Phase 6 closed Phase 5's preflight cleanly (`npx vitest run --maxWorkers=1`: **27/27 files, 233/233 tests**), updated outdated `e2e/workflows-agreements-docs.spec.ts` selectors to the Radix `DropdownMenu`/`Checkbox`/`ConfirmDialog` controls (`222edbb`), confirmed `client/public/pdf.worker.min.mjs` and the atomic backend `Busboy` multipart upload contract (`server/src/services/attachment.service.ts`), extended user+org-scoped `queryKeys.agreements` (`detail`, `attachments`, `versions`, `integrity`), built 5 strict-TypeScript modular components under `client/src/components/workflow/`, elevated both [`Wizard.jsx`](file:///c:/Users/AnkitAccess/Agree2Met/client/src/pages/Wizard.jsx) and [`Detail.jsx`](file:///c:/Users/AnkitAccess/Agree2Met/client/src/pages/Detail.jsx) into flagship **Precision Legal Workspace** experiences while preserving 100% of existing Phase 1–10 business logic/security guards/3-path conflict resolution, and verified **0 axe violations** across all 4 scans and **0 horizontal overflow** across all 8 responsive viewport checks (`375`–`1920`).
+UI Phase 6 closed Phase 5's preflight cleanly (`npx vitest run --maxWorkers=1`: **27/27 files, 233/233 tests**), updated outdated `e2e/workflows-agreements-docs.spec.ts` selectors to the Radix `DropdownMenu`/`Checkbox`/`ConfirmDialog` controls (`222edbb`), confirmed `client/public/pdf.worker.min.mjs` and the atomic backend `Busboy` multipart upload contract (`server/src/services/attachment.service.ts`), extended user+org-scoped `queryKeys.agreements` (`detail`, `attachments`, `versions`, `integrity`), built 5 strict-TypeScript modular components under `client/src/components/workflow/`, elevated both [`Wizard.jsx`](../../client/src/pages/Wizard.jsx) and [`Detail.jsx`](../../client/src/pages/Detail.jsx) into flagship **Precision Legal Workspace** experiences while preserving 100% of existing Phase 1–10 business logic/security guards/3-path conflict resolution, and verified **0 axe violations** across all 4 scans and **0 horizontal overflow** across all 8 responsive viewport checks (`375`–`1920`).
 
 ---
 
@@ -31,22 +31,22 @@ UI Phase 6 closed Phase 5's preflight cleanly (`npx vitest run --maxWorkers=1`: 
 
 ## 4. Workflow Capability Matrix & Lifecycle State Machine
 
-See [AGREEMENT_WORKFLOW_DATA_SOURCE_MATRIX.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/AGREEMENT_WORKFLOW_DATA_SOURCE_MATRIX.md).  
+See [AGREEMENT_WORKFLOW_DATA_SOURCE_MATRIX.md](./AGREEMENT_WORKFLOW_DATA_SOURCE_MATRIX.md).  
 Documents every permitted transition across `DRAFT`, `PENDING_REVIEW`, `SENT`, `AWAITING_SIGNATURES`, `PARTIALLY_SIGNED`, `COMPLETED`, `CANCELLED`, `REJECTED`, and `EXPIRED`, exact endpoints, optimistic locking (`expectedRowVersion` + 3-path conflict resolution), and edit-lock rules.
 
 ---
 
 ## 5. Wizard & Detail Architecture
 
-- [AGREEMENT_WIZARD_ARCHITECTURE.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/AGREEMENT_WIZARD_ARCHITECTURE.md) — `WizardStepper` (responsive desktop bar + mobile progress bar with jump-back to visited steps), `DraftSaveIndicator` (`aria-live="polite"` pill), `beforeunload` dirty-state guard, preserved `finalConfirmed` double guard and 3-path conflict resolution modal.
-- [AGREEMENT_DETAIL_ARCHITECTURE.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/AGREEMENT_DETAIL_ARCHITECTURE.md) — `AgreementDetailHeader`, `AgreementOverviewStrip` (`value`, `deadline`, `signing progress` bar), icon-backed scrollable `DetailTabs`, preserved Phase 1–10 tabs (`Overview`, `Document`, `Documents`, `Parties`, `Activity & Audit`, `Versions`, `Files`, `Reminders`), zero `data.update` calls, mobile heading `flexWrap` fix.
+- [AGREEMENT_WIZARD_ARCHITECTURE.md](./AGREEMENT_WIZARD_ARCHITECTURE.md) — `WizardStepper` (responsive desktop bar + mobile progress bar with jump-back to visited steps), `DraftSaveIndicator` (`aria-live="polite"` pill), `beforeunload` dirty-state guard, preserved `finalConfirmed` double guard and 3-path conflict resolution modal.
+- [AGREEMENT_DETAIL_ARCHITECTURE.md](./AGREEMENT_DETAIL_ARCHITECTURE.md) — `AgreementDetailHeader`, `AgreementOverviewStrip` (`value`, `deadline`, `signing progress` bar), icon-backed scrollable `DetailTabs`, preserved Phase 1–10 tabs (`Overview`, `Document`, `Documents`, `Parties`, `Activity & Audit`, `Versions`, `Files`, `Reminders`), zero `data.update` calls, mobile heading `flexWrap` fix.
 - **Scoped query keys added:** `queryKeys.agreements.{detail,attachments,versions,integrity}(userId, orgId, agreementId)`.
 
 ---
 
 ## 6. Screenshot Inventory (`docs/frontend/screenshots/phase6/`, 17 Demo-Mode Captures)
 
-Saved under [`docs/frontend/screenshots/phase6/`](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/screenshots/phase6/):
+Saved under [`docs/frontend/screenshots/phase6/`](./screenshots/phase6):
 1. `01-wizard-foundation-light.png`
 2. `02-wizard-foundation-dark.png`
 3. `03-wizard-category-and-details.png`
@@ -116,7 +116,7 @@ Saved under [`docs/frontend/screenshots/phase6/`](file:///c:/Users/AnkitAccess/A
 ## 11. Security Blockers & Gaps
 
 - Existing production release blocker (**unchanged**): `getCategoryTemplateClauses(categoryId)` (`server/src/services/agreement.service.ts:1738`) lacks caller `organizationId` verification on the backend.
-- Gap 7 recorded in [FRONTEND_BACKEND_GAPS.md](file:///c:/Users/AnkitAccess/Agree2Met/docs/frontend/FRONTEND_BACKEND_GAPS.md) confirming atomic Busboy multipart upload alignment.
+- Gap 7 recorded in [FRONTEND_BACKEND_GAPS.md](./FRONTEND_BACKEND_GAPS.md) confirming atomic Busboy multipart upload alignment.
 
 ---
 
