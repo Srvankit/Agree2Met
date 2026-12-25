@@ -13,8 +13,9 @@
 | Consolidated Functional Playwright (Cross-Browser) | **PASS** | `91/91` tests (`0` fail / `0` skip / `0` retry; Chromium, Firefox, WebKit; hydration tests `65/66/71` PASS) |
 | Automated Accessibility & Responsive Layout | **PASS** | `169` axe scans (`0` violations), `260` layout checks (`0` tinyTargets/overlaps/overflow) |
 | Desktop Lighthouse (`>= 95`, all 8 routes) | **PASS** | **`98–100`** across all 8 routes; CLS **`0.0000–0.0018`** (`/app/documents` mobile `0.18 → 0.0004`) |
-| Linux CI Mobile Lighthouse (`>= 90`, LCP `<= 2.5s`) | **BLOCKED** | Workflow `.github/workflows/linux-perf-benchmark.yml` ready locally; awaits owner push/trigger approval |
-| Linux Visual Regression Baselines | **BLOCKED** | `update-e2e-snapshots.yml` updated with Docker Hub auth; awaits owner push/trigger & visual review |
+| Linux CI Mobile Lighthouse (`>= 90`, LCP `<= 2.5s`) | **PARTIAL (8/8 Desk `99–100`, 8/8 TBT `<=186ms`, 8/8 CLS `<=0.0079`, 6/8 Mob `>=90`)** | Run `51835530407`: `/` `100`, `/login` `100`, `/app` `97`, `/app/documents` `100`, `/sign` `93`, `/app/new` `91`; `/app/agreements` & `:id` `83` (proposed exception — see [RC4_LINUX_PERFORMANCE_RESULTS.md](./RC4_LINUX_PERFORMANCE_RESULTS.md)) |
+| Linux Visual Regression Baselines | **CANDIDATES READY (Owner Review)** | Run `51833757475` (`10` PNGs verified incl. populated `03-dashboard-light.png`) — awaiting owner approval to commit (see [RC4_VISUAL_BASELINE_REVIEW.md](./RC4_VISUAL_BASELINE_REVIEW.md)) |
+| Production Images & Trivy Scans | **PASS (Builds/Sizes/Trivy `0/0/0`) / BLOCKED (Gitleaks `14` fixtures)** | Run `51835530440`: `api 115.4 MB`, `client 89.5 MB`, `worker 331.1 MB`, Trivy `0/0/0`; `OSV`/`prod-stack-smoke` skipped due to Gitleaks (see [RC4_CONTAINER_CI_REPORT.md](./RC4_CONTAINER_CI_REPORT.md)) |
 | Paid Live AI Provider Verification (Gemini) | **BLOCKED** | Safe default `AI_PROVIDER=off`; 3-call synthetic smoke test awaits owner approval (or launch with `AI_PROVIDER=off`) |
 | Manual Screen-Reader & Physical Touch A11y | **BLOCKED** | NVDA / VoiceOver / physical mobile checklist ready; unavailable in headless runner |
 | Legal Pages (`/privacy` & `/terms`) | **BLOCKED** | Clearly marked placeholders; requires owner legal details & qualified legal counsel review |

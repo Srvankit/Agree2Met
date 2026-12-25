@@ -16,7 +16,7 @@
 | `perf/rc3-wave2` | `7c60eb64f0a781440f90343b06649eff21402963` | Ancestor | Preserved untouched |
 | `perf/rc3-wave3` | `7335f39c6039d00b759cfb528d84d19e85ecf593` | Ancestor | Preserved untouched |
 | `perf/rc3-wave4` | `09a6d8215b6e32f1f53f8d1840d886b64476feee` | Ancestor | Preserved untouched |
-| `release/rc4-acceptance` | Local HEAD (see final commit) | **Release candidate (`121+` commits ahead of `origin/main`)** | Candidate PR → `main` |
+| `release/rc4-acceptance` (PR [#57](https://github.com/Srvankit/Agree2Met/pull/57)) | Remote `0177719` (CI verified) | **Release candidate (`origin/main` + `12A` + `feat/frontend-transformation` + RC-2/3/4)** | Open PR #57 → `main` (**NOT merged**) |
 | `phase/12c-deploy-ops` (PR #56) | `4b63eb085fc941da249c6eb29026b74223449beb` | **NOT ancestor (`12C_IS_ANCESTOR=1`)** — **8 unique commits / 37 files** | **Defer until AFTER RC-4 merges** |
 
 ---
