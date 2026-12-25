@@ -261,5 +261,25 @@ describe('UI Phase 5 — Agreements, Archive & Document Management', () => {
       expect(screen.getByText(/Inline preview is not available/i)).toBeInTheDocument();
       expect(document.querySelector('iframe, object, embed')).toBeNull();
     });
+
+    it('reserves storage quota card geometry while storage usage is still loading to avoid CLS', async () => {
+      vi.spyOn(serviceMode, 'isServiceReal').mockImplementation(
+        (svc) => svc === 'documents' || svc === 'documents-library',
+      );
+      vi.spyOn(attachmentsService, 'getStorageUsage').mockImplementation(
+        () => new Promise(() => {}),
+      );
+      vi.spyOn(attachmentsService, 'listUnifiedLibrary').mockResolvedValue({
+        items: [],
+        pagination: { total: 0, page: 1, limit: 12, totalPages: 1 },
+      });
+
+      renderWithClient(<Documents />);
+
+      const quotaSection = await screen.findByLabelText('Organization storage usage');
+      expect(quotaSection.className).toContain('min-h-[92px]');
+      expect(quotaSection.className).toContain('sm:min-h-[70px]');
+      expect(screen.getByLabelText('Loading storage usage')).toHaveAttribute('aria-busy', 'true');
+    });
   });
 });

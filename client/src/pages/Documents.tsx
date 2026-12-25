@@ -306,38 +306,50 @@ export function Documents() {
         }
       />
 
-      {/* Verified Backend Storage Quota Card (real mode only) */}
-      {isReal && usage && (
+      {/* Verified Backend Storage Quota Card (real mode only — always reserves height to prevent CLS) */}
+      {isReal && !storageQuery.isError && (
         <section
           aria-label="Organization storage usage"
-          className="rounded-xl border border-border bg-surface p-4 shadow-[var(--shadow-xs)] sm:px-5"
+          className="min-h-[92px] rounded-xl border border-border bg-surface p-4 shadow-[var(--shadow-xs)] sm:min-h-[70px] sm:px-5"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
-            <span className="inline-flex items-center gap-2 font-semibold text-foreground">
-              <HardDrive className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
-              Storage usage
-            </span>
-            <span className="font-mono text-xs text-muted-foreground tabular-nums">
-              {formatFileSize(usage.usedBytes)} of {formatFileSize(usage.quotaBytes)} ({usage.percentUsed}%) ·{' '}
-              {usage.documentCount} PDFs · {usage.attachmentCount} attachments
-            </span>
-          </div>
-          <div
-            className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-subtle"
-            role="progressbar"
-            aria-label="Organization storage quota usage"
-            aria-valuenow={usage.percentUsed}
-            aria-valuemin={0}
-            aria-valuemax={100}
-          >
-            <div
-              className={cn(
-                'h-full rounded-full transition-[width] duration-300',
-                usage.percentUsed > 85 ? 'bg-[var(--danger)]' : 'bg-[var(--primary-solid)]',
-              )}
-              style={{ width: `${Math.min(100, usage.percentUsed)}%` }}
-            />
-          </div>
+          {usage ? (
+            <>
+              <div className="flex flex-col gap-1 text-[13px] sm:flex-row sm:items-center sm:justify-between sm:gap-2">
+                <span className="inline-flex h-5 items-center gap-2 font-semibold text-foreground">
+                  <HardDrive className="h-4 w-4 shrink-0 text-[var(--primary)]" aria-hidden="true" />
+                  Storage usage
+                </span>
+                <span className="min-h-[32px] font-mono text-xs leading-4 text-muted-foreground tabular-nums sm:min-h-[20px] sm:leading-5">
+                  {formatFileSize(usage.usedBytes)} of {formatFileSize(usage.quotaBytes)} ({usage.percentUsed}%) ·{' '}
+                  {usage.documentCount} PDFs · {usage.attachmentCount} attachments
+                </span>
+              </div>
+              <div
+                className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-subtle"
+                role="progressbar"
+                aria-label="Organization storage quota usage"
+                aria-valuenow={usage.percentUsed}
+                aria-valuemin={0}
+                aria-valuemax={100}
+              >
+                <div
+                  className={cn(
+                    'h-full rounded-full transition-[width] duration-300',
+                    usage.percentUsed > 85 ? 'bg-[var(--danger)]' : 'bg-[var(--primary-solid)]',
+                  )}
+                  style={{ width: `${Math.min(100, usage.percentUsed)}%` }}
+                />
+              </div>
+            </>
+          ) : (
+            <div aria-busy="true" aria-label="Loading storage usage" className="space-y-2.5">
+              <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                <Skeleton className="h-5 w-32 rounded" />
+                <Skeleton className="h-8 w-56 rounded sm:h-5" />
+              </div>
+              <Skeleton className="h-2 w-full rounded-full" />
+            </div>
+          )}
         </section>
       )}
 
@@ -415,8 +427,8 @@ export function Documents() {
           onRetry={() => void libraryQuery.refetch()}
         />
       ) : isReal && libraryQuery.isLoading ? (
-        <div className="space-y-2.5 rounded-xl border border-border bg-surface p-5">
-          {[1, 2, 3, 4].map((i) => (
+        <div className="min-h-[340px] space-y-2.5 rounded-xl border border-border bg-surface p-5">
+          {[1, 2, 3, 4, 5].map((i) => (
             <Skeleton key={i} className="h-12 w-full rounded-lg" />
           ))}
         </div>
