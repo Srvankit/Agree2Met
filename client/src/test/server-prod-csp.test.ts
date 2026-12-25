@@ -5,6 +5,7 @@ import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
   DEFAULT_MAX_SSR_SCRIPTS,
+  buildSsrScriptPreloadHeader,
   externalizeInlineScripts,
   tryResolveStaticAsset,
 } from '../../server-prod-utils.mjs';
@@ -109,4 +110,21 @@ describe('production client SSR CSP script externalization & static path resolut
       expect(transformed).not.toMatch(/\sonclick\s*=|\sonload\s*=|\sonerror\s*=/i);
     }
   }, 20_000);
+
+  it('builds deduplicated capped HTTP Link preload headers for externalized SSR scripts', () => {
+    const h1 = 'a'.repeat(64);
+    const h2 = 'b'.repeat(64);
+    const h3 = 'c'.repeat(64);
+    const html = [
+      `<script src="/_ssr-script/${h1}.js"></script>`,
+      `<script src="/_ssr-script/${h1}.js"></script>`,
+      `<script src="/_ssr-script/${h2}.js"></script>`,
+      `<script src="/_ssr-script/${h3}.js"></script>`,
+    ].join('');
+    const header = buildSsrScriptPreloadHeader(html, 2);
+    expect(header).toBe(
+      `</_ssr-script/${h1}.js>; rel=preload; as=script, </_ssr-script/${h2}.js>; rel=preload; as=script`,
+    );
+    expect(buildSsrScriptPreloadHeader('<html><body>no scripts</body></html>')).toBeNull();
+  });
 });
