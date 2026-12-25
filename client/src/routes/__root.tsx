@@ -14,7 +14,6 @@ import appCss from '../styles.css?url';
 import { WorkspaceProvider } from '../context/Workspace';
 import { Shell } from '../components/demo/Shell';
 import { Button } from '../components/demo/ui';
-import s from '../pages/pages.module.css';
 
 function NotFoundComponent() {
   return (
@@ -30,7 +29,7 @@ function NotFoundComponent() {
           The page you’re looking for doesn’t exist or has moved.
         </p>
         <div className="mt-6">
-          <Link to="/" className={s['textLink']}>
+          <Link to="/" className="inline-flex min-h-7 items-center gap-1.5 text-xs font-medium text-primary hover:underline">
             Back to Agree2Met →
           </Link>
         </div>
@@ -66,7 +65,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
           >
             Try again
           </Button>
-          <Link to="/" className={s['textLink']}>
+          <Link to="/" className="inline-flex min-h-7 items-center gap-1.5 text-xs font-medium text-primary hover:underline">
             Go home
           </Link>
         </div>

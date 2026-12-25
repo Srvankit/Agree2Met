@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import '../styles/document-fonts.css';
 import { Download, PenLine, ArrowRight, FileCheck2 } from 'lucide-react';
 import { Document } from '../components/demo/Document';
 import { Button } from '@/components/ui/button';
