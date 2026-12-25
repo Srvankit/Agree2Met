@@ -7,7 +7,11 @@ import ssrApp from './dist/server/server.js';
 import {
   DEFAULT_MAX_SSR_SCRIPTS,
   MIME_TYPES,
+  compressBuffer,
   externalizeInlineScripts,
+  isCompressibleExt,
+  negotiateEncoding,
+  tryResolveCompressedVariant,
   tryResolveStaticAsset,
 } from './server-prod-utils.mjs';
 
@@ -17,6 +21,24 @@ const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
 const SSR_SCRIPT_ROUTE = /^\/_ssr-script\/([a-f0-9]{64})\.js$/;
 const ssrScriptStore = new Map();
+const ssrCompressedCache = new Map();
+
+function getCompressedSsrScript(hash, scriptBody, encoding) {
+  const rawBuf = Buffer.from(scriptBody, 'utf8');
+  if (encoding !== 'br' && encoding !== 'gzip') {
+    return { body: rawBuf, encoding: null };
+  }
+  const cacheKey = `${hash}:${encoding}`;
+  const cached = ssrCompressedCache.get(cacheKey);
+  if (cached) return cached;
+  const result = compressBuffer(rawBuf, encoding);
+  if (ssrCompressedCache.size >= DEFAULT_MAX_SSR_SCRIPTS * 2) {
+    const oldest = ssrCompressedCache.keys().next().value;
+    if (oldest !== undefined) ssrCompressedCache.delete(oldest);
+  }
+  ssrCompressedCache.set(cacheKey, result);
+  return result;
+}
 
 const server = http.createServer(async (req, res) => {
   try {
@@ -29,22 +51,27 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'GET' || req.method === 'HEAD') {
+      const preferredEnc = negotiateEncoding(req.headers['accept-encoding']);
       const ssrScriptMatch = SSR_SCRIPT_ROUTE.exec(reqUrl.pathname);
       if (ssrScriptMatch) {
-        const scriptBody = ssrScriptStore.get(ssrScriptMatch[1]);
+        const hash = ssrScriptMatch[1];
+        const scriptBody = ssrScriptStore.get(hash);
         if (!scriptBody) {
           res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
           res.end('Not Found');
           return;
         }
-        const buf = Buffer.from(scriptBody, 'utf8');
-        res.writeHead(200, {
+        const { body, encoding } = getCompressedSsrScript(hash, scriptBody, preferredEnc);
+        const headers = {
           'Content-Type': 'application/javascript; charset=utf-8',
-          'Content-Length': String(buf.byteLength),
+          'Content-Length': String(body.byteLength),
           'Cache-Control': 'public, max-age=31536000, immutable',
+          'Vary': 'Accept-Encoding',
           'X-Content-Type-Options': 'nosniff',
-        });
-        res.end(req.method === 'HEAD' ? undefined : buf);
+        };
+        if (encoding) headers['Content-Encoding'] = encoding;
+        res.writeHead(200, headers);
+        res.end(req.method === 'HEAD' ? undefined : body);
         return;
       }
 
@@ -53,16 +80,31 @@ const server = http.createServer(async (req, res) => {
         const ext = path.extname(staticAsset.fullPath).toLowerCase();
         const contentType = MIME_TYPES.get(ext) || 'application/octet-stream';
         const isImmutableAsset = reqUrl.pathname.startsWith('/assets/');
-        res.writeHead(200, {
+        const headers = {
           'Content-Type': contentType,
-          'Content-Length': String(staticAsset.size),
           'Cache-Control': isImmutableAsset ? 'public, max-age=31536000, immutable' : 'public, max-age=300',
           'X-Content-Type-Options': 'nosniff',
-        });
+        };
+
+        // Never serve sidecars directly if a client explicitly asks for .br/.gz,
+        // and never compress already-compressed binary formats (woff2, png, wasm, etc.).
+        let sendPath = staticAsset.fullPath;
+        let sendSize = staticAsset.size;
+        if (isCompressibleExt(ext) && !reqUrl.pathname.endsWith('.br') && !reqUrl.pathname.endsWith('.gz')) {
+          headers['Vary'] = 'Accept-Encoding';
+          const variant = tryResolveCompressedVariant(staticAsset.fullPath, staticAsset.size, preferredEnc);
+          if (variant) {
+            sendPath = variant.fullPath;
+            sendSize = variant.size;
+            headers['Content-Encoding'] = variant.encoding;
+          }
+        }
+        headers['Content-Length'] = String(sendSize);
+        res.writeHead(200, headers);
         if (req.method === 'HEAD') {
           res.end();
         } else {
-          fs.createReadStream(staticAsset.fullPath).pipe(res);
+          fs.createReadStream(sendPath).pipe(res);
         }
         return;
       }

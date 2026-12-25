@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "vite dev --port 5173",
     "dev:client": "vite dev --port 5173",
-    "build": "vite build",
+    "build": "vite build && node scripts/precompress-assets.mjs",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview --port 5173",
     "lint": "eslint .",
