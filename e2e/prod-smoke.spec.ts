@@ -330,6 +330,9 @@ test.describe('Production Stack HTTPS Smoke, Cookies, CSP & Full E2E Flow', () =
 
     await page.getByLabel('Full name / organization').nth(0).fill('Prod Smoke Signer');
     await page.getByLabel('Email address').nth(0).fill(signerEmail);
+    await page.getByLabel('Full name / organization').nth(1).fill('Prod Smoke Observer');
+    await page.getByLabel('Email address').nth(1).fill(`prod-smoke-obs-${Date.now()}@example.com`);
+    await page.getByLabel('Role').nth(1).selectOption('VIEWER');
     await page.getByRole('button', { name: 'Continue' }).click();
     await page.getByRole('button', { name: 'Continue' }).click();
     await page.getByRole('button', { name: 'Continue' }).click();
@@ -413,7 +416,8 @@ test.describe('Production Stack HTTPS Smoke, Cookies, CSP & Full E2E Flow', () =
     try {
       await signerPage.goto(`${APP_URL}/sign#${linkMatch![1]}`);
       await signerPage.waitForLoadState('networkidle');
-      await expect(signerPage.getByRole('heading', { name: 'Electronic consent', level: 1 })).toBeVisible();
+      await expect(signerPage.getByText('Electronic consent')).toBeVisible();
+      await expect(signerPage.getByRole('heading', { level: 1, name: agTitle })).toBeVisible();
       await signerPage.locator('input[type="checkbox"]').check();
       await signerPage.getByRole('button', { name: /Review document/i }).click();
       await signerPage.getByRole('button', { name: /Continue to signature/i }).click();
