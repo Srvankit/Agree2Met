@@ -136,7 +136,7 @@ cleanup_client() {
 trap cleanup_client EXIT
 
 status=""
-for i in $(seq 1 30); do
+for _ in $(seq 1 30); do
   status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "${cid}")"
   if [ "${status}" = "healthy" ]; then
     break

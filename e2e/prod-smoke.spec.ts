@@ -253,8 +253,14 @@ test.describe('Production Stack HTTPS Smoke, Cookies, CSP & Full E2E Flow', () =
     await page.waitForLoadState('networkidle');
     await page.getByLabel('Email address').fill(OWNER_EMAIL);
     await page.getByLabel('Password', { exact: true }).fill(OWNER_PASSWORD);
-    await page.getByRole('button', { name: 'Sign in' }).click();
-    await page.waitForURL((url) => url.origin === APP_URL && url.pathname === '/app');
+    const [statsRes, unreadRes] = await Promise.all([
+      page.waitForResponse((res) => res.url().includes('/api/v1/dashboard/stats') && res.status() === 200),
+      page.waitForResponse((res) => res.url().includes('/api/v1/notifications/unread-count') && res.status() === 200),
+      page.waitForURL((url) => url.origin === APP_URL && url.pathname === '/app'),
+      page.getByRole('button', { name: 'Sign in' }).click(),
+    ]);
+    expect(statsRes.ok()).toBe(true);
+    expect(unreadRes.ok()).toBe(true);
     await page.waitForLoadState('networkidle');
     await expect(page.getByText(/No access token provided/i)).toHaveCount(0);
     await expect(page.getByText(/Demo mode/i)).toHaveCount(0);
@@ -286,7 +292,11 @@ test.describe('Production Stack HTTPS Smoke, Cookies, CSP & Full E2E Flow', () =
     expect(csrfCookie!.domain).toBe(EXPECTED_COOKIE_DOMAIN);
 
     // Session persistence across hard reload + authenticated Landing CTA check + webfont load verification
-    await page.reload();
+    await Promise.all([
+      page.waitForResponse((res) => res.url().includes('/api/v1/dashboard/stats') && res.status() === 200),
+      page.waitForResponse((res) => res.url().includes('/api/v1/notifications/unread-count') && res.status() === 200),
+      page.reload(),
+    ]);
     await page.waitForLoadState('networkidle');
     await expect(page.getByRole('button', { name: 'Open notifications' })).toBeVisible();
     await page.goto(`${APP_URL}/`);

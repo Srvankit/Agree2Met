@@ -42,6 +42,10 @@ export function createApp(trustProxyOverride?: string | boolean | number): Expre
 
   // 1. Basic security headers
   app.use(helmet());
+  app.use((_req, res, next) => {
+    res.setHeader('X-API-Version', '1.0.0');
+    next();
+  });
 
   // 2. CORS configuration restricted to configured client origin
   app.use(
@@ -59,7 +63,7 @@ export function createApp(trustProxyOverride?: string | boolean | number): Expre
         'Idempotency-Key',
         'X-Signing-Token',
       ],
-      exposedHeaders: ['Idempotent-Replay'],
+      exposedHeaders: ['Idempotent-Replay', 'X-API-Version'],
     }),
   );
 

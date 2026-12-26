@@ -1,0 +1,9 @@
+[Unit]
+Description=Agree2Met Stack & Host Health Monitor
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/agree2met/app/ops/monitor.sh --env-file /etc/agree2met/monitor.env
+StandardOutput=journal
+StandardError=journal

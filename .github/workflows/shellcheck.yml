@@ -1,0 +1,74 @@
+name: Shell Script Syntax & ShellCheck
+
+on:
+  pull_request:
+    paths:
+      - 'ops/**/*.sh'
+      - 'ops/**/*.mjs'
+      - '.github/workflows/*.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'ops/**/*.sh'
+      - 'ops/**/*.mjs'
+      - '.github/workflows/*.yml'
+
+concurrency:
+  group: shellcheck-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  shellcheck:
+    name: ShellCheck & Bash Syntax Check (ops/*.sh)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Ensure shellcheck is installed
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v shellcheck >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y shellcheck
+          fi
+          shellcheck --version
+
+      - name: Run bash -n and shellcheck on every shell script under ops/
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t scripts < <(find ops -type f -name '*.sh' | sort)
+          if [[ "${#scripts[@]}" -eq 0 ]]; then
+            echo "ERROR: No .sh files found under ops/."
+            exit 1
+          fi
+          for script in "${scripts[@]}"; do
+            echo "Checking ${script}..."
+            bash -n "${script}"
+            shellcheck -S warning "${script}"
+          done
+          echo "All ${#scripts[@]} ops/*.sh script(s) passed bash -n and shellcheck."
+
+      - name: Validate workflow YAML & ops Node.js syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -c '
+          import glob, sys, yaml
+          files = sorted(glob.glob(".github/workflows/*.yml"))
+          for f in files:
+              with open(f, "r", encoding="utf-8") as fh:
+                  yaml.safe_load(fh)
+              print(f"YAML OK: {f}")
+          '
+          mapfile -t mjs_files < <(find ops -type f -name '*.mjs' | sort)
+          for f in "${mjs_files[@]}"; do
+            node --check "${f}"
+            echo "NODE SYNTAX OK: ${f}"
+          done

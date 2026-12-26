@@ -1,0 +1,187 @@
+name: Backup & Restore Drill (Encrypted Restic + Postgres + S3)
+
+on:
+  pull_request:
+    paths:
+      - 'ops/backup.sh'
+      - 'ops/restore.sh'
+      - 'ops/backup-storage.mjs'
+      - 'server/scripts/recovery/backup-restore-ci-verify.ts'
+      - 'server/prisma/**'
+      - '.github/workflows/backup-restore-drill.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'ops/backup.sh'
+      - 'ops/restore.sh'
+      - 'ops/backup-storage.mjs'
+      - 'server/scripts/recovery/backup-restore-ci-verify.ts'
+      - 'server/prisma/**'
+      - '.github/workflows/backup-restore-drill.yml'
+  workflow_dispatch: {}
+
+concurrency:
+  group: backup-restore-drill-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backup-restore-drill:
+    name: Encrypted Backup, Wipe & Restore Verification Drill
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        credentials:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+        env:
+          POSTGRES_USER: agree2met
+          POSTGRES_PASSWORD: agree2met_drill_pass
+          POSTGRES_DB: agree2met_drill_test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd="pg_isready -U agree2met -d agree2met_drill_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+      storage:
+        image: zenko/cloudserver:latest
+        credentials:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+        env:
+          SCALITY_ACCESS_KEY_ID: minioadmin
+          SCALITY_SECRET_ACCESS_KEY: minioadmin
+          REMOTE_MANAGEMENT_DISABLE: '1'
+          S3DATA: mem
+        ports:
+          - 9000:8000
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://agree2met:agree2met_drill_pass@127.0.0.1:5433/agree2met_drill_test?schema=public
+      PGHOST: 127.0.0.1
+      PGPORT: '5433'
+      PGUSER: agree2met
+      PGPASSWORD: agree2met_drill_pass
+      PGDATABASE: agree2met_drill_test
+      REDIS_URL: redis://127.0.0.1:6379/1
+      REDIS_KEY_PREFIX: agree2met_test
+      STORAGE_ENDPOINT: 127.0.0.1
+      STORAGE_PORT: '9000'
+      STORAGE_USE_SSL: 'false'
+      STORAGE_FORCE_PATH_STYLE: 'true'
+      STORAGE_ACCESS_KEY: minioadmin
+      STORAGE_SECRET_KEY: minioadmin
+      STORAGE_BUCKET: agree2met-drill-test
+      PRIMARY_STORAGE_ENDPOINT: 127.0.0.1
+      PRIMARY_STORAGE_PORT: '9000'
+      PRIMARY_STORAGE_USE_SSL: 'false'
+      PRIMARY_STORAGE_FORCE_PATH_STYLE: 'true'
+      PRIMARY_STORAGE_ACCESS_KEY: minioadmin
+      PRIMARY_STORAGE_SECRET_KEY: minioadmin
+      PRIMARY_STORAGE_BUCKET: agree2met-drill-test
+      RESTIC_REPOSITORY: /tmp/agree2met-ci-restic-backups
+      RESTIC_PASSWORD: agree2met-ci-ephemeral-restic-pass
+      RESTIC_CHECK_READ_DATA: 'true'
+      BACKUP_LOCK_FILE: /tmp/agree2met-backup.lock
+      BACKUP_STATUS_FILE: /tmp/last-backup-status.json
+      JWT_ACCESS_SECRET: drill_jwt_access_secret_minimum_32_characters_required
+      JWT_REFRESH_SECRET: drill_jwt_refresh_secret_minimum_32_characters_required
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install Restic & verify PostgreSQL 16 client inside service container
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y restic util-linux
+          restic version
+          docker exec "${PG_CONTAINER}" pg_dump --version
+          docker exec "${PG_CONTAINER}" pg_restore --version
+
+      - name: Install server deps, migrate schema & seed sample agreements + documents + attachments
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --prefix server
+          npm --prefix server run prisma:generate
+          for _ in $(seq 1 30); do
+            if curl -s -o /dev/null http://127.0.0.1:9000/; then
+              break
+            fi
+            sleep 2
+          done
+          (
+            cd server
+            npx prisma migrate deploy
+            npx tsx prisma/seed.ts
+            npx tsx scripts/recovery/recovery-lib.ts seed-sample-artifacts --allow-non-test
+            npx tsx scripts/recovery/backup-restore-ci-verify.ts snapshot-counts /tmp/pre-wipe-counts.json
+          )
+
+      - name: Run ops/backup.sh into encrypted Restic repository (+ retention & restic check)
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash ops/backup.sh
+          cat "${BACKUP_STATUS_FILE}"
+
+      - name: Wipe PostgreSQL schema & delete every S3 object
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker exec "${PG_CONTAINER}" psql -U "${PGUSER}" -d "${PGDATABASE}" -v ON_ERROR_STOP=1 -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
+          node ops/backup-storage.mjs --mode clear
+
+          remaining_tables="$(docker exec "${PG_CONTAINER}" psql -U "${PGUSER}" -d "${PGDATABASE}" -At -c "SELECT count(*) FROM information_schema.tables WHERE table_schema='public';")"
+          if [[ "${remaining_tables}" != "0" ]]; then
+            echo "ERROR: Expected 0 tables after wipe, got ${remaining_tables}"
+            exit 1
+          fi
+          echo "Confirmed complete wipe: 0 SQL tables and 0 S3 objects remain."
+
+      - name: Run ops/restore.sh from encrypted Restic snapshot
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash ops/restore.sh --snapshot latest --yes
+
+      - name: Verify restored row counts, verifyChain on every agreement & S3 SHA-256 parity
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$(cd server && npx tsx scripts/recovery/backup-restore-ci-verify.ts verify-after-restore /tmp/pre-wipe-counts.json)"
+          echo "${out}"
+          {
+            echo "### 12D Backup & Restore CI Drill Result"
+            echo ""
+            echo '```json'
+            echo "${out}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

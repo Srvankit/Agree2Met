@@ -1,0 +1,9 @@
+[Unit]
+Description=Prune unused Agree2Met Docker images older than 7 days
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/docker image prune -af --filter "until=168h"
+StandardOutput=journal
+StandardError=journal
