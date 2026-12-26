@@ -7,7 +7,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sh
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Toaster } from '@/components/ui/sonner';
 import { Breadcrumbs } from '@/components/shared/Breadcrumbs';
-import { Logo } from '@/components/brand/Logo';
+import { BrandLogo, Logo } from '@/components/brand/Logo';
 import { notificationsService } from '@/services/notificationsService';
 import { aiService } from '@/services/aiService';
 import { isRealMode } from '@/services/serviceMode';
@@ -21,7 +21,7 @@ import { CommandPalette } from './CommandPalette';
 import { NotificationMenu, type NotificationPreviewItem } from './NotificationMenu';
 import type { WorkspaceOption } from './WorkspaceSelector';
 
-export { Logo };
+export { BrandLogo, Logo };
 
 // eslint-disable-next-line react-refresh/only-export-components
 export const navItems = ALL_NAV_ITEMS.map((item) => [item.label, item.key, item.icon] as const);

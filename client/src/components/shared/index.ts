@@ -1,4 +1,4 @@
-export { Logo } from '@/components/brand/Logo';
+export { BrandLogo, Logo } from '@/components/brand/Logo';
 export { Button, buttonVariants } from '@/components/ui/button';
 export { Input } from '@/components/ui/input';
 export { Textarea } from '@/components/ui/textarea';
