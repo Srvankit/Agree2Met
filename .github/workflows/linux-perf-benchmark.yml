@@ -155,7 +155,7 @@ jobs:
 
       - name: Upload raw Lighthouse JSON, HTML & summary artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: linux-lighthouse-rc4
           path: ops/perf/rc4-results
