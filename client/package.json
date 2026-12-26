@@ -5,7 +5,9 @@
     "node": ">=24.0.0",
     "npm": ">=10.0.0"
   },
-  "sideEffects": false,
+  "sideEffects": [
+    "*.css"
+  ],
   "type": "module",
   "scripts": {
     "dev": "vite dev --port 5173",

@@ -25,6 +25,40 @@ export const MIME_TYPES = new Map([
   ['.txt', 'text/plain; charset=utf-8'],
 ]);
 
+export const STATIC_ASSET_EXTS = new Set([
+  '.css',
+  '.js',
+  '.mjs',
+  '.woff',
+  '.woff2',
+  '.wasm',
+  '.map',
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.webp',
+  '.svg',
+  '.ico',
+  '.br',
+  '.gz',
+]);
+
+/**
+ * Returns true for paths that unambiguously request a static asset so missing
+ * hashed files return 404 instead of falling through to SSR HTML (text/html).
+ */
+export function isStaticAssetRequestPath(pathname) {
+  if (!pathname || typeof pathname !== 'string') return false;
+  if (pathname.startsWith('/assets/') || pathname.startsWith('/_ssr-script/')) {
+    return true;
+  }
+  if (pathname.startsWith('/sign/')) {
+    return false;
+  }
+  const ext = path.extname(pathname).toLowerCase();
+  return STATIC_ASSET_EXTS.has(ext);
+}
+
 /**
  * Resolves a request pathname to an existing file strictly under rootDir.
  */

@@ -10,8 +10,8 @@ import {
   type ErrorComponentProps,
 } from '@tanstack/react-router';
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
-import appCss from '../styles.css?url';
-import { WorkspaceProvider } from '../context/Workspace';
+import '../styles.css';
+import { WorkspaceProvider, isPublicSigningPathname } from '../context/Workspace';
 
 const LazyShell = lazy(() =>
   import('../components/demo/Shell').then((m) => ({ default: m.Shell })),
@@ -91,7 +91,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: 'twitter:card', content: 'summary_large_image' },
     ],
     links: [
-      { rel: 'stylesheet', href: appCss },
       { rel: 'icon', href: '/favicon.ico', type: 'image/x-icon' },
     ],
   }),
@@ -126,10 +125,11 @@ function RootComponent() {
     path === '/app' ||
     path.startsWith('/app/') ||
     path === '/account';
+  const skipSessionBootstrap = isPublicSigningPathname(path);
 
   return (
     <QueryClientProvider client={queryClient}>
-      <WorkspaceProvider>
+      <WorkspaceProvider skipSessionBootstrap={skipSessionBootstrap}>
         {workspace ? (
           hydrated ? (
             <Suspense fallback={<div className="min-h-dvh bg-background" role="status" aria-label="Loading workspace" />}>

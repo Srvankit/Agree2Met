@@ -19,9 +19,13 @@ function clearWorkspaceCaches() {
   }
 }
 
+export function isPublicSigningPathname(pathname) {
+  return typeof pathname === 'string' && (pathname === '/sign' || pathname.startsWith('/sign/'));
+}
+
 const Context = createContext(null);
 
-export function WorkspaceProvider({ children }) {
+export function WorkspaceProvider({ children, skipSessionBootstrap = false }) {
   const realAuth = isServiceReal('auth');
   const fullRealMode = isRealMode();
   const [data, setData] = useState(() => {
@@ -49,6 +53,7 @@ export function WorkspaceProvider({ children }) {
   const query = useQueryClient();
   const navigate = useNavigate();
   const currentData = useRef(data);
+  const sessionBootstrapPromiseRef = useRef(null);
 
   const applySessionToWorkspace = useCallback((session) => {
     setProfile({
@@ -88,7 +93,6 @@ export function WorkspaceProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    let active = true;
     try {
       setThemeState(readStoredThemePreference());
       if (isRealMode()) {
@@ -117,22 +121,21 @@ export function WorkspaceProvider({ children }) {
       setError(e.message);
     }
     setReady(true);
+  }, []);
 
-    // Resolve session cookie (real mode) or mock session (demo mode); missing/expired cookie => logged out
-    authService
-      .getSession()
+  useEffect(() => {
+    if (skipSessionBootstrap || sessionChecked) return undefined;
+    let active = true;
+    if (!sessionBootstrapPromiseRef.current) {
+      // Resolve session cookie (real mode) or mock session (demo mode); missing/expired cookie => logged out
+      sessionBootstrapPromiseRef.current = authService.getSession().catch(() => null);
+    }
+    sessionBootstrapPromiseRef.current
       .then((session) => {
         if (!active) return;
         if (session) {
           applySessionToWorkspace(session);
         } else if (isRealMode() || isServiceReal('auth')) {
-          setUser(null);
-          setProfile(null);
-        }
-      })
-      .catch(() => {
-        if (!active) return;
-        if (isRealMode() || isServiceReal('auth')) {
           setUser(null);
           setProfile(null);
         }
@@ -144,7 +147,7 @@ export function WorkspaceProvider({ children }) {
     return () => {
       active = false;
     };
-  }, [applySessionToWorkspace]);
+  }, [skipSessionBootstrap, sessionChecked, applySessionToWorkspace]);
 
   useEffect(() => {
     if (ready && !error && !isRealMode()) {

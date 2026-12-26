@@ -12,6 +12,7 @@ import {
   discoverPrimaryFontPreload,
   externalizeInlineScripts,
   isCompressibleExt,
+  isStaticAssetRequestPath,
   negotiateEncoding,
   tryResolveCompressedVariant,
   tryResolveStaticAsset,
@@ -109,6 +110,16 @@ const server = http.createServer(async (req, res) => {
         } else {
           fs.createReadStream(sendPath).pipe(res);
         }
+        return;
+      }
+
+      if (isStaticAssetRequestPath(reqUrl.pathname)) {
+        res.writeHead(404, {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        res.end(req.method === 'HEAD' ? undefined : 'Not Found');
         return;
       }
     }

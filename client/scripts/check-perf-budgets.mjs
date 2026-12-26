@@ -80,9 +80,9 @@ export function checkPerfBudgets(distDir = CLIENT_DIST) {
     if (brKB > BUDGETS.shellBrKB) fail(`Split Shell JS br ${brKB.toFixed(1)} kB exceeds ${BUDGETS.shellBrKB} kB`, failures);
   }
 
-  const globalCss = files.find((f) => /^styles-.*\.css$/i.test(f) && !f.endsWith('.br') && !f.endsWith('.gz'));
+  const globalCss = files.find((f) => /^(?:styles|index)-.*\.css$/i.test(f) && !f.endsWith('.br') && !f.endsWith('.gz'));
   if (!globalCss) {
-    fail('Missing global styles-*.css asset.', failures);
+    fail('Missing global styles-*.css / index-*.css asset.', failures);
   } else {
     const rawPath = path.join(assetsDir, globalCss);
     const brPath = `${rawPath}.br`;
@@ -94,7 +94,7 @@ export function checkPerfBudgets(distDir = CLIENT_DIST) {
 
     const css = fs.readFileSync(rawPath, 'utf8');
     if (/source-serif-4/i.test(css)) {
-      fail('Global styles-*.css references Source Serif 4 (must remain route-scoped to document view!).', failures);
+      fail(`Global ${globalCss} references Source Serif 4 (must remain route-scoped to document view!).`, failures);
     }
   }
 
