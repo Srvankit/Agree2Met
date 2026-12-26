@@ -304,7 +304,7 @@ test.describe('Production Stack HTTPS Smoke, Cookies, CSP & Full E2E Flow', () =
     await page.goto(`${APP_URL}/app/settings`);
     await page.waitForLoadState('networkidle');
     await page.getByRole('button', { name: 'Appearance' }).click();
-    const themeSelect = page.getByLabel('Theme');
+    const themeSelect = page.locator('main').getByLabel('Theme');
     await themeSelect.selectOption('dark');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await themeSelect.selectOption('light');
