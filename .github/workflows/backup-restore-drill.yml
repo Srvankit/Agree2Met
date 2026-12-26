@@ -107,14 +107,17 @@ jobs:
           cache: npm
           cache-dependency-path: server/package-lock.json
 
-      - name: Install PostgreSQL client tools & Restic
+      - name: Install Restic & verify PostgreSQL 16 client inside service container
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
         shell: bash
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y postgresql-client restic util-linux
+          sudo apt-get install -y restic util-linux
           restic version
-          pg_dump --version
+          docker exec "${PG_CONTAINER}" pg_dump --version
+          docker exec "${PG_CONTAINER}" pg_restore --version
 
       - name: Install server deps, migrate schema & seed sample agreements + documents + attachments
         shell: bash
@@ -137,6 +140,8 @@ jobs:
           )
 
       - name: Run ops/backup.sh into encrypted Restic repository (+ retention & restic check)
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
         shell: bash
         run: |
           set -euo pipefail
@@ -144,13 +149,15 @@ jobs:
           cat "${BACKUP_STATUS_FILE}"
 
       - name: Wipe PostgreSQL schema & delete every S3 object
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
         shell: bash
         run: |
           set -euo pipefail
-          psql -v ON_ERROR_STOP=1 -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
+          docker exec "${PG_CONTAINER}" psql -U "${PGUSER}" -d "${PGDATABASE}" -v ON_ERROR_STOP=1 -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
           node ops/backup-storage.mjs --mode clear
 
-          remaining_tables="$(psql -At -c "SELECT count(*) FROM information_schema.tables WHERE table_schema='public';")"
+          remaining_tables="$(docker exec "${PG_CONTAINER}" psql -U "${PGUSER}" -d "${PGDATABASE}" -At -c "SELECT count(*) FROM information_schema.tables WHERE table_schema='public';")"
           if [[ "${remaining_tables}" != "0" ]]; then
             echo "ERROR: Expected 0 tables after wipe, got ${remaining_tables}"
             exit 1
@@ -158,6 +165,8 @@ jobs:
           echo "Confirmed complete wipe: 0 SQL tables and 0 S3 objects remain."
 
       - name: Run ops/restore.sh from encrypted Restic snapshot
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
         shell: bash
         run: |
           set -euo pipefail
