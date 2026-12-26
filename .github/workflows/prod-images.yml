@@ -582,6 +582,8 @@ jobs:
           $COMPOSE exec -T pdf-worker sh -c 'env | grep -E "PDF_ALLOW_NO_SANDBOX|WORKER_ROLE"'
 
           mkdir -p ci-diagnostics
+          # Build a tiny helper image with openssl before joining airgapped INTERNAL_NET (internal: true)
+          printf 'FROM node:24-slim\nRUN apt-get update -qq && apt-get install -y -qq --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*\n' | docker build -q -t agree2met-ci-node-openssl - >/dev/null
           PG_USER="$(grep -E '^POSTGRES_USER=' .env.production | cut -d= -f2-)"
           PG_PASS="$(grep -E '^POSTGRES_PASSWORD=' .env.production | cut -d= -f2-)"
           PG_DB="$(grep -E '^POSTGRES_DB=' .env.production | cut -d= -f2-)"
@@ -598,8 +600,8 @@ jobs:
             -v "${PWD}/server:/app/server:ro" \
             -v "${PWD}/ops/ci:/ci-ops:ro" \
             -v "${PWD}/ci-diagnostics:/ci-out" \
-            node:24-slim \
-            sh -c 'apt-get update -qq && apt-get install -y -qq --no-install-recommends openssl >/dev/null && exec node /ci-ops/verify-pdf-queue.mjs'
+            agree2met-ci-node-openssl \
+            node /ci-ops/verify-pdf-queue.mjs
 
       - name: Run Playwright Real-Browser Production Smoke (HTTPS, Cookies, CSP=0, Signing, Attachments, AI off, Notifications)
         shell: bash
