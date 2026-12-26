@@ -84,6 +84,10 @@ async function setTheme(page: Page, theme: 'light' | 'dark') {
   await page.evaluate(async (t) => {
     localStorage.setItem('agree2met-theme', t);
     document.documentElement.dataset.theme = t;
+    // Flush style recalculation so CSS color transitions register before waiting for completion
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
     if (typeof document.getAnimations === 'function') {
       await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
     }
