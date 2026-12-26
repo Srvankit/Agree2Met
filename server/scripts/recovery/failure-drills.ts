@@ -4,7 +4,7 @@ import http from 'node:http';
 import path from 'node:path';
 import dotenv from 'dotenv';
 import { PrismaClient } from '@prisma/client';
-import { assertIsolatedTestEnvironment } from '../../src/utils/test-guard.js';
+import { assertIsolatedTestEnvironment } from '../../test-support/test-guard.js';
 
 const serverDir = process.cwd();
 dotenv.config({ path: path.resolve(serverDir, '.env.test'), override: true });

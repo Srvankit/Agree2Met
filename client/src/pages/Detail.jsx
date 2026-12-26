@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import '../styles/document-fonts.css';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -39,10 +40,17 @@ import {
 import { AgreementActions } from '../components/demo/AgreementTable';
 import { Document } from '../components/demo/Document';
 import { AttachmentPreviewModal } from '../components/demo/AttachmentPreviewModal';
+import { ConfirmDialog } from '../components/shared/ConfirmDialog';
+import { AgreementDetailHeader } from '../components/workflow/AgreementDetailHeader';
+import { AgreementOverviewStrip } from '../components/workflow/AgreementOverviewStrip';
+import { DetailTabs } from '../components/workflow/DetailTabs';
+import { DetailErrorState } from '../components/workflow/DetailErrorState';
 import { AppLink } from '../components/demo/Shell';
 import { validActions, canEdit, canWrite } from '../domain/lifecycle';
 import { money, dateLabel, download as mockDownload, documentText, verifyAudit } from '../services/mock';
 import { isServiceReal } from '../services/serviceMode';
+import { isAuthRequiredError, sanitizeAuthErrorMessage } from '../lib/redirect';
+import { SessionRequiredState } from '../components/demo/RequireAuth';
 import { agreementsService } from '../services/agreementsService';
 import { documentsService } from '../services/documentsService';
 import { attachmentsService } from '../services/attachmentsService';
@@ -51,7 +59,7 @@ import { remindersService } from '../services/remindersService';
 import s from './pages.module.css';
 
 export function Detail({ id }) {
-  const { data, editAgreement, toast, user, openAiDrawer } = useWorkspace();
+  const { data, update, editAgreement, toast, user, openAiDrawer } = useWorkspace();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const isReal = isServiceReal('agreements') || isServiceReal('agreements-read');
@@ -88,6 +96,7 @@ export function Detail({ id }) {
   const [cancelingInProgress, setCancelingInProgress] = useState(false);
   const [resendingPartyId, setResendingPartyId] = useState(null);
   const [revokingPartyId, setRevokingPartyId] = useState(null);
+  const [revokeTarget, setRevokeTarget] = useState(null);
   const [pdfBusy, setPdfBusy] = useState(false);
 
   // Phase 8 Reminders state
@@ -179,17 +188,28 @@ export function Detail({ id }) {
         setVer1(String(prevNum));
         setVer2(String(latestNum));
       }
-      loadSigningStatus();
-      loadAgreementReminders();
-      loadAttachments();
-      loadIntegrityChecks();
+      // Tab-specific resources (signingStatus, reminders, attachments, integrityChecks)
+      // are fetched lazily by the active-tab useEffect below to avoid redundant initial calls.
     } catch (err) {
       console.warn('Failed to load agreement detail:', err);
-      setError(err.message || 'Agreement not found or access denied.');
+      const statusCode = Number(err?.statusCode ?? err?.status ?? 0);
+      setError({
+        isAuth: isAuthRequiredError(err),
+        statusCode,
+        code: err?.code || undefined,
+        message: sanitizeAuthErrorMessage(
+          statusCode >= 500
+            ? 'We could not load this agreement right now due to a temporary server issue. Please try again.'
+            : statusCode === 0
+              ? 'Unable to reach Agree2Met. Check your internet connection and retry.'
+              : err?.message || 'Agreement not found or access denied.',
+          statusCode,
+        ),
+      });
     } finally {
       setLoading(false);
     }
-  }, [isReal, id, data.org, loadSigningStatus, loadAgreementReminders, loadAttachments, loadIntegrityChecks]);
+  }, [isReal, id, data.org]);
 
   useEffect(() => {
     if (tab === 'Parties') {
@@ -208,18 +228,31 @@ export function Detail({ id }) {
     loadRealDetail();
   }, [loadRealDetail]);
 
-  // Load version details & server structured diff when version selections change in real mode
+  // Load version details & server structured diff lazily when the Versions tab is active.
+  // Deduplicates identical versions and skips self-diff (from === to).
   useEffect(() => {
-    if (!isReal || !id || !realVersions.length) return;
+    if (tab !== 'Versions' || !isReal || !id || !realVersions.length) return;
+    const v1Num = Number(ver1);
+    const v2Num = Number(ver2);
+    if (!Number.isFinite(v1Num) || !Number.isFinite(v2Num)) return;
     let active = true;
 
     async function loadVersionDetails() {
       setDiffLoading(true);
       try {
+        if (v1Num === v2Num) {
+          const single = await agreementsService.getVersion(id, v1Num, data.org).catch(() => null);
+          if (active) {
+            setV1Detail(single);
+            setV2Detail(single);
+            setServerDiff(null);
+          }
+          return;
+        }
         const [d1, d2, diffRes] = await Promise.all([
-          agreementsService.getVersion(id, Number(ver1), data.org).catch(() => null),
-          agreementsService.getVersion(id, Number(ver2), data.org).catch(() => null),
-          agreementsService.compareVersions(id, Number(ver1), Number(ver2), data.org).catch(() => null),
+          agreementsService.getVersion(id, v1Num, data.org).catch(() => null),
+          agreementsService.getVersion(id, v2Num, data.org).catch(() => null),
+          agreementsService.compareVersions(id, v1Num, v2Num, data.org).catch(() => null),
         ]);
         if (active) {
           setV1Detail(d1);
@@ -237,7 +270,7 @@ export function Detail({ id }) {
     return () => {
       active = false;
     };
-  }, [isReal, id, ver1, ver2, realVersions, data.org]);
+  }, [tab, isReal, id, ver1, ver2, realVersions, data.org]);
 
   // Compute section diff between v1 and v2 for Versions tab (before any early returns per Rules of Hooks)
   const sectionDiff = useMemo(() => {
@@ -381,19 +414,10 @@ export function Detail({ id }) {
   }
 
   if (!a) {
-    return (
-      <main className={s.page}>
-        <EmptyState
-          title="Agreement not found"
-          text={error || 'It may have been deleted or belongs to another workspace.'}
-        >
-          {error && isReal && (
-            <Button onClick={loadRealDetail}>Retry</Button>
-          )}
-          <AppLink page="agreements">Back to agreements</AppLink>
-        </EmptyState>
-      </main>
-    );
+    if (error && typeof error === 'object' && error.isAuth) {
+      return <SessionRequiredState redirectTo={`/app/agreements/${id}`} />;
+    }
+    return <DetailErrorState error={error} isReal={isReal} onRetry={loadRealDetail} />;
   }
 
   const currentUserRole = (user?.role || data.demoRole || 'Member').toUpperCase();
@@ -441,7 +465,7 @@ export function Detail({ id }) {
           archived: false,
           parties: a.parties.map((p) => ({ ...p, signed: false })),
         };
-        data.update((d) => ({ ...d, agreements: [copy, ...d.agreements] }));
+        update((d) => ({ ...d, agreements: [copy, ...d.agreements] }));
         toast('Agreement duplicated');
       }
     } catch (err) {
@@ -463,7 +487,7 @@ export function Detail({ id }) {
         toast('Agreement deleted');
         navigate({ to: '/app/agreements' });
       } else {
-        data.update((d) => ({ ...d, agreements: d.agreements.filter((x) => x.id !== a.id) }));
+        update((d) => ({ ...d, agreements: d.agreements.filter((x) => x.id !== a.id) }));
         toast('Agreement deleted');
         navigate({ to: '/app/agreements' });
       }
@@ -507,31 +531,25 @@ export function Detail({ id }) {
   }
 
   return (
-    <main className={s.page}>
-      <AppLink page="agreements" className={s.textLink}>
-        ← All agreements
-      </AppLink>
-      <div className={s.heading} style={{ marginTop: 18 }}>
-        <div>
-          <div className={s.flex}>
-            <h1>{a.title}</h1>
-            <Badge status={a.status} />
-          </div>
-          <p>
-            <span className={s.reference}>{a.referenceNumber || a.id}</span> · {a.category} · Created{' '}
-            {dateLabel(a.created)}
-          </p>
-        </div>
-        <div className={s.headingActions}>
-          <Button icon={Share2} onClick={() => setShare(true)}>
-            Share
-          </Button>
-          <Button icon={Download} onClick={() => mockDownload(`${a.id}.txt`, documentText(a))}>
-            Download
-          </Button>
-          <AgreementActions agreement={a} />
-        </div>
-      </div>
+    <main className="mx-auto w-full min-w-0 max-w-[1440px] space-y-5 overflow-x-clip px-4 py-6 sm:px-6 lg:px-8">
+      <AgreementDetailHeader
+        title={a.title}
+        referenceNumber={a.referenceNumber || a.id}
+        category={a.category}
+        status={a.status}
+        createdLabel={dateLabel(a.created)}
+        actions={
+          <>
+            <Button icon={Share2} onClick={() => setShare(true)}>
+              Share
+            </Button>
+            <Button icon={Download} onClick={() => mockDownload(`${a.id}.txt`, documentText(a))}>
+              Download
+            </Button>
+            <AgreementActions agreement={a} />
+          </>
+        }
+      />
 
       {['AWAITING_SIGNATURES', 'PARTIALLY_SIGNED', 'COMPLETED', 'CANCELLED', 'REJECTED', 'EXPIRED'].includes(
         a.rawStatus
@@ -570,7 +588,7 @@ export function Detail({ id }) {
         </div>
       )}
 
-      <Tabs
+      <DetailTabs
         items={['Overview', 'Document', 'Documents', 'Parties', 'Activity & Audit', 'Versions', 'Files', 'Reminders']}
         value={tab}
         onChange={setTab}
@@ -579,26 +597,17 @@ export function Detail({ id }) {
       <div className={s.detailContent}>
         {tab === 'Overview' && (
           <>
-            <div className={s.summaryGrid}>
-              <div>
-                <h3>Agreement value</h3>
-                <p>{money(a.value)}</p>
-              </div>
-              <div>
-                <h3>Deadline</h3>
-                <p>{dateLabel(a.deadline)}</p>
-              </div>
-              <div>
-                <h3>Signing progress</h3>
-                <p>
-                  {(a.parties || []).filter((p) => p.signed).length} of {(a.parties || []).length} signed
-                </p>
-              </div>
-            </div>
+            <AgreementOverviewStrip
+              valueLabel={a.value ? money(a.value) : '—'}
+              deadlineLabel={a.deadline ? dateLabel(a.deadline) : '—'}
+              signedCount={(a.parties || []).filter((p) => p.signed).length}
+              totalParties={(a.parties || []).length}
+              className="mb-5"
+            />
 
             <div className={s.chartGrid}>
               <section className={s.panel}>
-                <div className={`${s.panelHead} ${s.between}`}>
+                <div className={`${s.panelHead} ${s.between}`} style={{ flexWrap: 'wrap', gap: 8 }}>
                   <h2>Agreement details</h2>
                   <div className={s.flex}>
                     <Button
@@ -1054,20 +1063,7 @@ export function Detail({ id }) {
                         <Button
                           variant="danger"
                           disabled={busy || revokingPartyId === partyId}
-                          onClick={async () => {
-                            if (!confirm(`Revoke invitation for ${p.name}? They will no longer be able to sign.`)) return;
-                            setRevokingPartyId(partyId);
-                            try {
-                              await agreementsService.revokeInvitation(id, partyId, data.org);
-                              toast(`Invitation revoked for ${p.name}`);
-                              await loadSigningStatus();
-                              await loadRealDetail();
-                            } catch (err) {
-                              toast(err.message || 'Failed to revoke invitation');
-                            } finally {
-                              setRevokingPartyId(null);
-                            }
-                          }}
+                          onClick={() => setRevokeTarget({ partyId, name: p.name })}
                         >
                           {revokingPartyId === partyId ? 'Revoking…' : 'Revoke'}
                         </Button>
@@ -2258,6 +2254,37 @@ export function Detail({ id }) {
             window.open(dl.downloadUrl, '_blank', 'noopener,noreferrer');
           } catch (err) {
             toast(err?.message || 'Download unavailable');
+          }
+        }}
+      />
+      <ConfirmDialog
+        open={Boolean(revokeTarget)}
+        onOpenChange={(isOpen) => {
+          if (!isOpen && !revokingPartyId) setRevokeTarget(null);
+        }}
+        title="Revoke signing invitation?"
+        description={
+          revokeTarget
+            ? `Revoke invitation for ${revokeTarget.name}? They will no longer be able to sign this agreement.`
+            : ''
+        }
+        confirmLabel="Revoke invitation"
+        variant="destructive"
+        loading={Boolean(revokingPartyId)}
+        onConfirm={async () => {
+          if (!revokeTarget) return;
+          const { partyId, name: targetName } = revokeTarget;
+          setRevokingPartyId(partyId);
+          try {
+            await agreementsService.revokeInvitation(id, partyId, data.org);
+            toast(`Invitation revoked for ${targetName}`);
+            await loadSigningStatus();
+            await loadRealDetail();
+            setRevokeTarget(null);
+          } catch (err) {
+            toast(err.message || 'Failed to revoke invitation');
+          } finally {
+            setRevokingPartyId(null);
           }
         }}
       />

@@ -2,10 +2,29 @@
 // Enforces HttpOnly cookies, CSRF double-submit headers, standard response envelopes,
 // and single-flight token refresh retry on 401.
 
-export const BASE_URL =
-  import.meta.env?.['VITE_API_URL'] ||
-  import.meta.env?.['VITE_API_BASE_URL'] ||
-  'http://localhost:5000/api/v1';
+import { sanitizeAuthErrorMessage } from '../lib/redirect';
+
+export function resolveApiBaseUrl(): string {
+  const configured =
+    import.meta.env?.['VITE_API_URL'] ||
+    import.meta.env?.['VITE_API_BASE_URL'];
+  if (configured) return configured;
+
+  if (typeof window !== 'undefined' && window.location) {
+    const { protocol, hostname } = window.location;
+    if (hostname.startsWith('app.')) {
+      return `${protocol}//api.${hostname.slice(4)}/api/v1`;
+    }
+  }
+  return 'http://localhost:5000/api/v1';
+}
+
+export const BASE_URL = resolveApiBaseUrl();
+
+let sessionExpiredDispatched = false;
+export function resetSessionExpiredFlag(): void {
+  sessionExpiredDispatched = false;
+}
 
 export class ApiError extends Error {
   statusCode: number;
@@ -29,23 +48,57 @@ export class ApiError extends Error {
   }
 }
 
-function getCsrfToken(): string | null {
+function readCookie(name: string): string | null {
   if (typeof document === 'undefined') return null;
-  const match = document.cookie.match(/(?:^|;\s*)(?:csrf_token|XSRF-TOKEN)=([^;]+)/);
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${escaped}=([^;]+)`));
   return match?.[1] ? decodeURIComponent(match[1]) : null;
 }
 
+function getCsrfToken(): string | null {
+  return readCookie('csrf_token') || readCookie('XSRF-TOKEN');
+}
+
+/**
+ * Returns true when the readable `csrf_token` cookie is present.
+ * Verified backend invariant (server/src/utils/cookie.util.ts + auth.controller.ts):
+ * `csrf_token` (HttpOnly: false, Path: /, Max-Age: 14d) is always issued on login,
+ * rotated on refresh-token, and cleared alongside `access_token` and `refresh_token`
+ * on logout and failed/revoked refresh responses.
+ */
+export function hasSessionCookieHint(): boolean {
+  return readCookie('csrf_token') !== null;
+}
+
+function isNoRefreshEndpoint(endpoint: string): boolean {
+  return (
+    endpoint.includes('/auth/login') ||
+    endpoint.includes('/auth/register') ||
+    endpoint.includes('/auth/refresh-token') ||
+    endpoint.includes('/auth/logout') ||
+    endpoint.includes('/auth/verify-email') ||
+    endpoint.includes('/auth/resend-verification') ||
+    endpoint.includes('/auth/forgot-password') ||
+    endpoint.includes('/auth/reset-password') ||
+    endpoint.includes('/auth/registration-mode') ||
+    endpoint.includes('/auth/registration-config') ||
+    endpoint.includes('/signing/')
+  );
+}
+
+type RefreshOutcome = 'ok' | 'unauthorized' | 'network_error';
+
 // Single-flight refresh state
 let isRefreshing = false;
-let refreshPromise: Promise<boolean> | null = null;
+let refreshPromise: Promise<RefreshOutcome> | null = null;
 
-async function executeSingleFlightRefresh(): Promise<boolean> {
+async function executeSingleFlightRefresh(): Promise<RefreshOutcome> {
   if (isRefreshing && refreshPromise) {
     return refreshPromise;
   }
 
   isRefreshing = true;
-  refreshPromise = (async () => {
+  refreshPromise = (async (): Promise<RefreshOutcome> => {
     try {
       const csrfToken = getCsrfToken();
       const headers: Record<string, string> = {
@@ -56,15 +109,16 @@ async function executeSingleFlightRefresh(): Promise<boolean> {
         headers['X-CSRF-Token'] = csrfToken;
       }
 
-      const res = await fetch(`${BASE_URL}/auth/refresh-token`, {
+      const res = await fetch(`${resolveApiBaseUrl()}/auth/refresh-token`, {
         method: 'POST',
         credentials: 'include',
         headers,
       });
 
-      return res.ok;
+      if (res.ok) return 'ok';
+      return 'unauthorized';
     } catch {
-      return false;
+      return 'network_error';
     } finally {
       isRefreshing = false;
       refreshPromise = null;
@@ -86,7 +140,7 @@ export async function request<T = any>(
 ): Promise<T> {
   const url = endpoint.startsWith('http')
     ? endpoint
-    : `${BASE_URL}${endpoint.startsWith('/') ? '' : '/'}${endpoint}`;
+    : `${resolveApiBaseUrl()}${endpoint.startsWith('/') ? '' : '/'}${endpoint}`;
 
   const csrfToken = getCsrfToken();
   const headers: Record<string, string> = {
@@ -121,21 +175,29 @@ export async function request<T = any>(
     const data = await response.json().catch(() => null);
 
     if (!response.ok) {
-      // Automatic single-flight refresh on 401 (excluding auth initiation & public signing endpoints)
-      const isAuthEndpoint =
-        endpoint.includes('/auth/login') ||
-        endpoint.includes('/auth/register') ||
-        endpoint.includes('/auth/refresh-token') ||
-        endpoint.includes('/signing/');
-
-      if (response.status === 401 && !isRetry && !isAuthEndpoint) {
-        const refreshed = await executeSingleFlightRefresh();
-        if (refreshed) {
+      // Automatic single-flight refresh on 401 (excluding auth initiation, logout, public signing, and anonymous /auth/me)
+      const isAnonymousMeCheck = endpoint.includes('/auth/me') && !hasSessionCookieHint();
+      if (response.status === 401 && !isRetry && !isNoRefreshEndpoint(endpoint) && !isAnonymousMeCheck) {
+        const refreshOutcome = await executeSingleFlightRefresh();
+        if (refreshOutcome === 'ok') {
+          sessionExpiredDispatched = false;
           return request<T>(endpoint, options, true);
+        }
+        if (
+          refreshOutcome === 'unauthorized' &&
+          typeof window !== 'undefined' &&
+          !endpoint.includes('/auth/me') &&
+          !sessionExpiredDispatched
+        ) {
+          sessionExpiredDispatched = true;
+          window.dispatchEvent(
+            new CustomEvent('agree2met:session-expired', { detail: { endpoint } }),
+          );
         }
       }
 
-      const errorMsg = data?.error?.message || `Request failed with status ${response.status}`;
+      const rawErrorMsg = data?.error?.message || `Request failed with status ${response.status}`;
+      const errorMsg = sanitizeAuthErrorMessage(rawErrorMsg, response.status);
       const errorCode = data?.error?.code || 'HTTP_ERROR';
       const details = data?.error?.details || [];
       const retryHeader = response.headers?.get?.('Retry-After');
@@ -169,7 +231,7 @@ export async function getWithEtag<T = any>(
 ): Promise<{ notModified: boolean; etag: string | null; data: T | null }> {
   const url = endpoint.startsWith('http')
     ? endpoint
-    : `${BASE_URL}${endpoint.startsWith('/') ? '' : '/'}${endpoint}`;
+    : `${resolveApiBaseUrl()}${endpoint.startsWith('/') ? '' : '/'}${endpoint}`;
 
   const reqHeaders: Record<string, string> = {
     'X-Requested-With': 'XMLHttpRequest',
@@ -194,10 +256,16 @@ export async function getWithEtag<T = any>(
       };
     }
 
-    if (response.status === 401 && !isRetry && !endpoint.includes('/signing/')) {
-      const refreshed = await executeSingleFlightRefresh();
-      if (refreshed) {
+    if (response.status === 401 && !isRetry && !isNoRefreshEndpoint(endpoint)) {
+      const refreshOutcome = await executeSingleFlightRefresh();
+      if (refreshOutcome === 'ok') {
         return getWithEtag<T>(endpoint, headers, etag, true);
+      }
+      if (refreshOutcome === 'unauthorized' && typeof window !== 'undefined' && !sessionExpiredDispatched) {
+        sessionExpiredDispatched = true;
+        window.dispatchEvent(
+          new CustomEvent('agree2met:session-expired', { detail: { endpoint } }),
+        );
       }
     }
 
@@ -244,8 +312,6 @@ export const apiClient = {
     return request<T>(endpoint, optionsOrHeaders ? { method: 'DELETE', headers: optionsOrHeaders } : { method: 'DELETE' });
   },
   getHealth: () => request('/health'),
-  sendTestEmail: (to: string, subject: string) =>
-    request('/dev/test-email', { method: 'POST', body: { to, subject } }),
 };
 
 export const httpAdapter = apiClient;

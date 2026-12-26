@@ -11,7 +11,8 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "worker": "tsx watch src/workers/index.ts",
-    "build": "tsc",
+    "build": "tsc -p tsconfig.build.json",
+    "preflight:prod": "node dist/ops/preflight.js",
     "typecheck": "tsc -p tsconfig.typecheck.json --noEmit",
     "start": "node dist/server.js",
     "prisma:generate": "prisma generate",
@@ -37,7 +38,7 @@
     "@google/genai": "^3.7.0",
     "@prisma/client": "^5.22.0",
     "argon2": "^0.45.2",
-    "bullmq": "^5.41.0",
+    "bullmq": "^6.9.0",
     "busboy": "^1.6.0",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
@@ -69,9 +70,9 @@
     "@types/pdf-parse": "^1.1.5",
     "@types/supertest": "^6.0.2",
     "@types/yauzl": "^3.4.0",
-    "@typescript-eslint/eslint-plugin": "^7.18.0",
-    "@typescript-eslint/parser": "^7.18.0",
-    "@vitest/coverage-v8": "^2.1.9",
+    "@typescript-eslint/eslint-plugin": "^8.77.0",
+    "@typescript-eslint/parser": "^8.77.0",
+    "@vitest/coverage-v8": "^4.1.12",
     "eslint": "^8.57.1",
     "eslint-plugin-security": "^4.2.1",
     "pdf-parse": "^2.4.5",
@@ -81,7 +82,7 @@
     "supertest": "^7.0.0",
     "tsx": "^4.19.3",
     "typescript": "^5.7.3",
-    "vitest": "^2.1.8"
+    "vitest": "^4.1.12"
   },
   "overrides": {
     "tinypool": "^2.2.0"

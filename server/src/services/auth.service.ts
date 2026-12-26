@@ -22,13 +22,84 @@ import { notificationService } from './notification.service.js';
 import { escapeHtml } from '../utils/html.js';
 import { loginLockoutService } from './lockout.service.js';
 
+export const GENERIC_REGISTER_MESSAGE =
+  'If this email is not already registered, a verification link has been sent.';
+
+export function isEmailSignupAllowedByList(
+  email: string,
+  allowedEmailsCsv: string = env.ALLOWED_SIGNUP_EMAILS,
+  allowedDomainsCsv: string = env.ALLOWED_SIGNUP_DOMAINS,
+): boolean {
+  const normalizedEmail = email.toLowerCase().trim();
+  const domain = normalizedEmail.split('@')[1] ?? '';
+
+  const allowedEmails = new Set(
+    (allowedEmailsCsv || '')
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean),
+  );
+  if (allowedEmails.has(normalizedEmail)) {
+    return true;
+  }
+
+  const allowedDomains = new Set(
+    (allowedDomainsCsv || '')
+      .split(',')
+      .map((s) => s.trim().toLowerCase().replace(/^@+/, ''))
+      .filter(Boolean),
+  );
+  return Boolean(domain && allowedDomains.has(domain));
+}
+
 export class AuthService {
+  public getRegistrationConfig() {
+    return {
+      mode: env.REGISTRATION_MODE,
+      signupEnabled: env.REGISTRATION_MODE !== 'closed',
+      inviteRequired: env.REGISTRATION_MODE === 'invite-only',
+    };
+  }
+
   /**
-   * Register a new user with profile and default organization in a single transaction.
-   * Dispatches a verification email via BullMQ.
+   * Register a new user with profile and default (or invited) organization in a single transaction.
+   * Dispatches a verification email via BullMQ. Enforces REGISTRATION_MODE with anti-enumeration parity.
    */
   public async register(input: RegisterInput, requestId?: string) {
     const email = input.email.toLowerCase().trim();
+    const regMode = env.REGISTRATION_MODE;
+
+    if (regMode === 'closed') {
+      await dummyPasswordVerify();
+      logger.info({ email, requestId }, 'Registration rejected cleanly because REGISTRATION_MODE=closed');
+      return { message: GENERIC_REGISTER_MESSAGE };
+    }
+
+    let acceptedInvitation: { id: string; organizationId: string; role: string } | null = null;
+    if (input.inviteToken?.trim()) {
+      const tokenHash = hashToken(input.inviteToken.trim());
+      const invitation = await prisma.organizationInvitation.findFirst({
+        where: {
+          invitationTokenHash: tokenHash,
+          status: 'PENDING',
+          expiresAt: { gt: new Date() },
+        },
+        select: { id: true, email: true, organizationId: true, role: true },
+      });
+      if (invitation && invitation.email.toLowerCase() === email) {
+        acceptedInvitation = {
+          id: invitation.id,
+          organizationId: invitation.organizationId,
+          role: invitation.role,
+        };
+      }
+    }
+
+    if (regMode === 'invite-only' && !acceptedInvitation && !isEmailSignupAllowedByList(email)) {
+      await dummyPasswordVerify();
+      logger.info({ email, requestId }, 'Registration rejected cleanly under REGISTRATION_MODE=invite-only');
+      return { message: GENERIC_REGISTER_MESSAGE };
+    }
 
     // Check if user already exists (anti-enumeration check)
     const existing = await prisma.user.findUnique({
@@ -36,9 +107,10 @@ export class AuthService {
     });
 
     if (existing) {
+      await dummyPasswordVerify();
       logger.info({ email, requestId }, 'Registration attempted for already registered email (anti-enumeration)');
       return {
-        message: 'If this email is not already registered, a verification link has been sent.',
+        message: GENERIC_REGISTER_MESSAGE,
       };
     }
 
@@ -74,6 +146,27 @@ export class AuthService {
           displayName: `${input.firstName.trim()} ${input.lastName.trim()}`,
         },
       });
+
+      if (acceptedInvitation) {
+        const member = await tx.organizationMember.create({
+          data: {
+            organizationId: acceptedInvitation.organizationId,
+            userId: user.id,
+            role: acceptedInvitation.role,
+            isActive: true,
+          },
+        });
+        await tx.organizationInvitation.update({
+          where: { id: acceptedInvitation.id },
+          data: { status: 'ACCEPTED', acceptedAt: new Date() },
+        });
+        return {
+          user,
+          profile,
+          organization: { id: acceptedInvitation.organizationId },
+          member,
+        };
+      }
 
       const organization = await tx.organization.create({
         data: {
@@ -118,7 +211,7 @@ export class AuthService {
     logger.info({ userId: result.user.id, email, requestId }, 'User registered successfully');
 
     return {
-      message: 'If this email is not already registered, a verification link has been sent.',
+      message: GENERIC_REGISTER_MESSAGE,
     };
   }
 

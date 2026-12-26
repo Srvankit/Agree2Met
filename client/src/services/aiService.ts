@@ -79,6 +79,7 @@ export interface AiAssistanceResponse {
 export interface OrgAiSettingsDto {
   organizationId: string;
   aiEnabled: boolean;
+  providerConfigured?: boolean;
   enabledBy: string | null;
   enabledAt: string | null;
   dataNoticeVersion: string;
@@ -215,3 +216,9 @@ export const aiService = {
     return res.data;
   },
 };
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('agree2met:clear-workspace-caches', () => {
+    aiService.clearCache();
+  });
+}

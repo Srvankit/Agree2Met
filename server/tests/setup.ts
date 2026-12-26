@@ -1,5 +1,5 @@
 import { env } from '../src/config/env.js';
-import { assertIsolatedTestEnvironment } from '../src/utils/test-guard.js';
+import { assertIsolatedTestEnvironment } from '../test-support/test-guard.js';
 
 // Enforce strict isolation before ANY test file runs so tests cannot accidentally
 // write to or wipe development/production databases, buckets, or Redis DB 0.

@@ -1,6 +1,8 @@
 import { load, persist } from './mock/mockStore';
-import { apiClient } from './api';
+import { apiClient, hasSessionCookieHint } from './api';
 import { isServiceReal } from './serviceMode';
+
+export type RegistrationMode = 'open' | 'invite-only' | 'closed';
 
 export interface UserSession {
   id: string;
@@ -18,6 +20,22 @@ export interface UserSession {
 }
 
 export const authService = {
+  async getRegistrationMode(): Promise<RegistrationMode> {
+    if (!isServiceReal('auth')) {
+      return 'open';
+    }
+    try {
+      const res = await apiClient.get('/auth/registration-mode');
+      const mode = res?.data?.mode ?? res?.mode;
+      if (mode === 'open' || mode === 'invite-only' || mode === 'closed') {
+        return mode;
+      }
+      return 'open';
+    } catch {
+      return 'open';
+    }
+  },
+
   async getSession(): Promise<UserSession | null> {
     if (!isServiceReal('auth')) {
       const state = load();
@@ -29,6 +47,10 @@ export const authService = {
         email: state.profile.email || 'alex@agree2met.com',
         role: state.demoRole || 'Owner',
       };
+    }
+
+    if (typeof document !== 'undefined' && !hasSessionCookieHint()) {
+      return null;
     }
 
     try {
@@ -81,12 +103,33 @@ export const authService = {
     };
   },
 
+  async getRegistrationConfig(): Promise<{
+    mode: 'open' | 'invite-only' | 'closed';
+    signupEnabled: boolean;
+    inviteRequired: boolean;
+  }> {
+    if (!isServiceReal('auth')) {
+      return { mode: 'open', signupEnabled: true, inviteRequired: false };
+    }
+    try {
+      const res = await apiClient.get('/auth/registration-config');
+      const cfg = res?.data;
+      if (cfg && (cfg.mode === 'open' || cfg.mode === 'invite-only' || cfg.mode === 'closed')) {
+        return cfg;
+      }
+    } catch {
+      // Fallback safely if endpoint unavailable in isolated UI harness
+    }
+    return { mode: 'open', signupEnabled: true, inviteRequired: false };
+  },
+
   async register(data: {
     firstName: string;
     lastName: string;
     email: string;
     password?: string;
     organizationName?: string;
+    inviteToken?: string;
   }): Promise<{ message: string }> {
     if (!isServiceReal('auth')) {
       const state = load();
@@ -104,6 +147,9 @@ export const authService = {
 
   async logout(): Promise<void> {
     if (!isServiceReal('auth')) {
+      const state = load();
+      state.profile = null;
+      persist(state);
       return;
     }
     try {

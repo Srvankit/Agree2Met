@@ -2,7 +2,7 @@ import { DeleteObjectsCommand, ListObjectsV2Command, S3Client } from '@aws-sdk/c
 import { prisma } from '../../src/config/db.js';
 import { env } from '../../src/config/env.js';
 import { redis } from '../../src/config/redis.js';
-import { assertIsolatedTestEnvironment } from '../../src/utils/test-guard.js';
+import { assertIsolatedTestEnvironment } from '../../test-support/test-guard.js';
 
 export interface PollOptions {
   timeoutMs?: number;

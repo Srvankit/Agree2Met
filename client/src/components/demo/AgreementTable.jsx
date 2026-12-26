@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { FileText, Copy, Archive, Download, Trash2, Eye, PenLine, X } from 'lucide-react';
 import { Button, Badge, Menu, Avatar, EmptyState } from './ui';
+import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { AgreementLink } from './Shell';
 import { useWorkspace } from '../../context/Workspace';
 import { canEdit, canDelete, validActions, canWrite } from '../../domain/lifecycle';
@@ -16,6 +18,8 @@ export function AgreementActions({ agreement: a }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const isReal = isServiceReal('agreements') || isServiceReal('agreements-write');
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   async function duplicate() {
     if (isReal) {
@@ -82,23 +86,27 @@ export function AgreementActions({ agreement: a }) {
     await editAgreement(a.id, { status: 'Cancelled' }, 'Agreement cancelled');
   }
 
-  async function deleteAgreement() {
-    if (!confirm(`Delete “${a.title}”? This cannot be undone.`)) return;
-
-    if (isReal) {
-      try {
+  async function executeDeleteAgreement() {
+    setDeleting(true);
+    try {
+      if (isReal) {
         await agreementsService.deleteAgreement(a.id, data.org);
         await queryClient.invalidateQueries({ queryKey: ['agreements'] });
         await queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+        await queryClient.invalidateQueries({ queryKey: ['shell'] });
         toast('Agreement deleted');
-      } catch (err) {
-        toast(err.message || 'Failed to delete agreement');
+        setConfirmDeleteOpen(false);
+        return;
       }
-      return;
-    }
 
-    update((d) => ({ ...d, agreements: d.agreements.filter((x) => x.id !== a.id) }));
-    toast('Agreement deleted');
+      update((d) => ({ ...d, agreements: d.agreements.filter((x) => x.id !== a.id) }));
+      toast('Agreement deleted');
+      setConfirmDeleteOpen(false);
+    } catch (err) {
+      toast(err?.message || 'Failed to delete agreement');
+    } finally {
+      setDeleting(false);
+    }
   }
 
   async function downloadPdf() {
@@ -131,6 +139,7 @@ export function AgreementActions({ agreement: a }) {
     ['Draft', 'DRAFT', 'Pending Review', 'PENDING_REVIEW'].includes(a.status);
 
   return (
+    <>
     <Menu>
       <Button
         variant="ghost"
@@ -167,7 +176,7 @@ export function AgreementActions({ agreement: a }) {
           )}
 
           {isDeletable && (
-            <Button variant="danger" icon={Trash2} onClick={deleteAgreement}>
+            <Button variant="danger" icon={Trash2} onClick={() => setConfirmDeleteOpen(true)}>
               Delete
             </Button>
           )}
@@ -178,6 +187,17 @@ export function AgreementActions({ agreement: a }) {
         Download PDF
       </Button>
     </Menu>
+    <ConfirmDialog
+      open={confirmDeleteOpen}
+      onOpenChange={setConfirmDeleteOpen}
+      title="Delete agreement?"
+      description={`Delete “${a.title}”? This cannot be undone.`}
+      confirmLabel="Delete agreement"
+      variant="destructive"
+      loading={deleting}
+      onConfirm={executeDeleteAgreement}
+    />
+    </>
   );
 }
 

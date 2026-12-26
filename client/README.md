@@ -34,10 +34,25 @@ The application starts on `http://localhost:5173`.
 
 ### Environment Configuration
 
-Configuration variables (`.env` or Vite environment):
+Copy `client/.env.example` to `client/.env`:
 
-- `VITE_USE_MOCK`: Defaults to `true`. When `true`, runs entirely against the local in-browser mock store (`src/services/mock/`). When set to `false`, connects to the backend Express API via `httpAdapter`.
-- `VITE_API_URL`: Points to the backend API base URL (default: `http://localhost:5000/api/v1`).
+- `VITE_APP_MODE`: `demo` | `real`. Defaults to `demo` in local development so every service (including auth) runs against the in-browser mock store. Set `VITE_APP_MODE=real` to connect every service to the backend Express API. Production builds (`npm run build`) enforce `real` and fail if `VITE_APP_MODE=demo` is set.
+- `VITE_API_BASE_URL`: Points to the backend API base URL (default: `http://localhost:5000/api/v1`).
+- `VITE_REAL_SERVICES` *(optional advanced override)*: Comma-separated service list for mixed development mode; logs a console warning when active.
+
+#### Demo mode (`client/.env` optional):
+```ini
+VITE_APP_MODE=demo
+VITE_API_BASE_URL=http://localhost:5000/api/v1
+```
+Start client only: `npm run dev:client`
+
+#### Real mode (`client/.env`):
+```ini
+VITE_APP_MODE=real
+VITE_API_BASE_URL=http://localhost:5000/api/v1
+```
+Start full stack: `docker compose up -d`, `npm run dev:server`, `npm run dev:worker`, `npm run dev:client`
 
 ### Demo Login Credentials
 

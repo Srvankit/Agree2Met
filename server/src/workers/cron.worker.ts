@@ -22,70 +22,49 @@ export const JOB_ROLLING_INTEGRITY_CHECK = 'rolling-completed-integrity-check';
  * Registers repeatable BullMQ schedules on cron-scheduler-queue.
  */
 export async function registerCronSchedules(): Promise<void> {
-  await cronSchedulerQueue.add(
-    JOB_SWEEP_EXPIRED,
-    {},
-    {
-      repeat: { pattern: '0 * * * *' }, // Hourly expiry sweep
-      jobId: 'hourly-expiry-sweep',
-    }
+  await cronSchedulerQueue.upsertJobScheduler(
+    'hourly-expiry-sweep',
+    { pattern: '0 * * * *' }, // Hourly expiry sweep
+    { name: JOB_SWEEP_EXPIRED, data: {} },
   );
 
-  await cronSchedulerQueue.add(
-    JOB_RECOVER_PDFS,
-    {},
-    {
-      repeat: { pattern: '*/5 * * * *' }, // Every 5 mins recovery for failed/missing executed PDFs
-      jobId: 'executed-pdf-recovery',
-    }
+  await cronSchedulerQueue.upsertJobScheduler(
+    'executed-pdf-recovery',
+    { pattern: '*/5 * * * *' }, // Every 5 mins recovery for failed/missing executed PDFs
+    { name: JOB_RECOVER_PDFS, data: {} },
   );
 
-  await cronSchedulerQueue.add(
-    JOB_DUE_REMINDERS,
-    {},
-    {
-      repeat: { pattern: '* * * * *' }, // Every minute due reminder sweep
-      jobId: 'minute-due-reminders',
-    }
+  await cronSchedulerQueue.upsertJobScheduler(
+    'minute-due-reminders',
+    { pattern: '* * * * *' }, // Every minute due reminder sweep
+    { name: JOB_DUE_REMINDERS, data: {} },
   );
 
-  await cronSchedulerQueue.add(
-    JOB_SWEEP_NOTIFICATIONS,
-    {},
-    {
-      repeat: { pattern: '* * * * *' }, // Every minute quiet-hours deferral wakeups + digest eligibility check
-      jobId: 'minute-notification-sweep',
-    }
+  await cronSchedulerQueue.upsertJobScheduler(
+    'minute-notification-sweep',
+    { pattern: '* * * * *' }, // Every minute quiet-hours deferral wakeups + digest eligibility check
+    { name: JOB_SWEEP_NOTIFICATIONS, data: {} },
   );
 
-  await cronSchedulerQueue.add(
-    JOB_RETENTION_PURGE,
-    {},
-    {
-      repeat: { pattern: '0 3 * * *' }, // Daily 03:00 UTC 90-day retention purge
-      jobId: 'daily-retention-purge',
-    }
+  await cronSchedulerQueue.upsertJobScheduler(
+    'daily-retention-purge',
+    { pattern: '0 3 * * *' }, // Daily 03:00 UTC 90-day retention purge
+    { name: JOB_RETENTION_PURGE, data: {} },
   );
 
-  await cronSchedulerQueue.add(
-    JOB_PURGE_ATTACHMENTS,
-    {},
-    {
-      repeat: { pattern: '30 3 * * *' }, // Daily 03:30 UTC soft-deleted attachment retention purge
-      jobId: 'daily-attachment-purge',
-    }
+  await cronSchedulerQueue.upsertJobScheduler(
+    'daily-attachment-purge',
+    { pattern: '30 3 * * *' }, // Daily 03:30 UTC soft-deleted attachment retention purge
+    { name: JOB_PURGE_ATTACHMENTS, data: {} },
   );
 
-  await cronSchedulerQueue.add(
-    JOB_ROLLING_INTEGRITY_CHECK,
-    {},
-    {
-      repeat: { pattern: '0 */6 * * *' }, // Every 6h rolling verification of COMPLETED agreements
-      jobId: 'rolling-integrity-check',
-    }
+  await cronSchedulerQueue.upsertJobScheduler(
+    'rolling-integrity-check',
+    { pattern: '0 */6 * * *' }, // Every 6h rolling verification of COMPLETED agreements
+    { name: JOB_ROLLING_INTEGRITY_CHECK, data: {} },
   );
 
-  logger.info('Registered repeatable BullMQ cron schedules');
+  logger.info('Registered BullMQ cron job schedulers');
 }
 
 export function createCronWorker(): Worker {

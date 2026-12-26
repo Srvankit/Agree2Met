@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import { env } from '../../config/env.js';
 import { authService } from '../../services/auth.service.js';
 import { sendSuccess, sendError } from '../../utils/response.js';
 import { setAuthCookies, clearAuthCookies } from '../../utils/cookie.util.js';
@@ -12,6 +13,22 @@ import {
 } from '../../validators/auth.validator.js';
 
 export class AuthController {
+  public async getRegistrationConfig(_req: Request, res: Response): Promise<void> {
+    sendSuccess(
+      res,
+      authService.getRegistrationConfig(),
+      'Registration configuration retrieved successfully.',
+    );
+  }
+
+  public async getRegistrationMode(_req: Request, res: Response): Promise<void> {
+    sendSuccess(
+      res,
+      { mode: env.REGISTRATION_MODE },
+      'Registration mode retrieved.',
+    );
+  }
+
   public async register(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const parsed = registerSchema.safeParse(req.body);
@@ -73,6 +90,7 @@ export class AuthController {
     try {
       const rawRefreshToken = req.cookies?.['refresh_token'];
       if (!rawRefreshToken) {
+        clearAuthCookies(res);
         sendError(res, 'UNAUTHORIZED', 'No refresh token provided in cookies.', 401);
         return;
       }
@@ -88,7 +106,7 @@ export class AuthController {
       sendSuccess(res, { message: 'Tokens refreshed successfully.' }, 'Tokens refreshed successfully.');
     } catch (error: any) {
       if (error.code && error.statusCode) {
-        if (error.code === 'REFRESH_TOKEN_REUSE_DETECTED') {
+        if (error.code === 'REFRESH_TOKEN_REUSE_DETECTED' || error.statusCode === 401) {
           clearAuthCookies(res);
         }
         sendError(res, error.code, error.message, error.statusCode);

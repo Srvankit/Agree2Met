@@ -5,7 +5,8 @@ import path from 'node:path';
 import { clearMailpit, waitForMailpitMessage } from './helpers/mailpit.js';
 
 const PUBLIC_ROUTES = [
-  { name: 'landing', path: '/landing' },
+  { name: 'landing', path: '/' },
+  { name: 'landing-alias', path: '/landing' },
   { name: 'login', path: '/login' },
   { name: 'register', path: '/register' },
   { name: 'forgot-password', path: '/forgot-password' },
@@ -19,7 +20,7 @@ const PUBLIC_ROUTES = [
 ];
 
 const AUTH_ROUTES = [
-  { name: 'dashboard', path: '/' },
+  { name: 'dashboard', path: '/app' },
   { name: 'agreements', path: '/app/agreements' },
   { name: 'archive', path: '/app/archive' },
   { name: 'wizard-new', path: '/app/new' },
@@ -35,7 +36,7 @@ const AUTH_ROUTES = [
   { name: 'account', path: '/app/account' },
 ] as const;
 
-const ZOOM_REFLOW_ROUTES = ['/landing', '/login', '/', '/app/agreements', '/app/new'] as const;
+const ZOOM_REFLOW_ROUTES = ['/', '/login', '/app', '/app/agreements', '/app/new'] as const;
 
 const AXE_WIDTHS = [375, 768, 1280] as const;
 const RESPONSIVE_WIDTHS = [375, 768, 1024, 1280, 1440] as const;
@@ -49,12 +50,44 @@ interface AuditEntry {
   moderateMinor: Array<{ id: string; impact: string; help: string; nodes: number }>;
 }
 
+interface LayoutEntry {
+  route: string;
+  theme: string;
+  width: number;
+  horizontalOverflow: boolean;
+  overflowElements: string[];
+  tinyTargets: string[];
+  overlaps: string[];
+}
+
 const collectedAudit: AuditEntry[] = [];
+const collectedLayout: LayoutEntry[] = [];
+
+function mergeJsonArrayFile<T>(filePath: string, additions: T[], keyFn: (item: T) => string) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  let existing: T[] = [];
+  if (fs.existsSync(filePath)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+      if (Array.isArray(parsed)) existing = parsed;
+    } catch {
+      existing = [];
+    }
+  }
+  const byKey = new Map<string, T>();
+  for (const item of existing) byKey.set(keyFn(item), item);
+  for (const item of additions) byKey.set(keyFn(item), item);
+  fs.writeFileSync(filePath, JSON.stringify(Array.from(byKey.values()), null, 2));
+}
 
 async function setTheme(page: Page, theme: 'light' | 'dark') {
   await page.evaluate(async (t) => {
     localStorage.setItem('agree2met-theme', t);
     document.documentElement.dataset.theme = t;
+    // Flush style recalculation so CSS color transitions register before waiting for completion
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
     if (typeof document.getAnimations === 'function') {
       await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
     }
@@ -67,7 +100,7 @@ async function loginAsAlex(page: Page) {
   await page.getByLabel('Email address').fill('alex@agree2met.com');
   await page.getByLabel('Password', { exact: true }).fill('Demo@1234');
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.waitForURL('**/');
+  await page.waitForURL('**/app');
   await page.waitForLoadState('networkidle');
 }
 
@@ -117,7 +150,7 @@ async function checkLayoutAndOverlap(page: Page, width: number) {
       document.querySelectorAll('a, button, input, select, textarea, summary, [role="tab"], [role="button"]'),
     ) as HTMLElement[];
 
-    const boxes: Array<{ label: string; left: number; top: number; right: number; bottom: number; width: number; height: number }> = [];
+    const boxes: Array<{ el: HTMLElement; label: string; left: number; top: number; right: number; bottom: number; width: number; height: number }> = [];
     const overflowElements: string[] = [];
     const tinyTargets: string[] = [];
 
@@ -133,7 +166,7 @@ async function checkLayoutAndOverlap(page: Page, width: number) {
 
       // Check viewport overflow unless explicitly inside a scrollable wrapper or collapsed mobile sidebar
       const inMobileClosedSidebar = vw <= 900 && el.closest('aside') && !el.closest('[class*="mobileOpen"]');
-      const scrollWrap = el.closest('[class*="tableWrap"], [class*="tabs"], [class*="settingsNav"]');
+      const scrollWrap = el.closest('[class*="tableWrap"], [class*="tabs"], [class*="settingsNav"], .overflow-x-auto');
       const inScrollableWrap = Boolean(scrollWrap);
       const navContainer = el.closest('nav[class*="navigation"]');
       const clippedInNavScroll = navContainer
@@ -149,13 +182,25 @@ async function checkLayoutAndOverlap(page: Page, width: number) {
       }
 
       if (!inMobileClosedSidebar && !clippedInNavScroll && !clippedInWrap) {
-        // Check WCAG 2.2 AA 2.5.8 24x24 minimum target size for standalone actionable buttons/links (inline text links exempt per WCAG 2.5.8)
+        // Measure effective clickable box (supports CSS pseudo-element hit-area expansion like before:-inset-1)
+        const beforeCs = window.getComputedStyle(el, '::before');
+        const beforeW = parseFloat(beforeCs.width || '0');
+        const beforeH = parseFloat(beforeCs.height || '0');
+        const hasExpandedHitArea =
+          beforeCs.content !== 'none' &&
+          beforeCs.position === 'absolute' &&
+          Number.isFinite(beforeW) &&
+          Number.isFinite(beforeH) &&
+          beforeW >= 23.5 &&
+          beforeH >= 23.5;
+
         const isInlineTextLink = el.tagName === 'A' && !el.className.includes('button') && !el.className.includes('navLink');
-        if (!isInlineTextLink && (rect.width < 23.5 || rect.height < 23.5)) {
+        if (!isInlineTextLink && !hasExpandedHitArea && (rect.width < 23.5 || rect.height < 23.5)) {
           tinyTargets.push(`${label} (${Math.round(rect.width)}x${Math.round(rect.height)})`);
         }
 
         boxes.push({
+          el,
           label,
           left: rect.left,
           top: rect.top,
@@ -167,11 +212,27 @@ async function checkLayoutAndOverlap(page: Page, width: number) {
       }
     }
 
+    const isPasswordTogglePair = (x: HTMLElement, y: HTMLElement) => {
+      const check = (inp: HTMLElement, btn: HTMLElement) => {
+        if (inp.tagName !== 'INPUT' || btn.tagName !== 'BUTTON') return false;
+        const type = (inp as HTMLInputElement).type;
+        if (type !== 'password' && type !== 'text') return false;
+        const aria = btn.getAttribute('aria-label') || '';
+        if (!/password/i.test(aria)) return false;
+        const padRight = parseFloat(window.getComputedStyle(inp).paddingRight || '0');
+        const ir = inp.getBoundingClientRect();
+        const br = btn.getBoundingClientRect();
+        return padRight >= br.width - 2 && br.right <= ir.right + 2 && br.left >= ir.left;
+      };
+      return check(x, y) || check(y, x);
+    };
+
     const overlaps: string[] = [];
     for (let i = 0; i < boxes.length; i++) {
       for (let j = i + 1; j < boxes.length; j++) {
         const a = boxes[i];
         const b = boxes[j];
+        if (isPasswordTogglePair(a.el, b.el)) continue;
         const ix = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left));
         const iy = Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
         if (ix > 10 && iy > 4) {
@@ -221,6 +282,15 @@ async function auditRouteThemeAcrossViewports(
     await test.step(`Viewport ${width}px`, async () => {
       await page.setViewportSize({ width, height: viewportHeight });
       const layout = await checkLayoutAndOverlap(page, width);
+      collectedLayout.push({
+        route: routeName,
+        theme,
+        width,
+        horizontalOverflow: layout.horizontalOverflow,
+        overflowElements: layout.overflowElements,
+        tinyTargets: layout.tinyTargets,
+        overlaps: layout.overlaps,
+      });
       if (
         layout.horizontalOverflow ||
         layout.overflowElements.length > 0 ||
@@ -250,8 +320,9 @@ test.describe('Section 11E — Accessibility & Responsive Audit', () => {
 
   test.afterAll(() => {
     const outPath = path.resolve(process.cwd(), 'e2e/artifacts/a11y-audit-summary.json');
-    fs.mkdirSync(path.dirname(outPath), { recursive: true });
-    fs.writeFileSync(outPath, JSON.stringify(collectedAudit, null, 2));
+    mergeJsonArrayFile(outPath, collectedAudit, (e) => `${e.route}|${e.theme}|${e.width}`);
+    const layoutPath = path.resolve(process.cwd(), 'e2e/artifacts/a11y-layout-summary.json');
+    mergeJsonArrayFile(layoutPath, collectedLayout, (e) => `${e.route}|${e.theme}|${e.width}`);
   });
 
   test.describe('Public & Signing Portal routes: axe-core + responsive checks', () => {
@@ -278,12 +349,42 @@ test.describe('Section 11E — Accessibility & Responsive Audit', () => {
 
   test.describe('Visual regression baselines for 10 key pages (tolerance 2.5%)', () => {
     const snapOpts = { maxDiffPixelRatio: 0.025, animations: 'disabled' as const };
+    // Mask only timestamp/date cells (Deadline col 7 & Created col 8 in AgreementDataTable) so ACM-2026-* references stay visible.
+    const dateMask = (page: any) => [
+      page.locator('small'),
+      page.locator('tbody tr td:nth-child(7)'),
+      page.locator('tbody tr td:nth-child(8)'),
+    ];
+    const dismissTransientToasts = async (page: any) => {
+      // 1. Workspace status toast (client/src/context/Workspace.jsx: role="status" with aria-label="Dismiss")
+      const workspaceToasts = page
+        .getByRole('status')
+        .filter({ has: page.getByRole('button', { name: 'Dismiss', exact: true }) });
+      for (let i = 0; i < 5; i++) {
+        if ((await workspaceToasts.count()) === 0) break;
+        const dismissBtn = workspaceToasts.first().getByRole('button', { name: 'Dismiss', exact: true });
+        if (!(await dismissBtn.isVisible().catch(() => false))) break;
+        await dismissBtn.click().catch(() => {});
+      }
+      await expect(workspaceToasts).toHaveCount(0, { timeout: 10_000 });
+      await expect(page.getByText('Signed in to Agree2Met')).toHaveCount(0, { timeout: 10_000 });
+
+      // 2. Sonner toasts (if any are active on the route)
+      const closeBtns = page.getByRole('button', { name: 'Close toast' });
+      for (let i = 0; i < 5; i++) {
+        if ((await closeBtns.count()) === 0) break;
+        const first = closeBtns.first();
+        if (!(await first.isVisible().catch(() => false))) break;
+        await first.click().catch(() => {});
+      }
+      await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 10_000 });
+    };
 
     test('Public & Signing Portal visual baselines (landing, login, sign)', async ({ page }) => {
       await page.setViewportSize({ width: 1280, height: 800 });
 
       await test.step('01-landing', async () => {
-        await page.goto('/landing');
+        await page.goto('/');
         await page.waitForLoadState('networkidle');
         await expect(page).toHaveScreenshot('01-landing.png', snapOpts);
       });
@@ -302,23 +403,28 @@ test.describe('Section 11E — Accessibility & Responsive Audit', () => {
     });
 
     test('Authenticated dashboard & wizard visual baselines (light, dark, mobile 375)', async ({ page }) => {
-      const maskDates = [page.locator('small'), page.locator('td:has-text("202")')];
+      const maskDates = dateMask(page);
 
       await page.setViewportSize({ width: 1280, height: 800 });
       await loginAsAlex(page);
 
       await test.step('03-dashboard-light', async () => {
+        await expect(page.getByText('Total agreements').first()).toBeVisible({ timeout: 20_000 });
+        await page.waitForLoadState('networkidle');
+        await dismissTransientToasts(page);
         await expect(page).toHaveScreenshot('03-dashboard-light.png', { ...snapOpts, mask: maskDates });
       });
 
       await test.step('04-dashboard-dark', async () => {
         await setTheme(page, 'dark');
+        await dismissTransientToasts(page);
         await expect(page).toHaveScreenshot('04-dashboard-dark.png', { ...snapOpts, mask: maskDates });
       });
 
       await test.step('05-dashboard-mobile-375', async () => {
         await setTheme(page, 'light');
         await page.setViewportSize({ width: 375, height: 800 });
+        await dismissTransientToasts(page);
         await expect(page).toHaveScreenshot('05-dashboard-mobile-375.png', { ...snapOpts, mask: maskDates });
       });
 
@@ -326,12 +432,13 @@ test.describe('Section 11E — Accessibility & Responsive Audit', () => {
         await page.setViewportSize({ width: 1280, height: 800 });
         await page.goto('/app/new');
         await page.waitForLoadState('networkidle');
+        await dismissTransientToasts(page);
         await expect(page).toHaveScreenshot('08-wizard.png', snapOpts);
       });
     });
 
     test('Authenticated agreements & detail visual baselines (desktop, mobile 375)', async ({ page }) => {
-      const maskDates = [page.locator('small'), page.locator('td:has-text("202")')];
+      const maskDates = dateMask(page);
 
       await page.setViewportSize({ width: 1280, height: 800 });
       await loginAsAlex(page);
@@ -339,11 +446,14 @@ test.describe('Section 11E — Accessibility & Responsive Audit', () => {
       await test.step('06-agreements-desktop', async () => {
         await page.goto('/app/agreements');
         await page.waitForLoadState('networkidle');
+        await expect(page.locator('tbody tr').first()).toBeVisible({ timeout: 20_000 });
+        await dismissTransientToasts(page);
         await expect(page).toHaveScreenshot('06-agreements-desktop.png', { ...snapOpts, mask: maskDates });
       });
 
       await test.step('07-agreements-mobile-375', async () => {
         await page.setViewportSize({ width: 375, height: 800 });
+        await dismissTransientToasts(page);
         await expect(page).toHaveScreenshot('07-agreements-mobile-375.png', { ...snapOpts, mask: maskDates });
       });
 
@@ -353,6 +463,7 @@ test.describe('Section 11E — Accessibility & Responsive Audit', () => {
         await page.waitForURL('**/app/agreements/**');
         await expect(page.getByRole('tab', { name: 'Overview' })).toBeVisible();
         await page.waitForLoadState('networkidle');
+        await dismissTransientToasts(page);
         await expect(page).toHaveScreenshot('09-agreement-detail.png', { ...snapOpts, mask: maskDates });
       });
     });
@@ -493,7 +604,7 @@ test.describe('Section 11E — Accessibility & Responsive Audit', () => {
     await page.getByLabel('Email address').fill('alex@agree2met.com');
     await page.getByLabel('Password', { exact: true }).fill('Demo@1234');
     await page.keyboard.press('Enter');
-    await page.waitForURL('**/');
+    await page.waitForURL('**/app');
     await page.waitForLoadState('networkidle');
 
     // 2. Programmatic contrast check of theme token pairs in light & dark
@@ -572,13 +683,15 @@ test.describe('Section 11E — Accessibility & Responsive Audit', () => {
     });
     expect(badgeCheck).toBe(true);
 
-    // 4. Visible focus indicator check
+    // 4. Visible focus indicator check (supports outline or focus-visible ring box-shadow)
     await page.getByRole('button', { name: 'Toggle theme' }).focus();
-    const outlineStyle = await page.evaluate(() => {
+    const focusStyle = await page.evaluate(() => {
       const el = document.activeElement as HTMLElement | null;
-      return el ? getComputedStyle(el).outlineStyle : 'none';
+      if (!el) return { outlineStyle: 'none', boxShadow: 'none' };
+      const cs = getComputedStyle(el);
+      return { outlineStyle: cs.outlineStyle, boxShadow: cs.boxShadow };
     });
-    expect(outlineStyle).not.toBe('none');
+    expect(focusStyle.outlineStyle !== 'none' || focusStyle.boxShadow !== 'none').toBe(true);
 
     // 5. Prefers-reduced-motion emulation
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -589,19 +702,21 @@ test.describe('Section 11E — Accessibility & Responsive Audit', () => {
     expect(parseFloat(btnTransition)).toBeLessThanOrEqual(0.01);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
 
-    // 6. Modals focus trap / Esc / focus return + Command palette Ctrl+K
+    // 6. Modals/Popovers focus trap / Esc / focus return + Command palette Ctrl+K
     const bellBtn = page.getByRole('button', { name: 'Open notifications' });
     await bellBtn.focus();
     await page.keyboard.press('Enter');
-    await expect(page.locator('dialog[aria-label="Notifications"][open]')).toBeVisible();
+    const notifHeading = page.getByRole('heading', { name: 'Notifications' });
+    await expect(notifHeading).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(page.locator('dialog[aria-label="Notifications"][open]')).toHaveCount(0);
+    await expect(notifHeading).toBeHidden();
     await expect(bellBtn).toBeFocused();
 
     await page.keyboard.press('Control+k');
-    await expect(page.locator('dialog[aria-label="Search workspace"][open]')).toBeVisible();
+    const cmdInput = page.getByPlaceholder('Search agreements, pages, or actions…');
+    await expect(cmdInput).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(page.locator('dialog[aria-label="Search workspace"][open]')).toHaveCount(0);
+    await expect(cmdInput).toBeHidden();
   });
 
   test('Agreements mobile drawer, card collapse, detail tabs ArrowRight & wizard keyboard validation', async ({
@@ -609,31 +724,34 @@ test.describe('Section 11E — Accessibility & Responsive Audit', () => {
   }) => {
     await loginAsAlex(page);
 
-    // 7. Agreements table: mobile card collapse + row <details> Esc + Tabs ArrowRight + File upload focus
+    // 7. Agreements table: mobile card collapse + row action menu Esc + Tabs ArrowRight + File upload focus
     await page.goto('/app/agreements');
     await page.waitForLoadState('networkidle');
-    const rowSummary = page.locator('details summary[aria-label="More actions"]').first();
-    await rowSummary.focus();
+    const rowMenuBtn = page.getByRole('button', { name: /^Actions for /i }).first();
+    await rowMenuBtn.focus();
     await page.keyboard.press('Enter');
-    await expect(rowSummary.locator('..')).toHaveAttribute('open', '');
+    await expect(page.getByRole('menu')).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(rowSummary.locator('..')).not.toHaveAttribute('open', '');
-    await expect(rowSummary).toBeFocused();
+    await expect(page.getByRole('menu')).toBeHidden();
+    await expect(rowMenuBtn).toBeFocused();
 
     // Mobile drawer + table card collapse at 375px
     await page.setViewportSize({ width: 375, height: 800 });
-    await expect(page.locator('[class*="mobileCards"]')).toBeVisible();
-    await expect(page.locator('[class*="tableDesktop"]')).toBeHidden();
+    await expect(page.locator('ul.sm\\:hidden').first()).toBeVisible();
+    await expect(page.locator('table').first()).toBeHidden();
     const drawerToggle = page.getByRole('button', { name: 'Toggle sidebar' });
     await drawerToggle.click();
-    await expect(page.locator('aside')).toBeVisible();
-    const sidebarBox = await page.locator('aside').boundingBox();
-    expect(sidebarBox!.x).toBeGreaterThanOrEqual(-1);
-    await page.getByRole('button', { name: 'Close navigation' }).click({ position: { x: 300, y: 200 } });
+    const mobileNav = page.getByRole('dialog', { name: 'Workspace navigation' });
+    await expect(mobileNav).toBeVisible();
+    await expect.poll(async () => (await mobileNav.boundingBox())?.x ?? -999).toBeGreaterThanOrEqual(-1);
+    await page.keyboard.press('Escape');
+    await expect(mobileNav).toBeHidden();
 
-    // Modal fits inside 375px viewport
+    // Notification popover fits inside 375px viewport
     await page.getByRole('button', { name: 'Open notifications' }).click();
-    const dlgBox = await page.locator('dialog[open]').boundingBox();
+    const notifPanel = page.locator('[role="dialog"], [data-radix-popper-content-wrapper]').first();
+    await expect(notifPanel).toBeVisible();
+    const dlgBox = await notifPanel.boundingBox();
     expect(dlgBox!.x).toBeGreaterThanOrEqual(0);
     expect(dlgBox!.x + dlgBox!.width).toBeLessThanOrEqual(376);
     await page.keyboard.press('Escape');

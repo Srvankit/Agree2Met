@@ -6,7 +6,7 @@ import dotenv from 'dotenv';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import argon2 from 'argon2';
-import { assertIsolatedTestEnvironment } from '../src/utils/test-guard.js';
+import { assertIsolatedTestEnvironment } from '../test-support/test-guard.js';
 
 const testEnvPath = path.resolve(process.cwd(), '.env.test');
 dotenv.config({ path: testEnvPath });

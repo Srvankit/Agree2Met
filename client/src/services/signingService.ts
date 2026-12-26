@@ -46,6 +46,7 @@ export interface SigningSession {
   email: string;
   role: string;
   status: string;
+  agreementStatus?: string;
   signingSequence: number;
   requiresAccessCode?: boolean;
   partyName?: string;
@@ -115,6 +116,7 @@ export const signingService = {
         email: party.email,
         role: party.role || 'SIGNER',
         status: party.signed ? 'SIGNED' : 'SENT',
+        agreementStatus: String(ag.status || '').toUpperCase().replace(/\s+/g, '_'),
         signingSequence: 1,
         requiresAccessCode: false,
         hasConsented: false,
@@ -195,6 +197,7 @@ export const signingService = {
       email: d.participant?.email || '',
       role: d.participant?.role || 'SIGNER',
       status: d.participant?.status || 'VIEWED',
+      agreementStatus: d.status || undefined,
       signingSequence: d.participant?.signingSequence || 1,
       requiresAccessCode: false,
       hasConsented: !!d.participant?.consentedAt || d.participant?.status === 'CONSENTED',

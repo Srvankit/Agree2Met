@@ -18,17 +18,24 @@ import {
 } from '../../src/api/validators/ai.validator.js';
 import { prisma } from '../../src/config/db.js';
 import { aiService } from '../../src/services/ai/ai.service.js';
+import {
+  resetAiCircuitBreaker,
+  resetServiceClock,
+  setAiProviderOverride,
+  setAiRetryDelayOverride,
+  setServiceClock,
+} from '../../test-support/test-overrides.js';
 
 describe('Phase 9B — AI Provider, Redaction, Output Sanitization, Resilience & Checklist Unit Suite', () => {
   beforeEach(() => {
-    aiService.resetCircuitBreakerForTests();
-    aiService.setRetryDelayMsForTests(5);
+    resetAiCircuitBreaker(aiService);
+    setAiRetryDelayOverride(aiService, 5);
   });
 
   afterEach(() => {
-    aiService.setProviderForTests(null);
-    aiService.resetCircuitBreakerForTests();
-    aiService.resetClock();
+    setAiProviderOverride(aiService, null);
+    resetAiCircuitBreaker(aiService);
+    resetServiceClock(aiService);
   });
 
   it('unconfigured GeminiProvider rejects cleanly with 503 AI_NOT_CONFIGURED without network calls', async () => {
@@ -192,8 +199,8 @@ describe('Phase 9B — AI Provider, Redaction, Output Sanitization, Resilience &
   it('enforces circuit breaker after 5 upstream failures and recovers after cooldown', async () => {
     const fake = new FakeProvider();
     let nowMs = 1_700_000_000_000;
-    aiService.setClock({ now: () => new Date(nowMs) });
-    aiService.setProviderForTests(fake);
+    setServiceClock(aiService, { now: () => new Date(nowMs) });
+    setAiProviderOverride(aiService, fake);
 
     const callResilience = (aiService as any).callWithResilience.bind(aiService);
 
@@ -277,7 +284,7 @@ describe('Phase 9B — AI Provider, Redaction, Output Sanitization, Resilience &
 
   it('retries once with backoff on retryable 429/5xx/timeout errors and never retries non-retryable 4xx errors', async () => {
     const fake = new FakeProvider();
-    aiService.setProviderForTests(fake);
+    setAiProviderOverride(aiService, fake);
     const callResilience = (aiService as any).callWithResilience.bind(aiService);
 
     for (const [status, code] of [

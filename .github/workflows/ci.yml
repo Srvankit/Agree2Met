@@ -71,11 +71,19 @@ jobs:
       - name: Install client dependencies
         run: npm ci --prefix client
 
-      - name: Run client unit tests with v8 coverage
-        run: npm --prefix client run test:coverage
-
       - name: Build client production bundle
-        run: npm --prefix client run build
+        env:
+          VITE_APP_MODE: real
+          NODE_ENV: production
+        run: |
+          npm --prefix client run build
+          node ops/verify-client-prod-bundle.mjs client/dist
+          node client/scripts/check-perf-budgets.mjs
+
+      - name: Run client unit tests with v8 coverage
+        run: |
+          npm --prefix client run test:coverage
+          npm --prefix client test -- src/test/server-prod-csp.test.ts src/test/vite-security.test.ts
 
       - name: Upload client coverage artifact
         if: always()
@@ -90,6 +98,9 @@ jobs:
     services:
       postgres:
         image: postgres:16-alpine
+        credentials:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
         env:
           POSTGRES_USER: agree2met
           POSTGRES_PASSWORD: agree2met_dev_pass
@@ -104,6 +115,9 @@ jobs:
 
       redis:
         image: redis:7-alpine
+        credentials:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
         ports:
           - 6379:6379
         options: >-
@@ -114,6 +128,9 @@ jobs:
 
       storage:
         image: zenko/cloudserver:latest
+        credentials:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
         env:
           SCALITY_ACCESS_KEY_ID: minioadmin
           SCALITY_SECRET_ACCESS_KEY: minioadmin
@@ -123,6 +140,9 @@ jobs:
 
       mailpit:
         image: axllent/mailpit:latest
+        credentials:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
         env:
           MP_SMTP_AUTH_ACCEPT_ANY: '1'
           MP_SMTP_AUTH_ALLOW_INSECURE: '1'
@@ -153,6 +173,8 @@ jobs:
       AI_MODEL: fake-ci-model
       SCANNER_MODE: skipped
       PDF_ALLOW_NO_SANDBOX: 'true'
+      REGISTRATION_MODE: open
+      OPS_TOKEN: agree2met_ci_test_only_ops_token_minimum_32_characters
 
     steps:
       - uses: actions/checkout@v4
@@ -171,11 +193,11 @@ jobs:
           npm --prefix server run prisma:generate
           npm --prefix server run test:prepare
 
-      - name: Run server unit, integration, authz & security suites with v8 coverage
-        run: npm --prefix server run test:coverage
-
       - name: Build server TypeScript output
         run: npm --prefix server run build
+
+      - name: Run server unit, integration, authz & security suites with v8 coverage
+        run: npm --prefix server run test:coverage
 
       - name: Upload server coverage artifact
         if: always()
@@ -196,7 +218,7 @@ jobs:
             label: Core Flows
             browsers: chromium
             projects: --project=chromium
-            specs: e2e/core-flows.spec.ts e2e/phase10-regressions.spec.ts e2e/dead-control-audit.spec.ts
+            specs: e2e/landing-auth-flow.spec.ts e2e/core-flows.spec.ts e2e/phase10-regressions.spec.ts e2e/dead-control-audit.spec.ts
           - slug: workflows
             label: Workflows
             browsers: chromium
@@ -215,6 +237,9 @@ jobs:
     services:
       postgres:
         image: postgres:16-alpine
+        credentials:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
         env:
           POSTGRES_USER: agree2met
           POSTGRES_PASSWORD: agree2met_dev_pass
@@ -229,6 +254,9 @@ jobs:
 
       redis:
         image: redis:7-alpine
+        credentials:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
         ports:
           - 6379:6379
         options: >-
@@ -239,6 +267,9 @@ jobs:
 
       storage:
         image: zenko/cloudserver:latest
+        credentials:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
         env:
           SCALITY_ACCESS_KEY_ID: minioadmin
           SCALITY_SECRET_ACCESS_KEY: minioadmin
@@ -248,6 +279,9 @@ jobs:
 
       mailpit:
         image: axllent/mailpit:latest
+        credentials:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
         env:
           MP_SMTP_AUTH_ACCEPT_ANY: '1'
           MP_SMTP_AUTH_ALLOW_INSECURE: '1'
@@ -278,6 +312,9 @@ jobs:
       AI_MODEL: fake-ci-model
       SCANNER_MODE: skipped
       PDF_ALLOW_NO_SANDBOX: 'true'
+      REGISTRATION_MODE: open
+      OPS_TOKEN: agree2met_ci_test_only_ops_token_minimum_32_characters
+      VITE_APP_MODE: real
 
     steps:
       - uses: actions/checkout@v4

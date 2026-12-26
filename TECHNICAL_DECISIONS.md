@@ -832,3 +832,23 @@ Standardize on **Node.js 24 LTS** (`>=24.0.0`) across `.nvmrc`, root/client/serv
 ### Consequences
 - All local lint, typecheck, build, unit, and Playwright E2E gates execute on the exact same Node major (`24`) as GitHub Actions.
 - Any future container base images must use `node:24-alpine` / `node:24-slim` (or `mcr.microsoft.com/playwright` matching the Playwright package version).
+
+---
+
+## ADR-046: Hardened Headless Chromium PDF Worker Sandbox & Seccomp Profile
+
+### Context
+The PDF generation worker renders user-authored HTML snapshots into executed PDFs using headless Chromium (`puppeteer`). Running Chromium inside an unprivileged container (`USER node`, `--cap-drop=ALL`, `--security-opt no-new-privileges:true`, `--read-only`) fails under Docker's default seccomp profile because Docker's default profile restricts `clone`/`unshare`/`setns` user-namespace creation without `CAP_SYS_ADMIN`, and `--no-zygote` conflicts with Chromium's sandboxed Zygote launcher.
+
+### Evaluated Alternatives
+1. **Chromium user-namespace sandbox ENABLED with a dedicated allowlist seccomp profile (`docker/chromium-seccomp.json`), Zygote active, non-root user, read-only rootfs, all capabilities dropped (Selected)**
+2. Disable Chromium sandbox via `PDF_ALLOW_NO_SANDBOX=true` + `PDF_ALLOW_NO_SANDBOX_IN_PROD=true` (Fallback only for host kernels with AppArmor/userns restrictions disabled)
+
+### Decision
+- Keep Chromium sandbox **enabled by default** (`PDF_ALLOW_NO_SANDBOX=false`, `--no-zygote` omitted unless `--no-sandbox` is enabled).
+- Run `pdf-worker` with `USER node`, `read_only: true`, bounded `tmpfs` (`/tmp` and `/dev/shm`), `cap_drop: [ALL]`, `no-new-privileges:true`, CPU/memory/`pids_limit` caps, `seccomp: docker/chromium-seccomp.json` (`defaultAction: SCMP_ACT_ERRNO`), JS execution disabled (`setJavaScriptEnabled(false)`), and network request interception (`abort` on non-`data:`/`about:blank` URLs).
+- Keep the fail-closed production guard requiring `PDF_ALLOW_NO_SANDBOX_IN_PROD=true` if `--no-sandbox` is ever enabled. If deployed on a Linux kernel that blocks unprivileged user namespaces (e.g., restrictive Ubuntu AppArmor userns), `--no-sandbox` is permitted ONLY alongside all compensating controls above plus internal-network/storage-only egress restrictions.
+
+### Consequences
+- Verified empirically inside `agree2met-worker:phase12` that Chromium sandbox + Zygote launches and renders PDFs under `--read-only --cap-drop=ALL --security-opt no-new-privileges:true --security-opt seccomp=docker/chromium-seccomp.json`.
+- Any residual risk when falling back to `--no-sandbox` on restricted kernels is mitigated by non-root execution, read-only rootfs, zero Linux capabilities, dropped privileges, PIDs/resource limits, disabled JS, and egress isolation.

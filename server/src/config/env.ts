@@ -28,7 +28,7 @@ const envSchema = z.object({
   REDIS_URL: z.string().min(1, 'REDIS_URL is required'),
   REDIS_KEY_PREFIX: z.string().max(64).optional().default(''),
 
-  // S3 / MinIO Storage
+  // S3 / R2 Object Storage
   STORAGE_ENDPOINT: z.string().default('localhost'),
   STORAGE_PORT: z.coerce.number().default(9000),
   STORAGE_USE_SSL: z
@@ -39,6 +39,12 @@ const envSchema = z.object({
   STORAGE_SECRET_KEY: z.string().default('minioadmin'),
   STORAGE_BUCKET: z.string().default('agree2met-dev'),
   STORAGE_REGION: z.string().default('us-east-1'),
+  STORAGE_FORCE_PATH_STYLE: z
+    .string()
+    .transform((val) => val !== 'false')
+    .default('true'),
+  STORAGE_PUBLIC_ENDPOINT: z.string().optional().default(''),
+  STORAGE_SEND_ACL: z.string().optional().default(''),
 
   // SMTP Email
   SMTP_HOST: z.string().default('localhost'),
@@ -54,6 +60,11 @@ const envSchema = z.object({
   // Rate Limiter
   RATE_LIMIT_MAX: z.coerce.number().default(100),
   RATE_LIMIT_WINDOW_MS: z.coerce.number().default(900000),
+
+  // Registration & Signup Control (Phase 12B.5)
+  REGISTRATION_MODE: z.enum(['open', 'invite-only', 'closed']).default('invite-only'),
+  ALLOWED_SIGNUP_EMAILS: z.string().optional().default(''),
+  ALLOWED_SIGNUP_DOMAINS: z.string().optional().default(''),
 
   // Authentication & JWT
   JWT_ACCESS_SECRET: z.string().default('agree2met_super_secret_jwt_access_key_min_32_characters!'),
@@ -75,8 +86,8 @@ const envSchema = z.object({
   // Reverse proxy trust setting (Phase 7 close-out / Phase 12 production requirement)
   TRUST_PROXY: z.string().optional().default('false'),
 
-  // AI Agreement Assistant (Phase 9)
-  AI_PROVIDER: z.enum(['gemini', 'fake']).default('gemini'),
+  // AI Agreement Assistant (Phase 9 / 12B.4)
+  AI_PROVIDER: z.enum(['gemini', 'fake', 'off']).default('off'),
   AI_API_KEY: z.string().max(256).optional().default(''),
   AI_MODEL: z.string().max(120).optional().default(''),
   AI_RATE_LIMIT_USER_PER_HOUR: z.coerce.number().int().min(1).max(1000).default(20),

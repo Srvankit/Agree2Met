@@ -1,0 +1,74 @@
+{
+	email {$ACME_EMAIL:admin@example.com}
+}
+
+# Strict HTTP-to-HTTPS and www-to-app redirect
+{$WWW_DOMAIN:www.localhost} {
+	{$TLS_DIRECTIVE:}
+	header -Server
+	redir https://{$APP_DOMAIN}{uri} permanent
+}
+
+# Frontend (TanStack Start SSR + Vite assets)
+{$APP_DOMAIN} {
+	{$TLS_DIRECTIVE:}
+	encode zstd gzip
+
+	header {
+		-Server
+		Strict-Transport-Security "{$HSTS_HEADER:max-age=31536000; includeSubDomains}"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: {$STORAGE_ORIGIN}; font-src 'self' data:; connect-src 'self' {$API_ORIGIN} {$STORAGE_ORIGIN}; frame-src 'self' blob: {$STORAGE_ORIGIN}; object-src 'self' blob: {$STORAGE_ORIGIN}; worker-src 'self' blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+	}
+
+	request_body {
+		max_size 1MB
+	}
+
+	reverse_proxy {$CLIENT_UPSTREAM:client:3000} {
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Real-IP {remote_host}
+	}
+}
+
+# Backend API
+{$API_DOMAIN} {
+	{$TLS_DIRECTIVE:}
+	encode zstd gzip
+
+	header {
+		-Server
+		Strict-Transport-Security "{$HSTS_HEADER:max-age=31536000; includeSubDomains}"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
+	}
+
+	# Agreement attachment uploads allow up to 50 MiB org setting + 2 MiB multipart overhead
+	@attachment_upload {
+		method POST
+		path_regexp ^/api/v1/agreements/[^/]+/attachments$
+	}
+	handle @attachment_upload {
+		request_body {
+			max_size 52MB
+		}
+		reverse_proxy {$API_UPSTREAM:api:5000} {
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	# All other API endpoints follow express.json 1 MiB limit (+ header margin)
+	handle {
+		request_body {
+			max_size 2MB
+		}
+		reverse_proxy {$API_UPSTREAM:api:5000} {
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Real-IP {remote_host}
+		}
+	}
+}

@@ -1,4 +1,7 @@
 import express, { Express } from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import cors from 'cors';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
@@ -16,7 +19,6 @@ import {
   livenessController,
   readinessController,
 } from './api/controllers/health.controller.js';
-import { devRoutes } from './api/routes/dev.routes.js';
 import { authRouter } from './api/routes/auth.routes.js';
 import { userRouter } from './api/routes/user.routes.js';
 import { organizationRouter } from './api/routes/organization.routes.js';
@@ -110,9 +112,36 @@ export function createApp(trustProxyOverride?: string | boolean | number): Expre
   app.use('/api/v1/reminders', reminderRouter);
   app.use('/api/v1/ai', aiRouter);
 
-  // Dev routes mounted strictly in non-production environments
-  if (env.NODE_ENV !== 'production') {
-    app.use('/api/v1', devRoutes);
+  // Test/dev helper routes MUST NEVER be imported or mounted unless NODE_ENV=test AND isolated test env passes.
+  // Source files live in ../test-support and are excluded from production builds (tsconfig.build.json).
+  if (env.NODE_ENV === 'test' && process.env.NODE_ENV === 'test') {
+    const supportDir = path.resolve(
+      process.cwd(),
+      fs.existsSync(path.resolve(process.cwd(), 'server/test-support')) ? 'server/test-support' : 'test-support',
+    );
+    const guardPath = path.join(supportDir, 'test-guard.ts');
+    const devRoutesPath = path.join(supportDir, 'dev.routes.ts');
+    if (fs.existsSync(guardPath) && fs.existsSync(devRoutesPath)) {
+      app.use('/api/v1', async (req, res, next) => {
+        try {
+          if (env.NODE_ENV !== 'test' || process.env.NODE_ENV !== 'test') {
+            next();
+            return;
+          }
+          const guardMod = await import(/* @vite-ignore */ pathToFileURL(guardPath).href);
+          guardMod.assertIsolatedTestEnvironment('express-test-routes', process.env);
+          const devMod = await import(/* @vite-ignore */ pathToFileURL(devRoutesPath).href);
+          if (devMod?.devRoutes) {
+            devMod.devRoutes(req, res, next);
+            return;
+          }
+          next();
+        } catch {
+          // Fail closed: remain 404 if test guard fails or test-support is absent
+          next();
+        }
+      });
+    }
   }
 
   // 9. 404 & Central Error Handlers

@@ -1,10 +1,431 @@
+/* Agree2Met Frontend 2.0 — Precision Legal Workspace Design System Foundation */
 @import '@fontsource-variable/inter';
-@import '@fontsource/jetbrains-mono';
-@import '@fontsource/source-serif-4';
 
-:root {
- --background:oklch(0.975 0.006 275);--foreground:oklch(0.19 0.035 273);--surface:oklch(1 0 0);--primary:oklch(0.49 0.22 279);--primary-foreground:oklch(1 0 0);--muted:oklch(0.43 0.028 273);--subtle:oklch(0.965 0.009 278);--border:oklch(0.918 0.014 275);--accent:oklch(0.953 0.024 280);--success:oklch(0.42 0.14 162);--success-bg:oklch(0.964 0.027 160);--warning:oklch(0.44 0.15 72);--warning-bg:oklch(0.974 0.033 84);--danger:oklch(0.48 0.19 26);--danger-bg:oklch(0.974 0.018 25);--info:oklch(0.44 0.16 250);--info-bg:oklch(0.965 0.022 250);--rose:oklch(0.63 0.17 340);--shadow:0 3px 16px oklch(0.25 0.02 273 / 0.035);--font-ui:'Inter',Arial,sans-serif;--font-document:Georgia,serif;--font-mono:'SFMono-Regular',Consolas,monospace;--radius:8px;
+/* JetBrains Mono — WOFF2 only (latin + latin-ext), no legacy .woff assets */
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
-[data-theme=dark] {color-scheme:dark;--background:oklch(0.16 0.022 274);--foreground:oklch(0.95 0.015 278);--surface:oklch(0.2 0.035 277);--primary:oklch(0.79 0.13 280);--muted:oklch(0.74 0.025 275);--subtle:oklch(0.24 0.036 275);--border:oklch(0.3 0.045 275);--accent:oklch(0.28 0.067 280);--success:oklch(0.80 0.13 162);--success-bg:oklch(0.26 0.04 162);--warning:oklch(0.83 0.14 80);--warning-bg:oklch(0.28 0.035 75);--danger:oklch(0.84 0.14 24);--danger-bg:oklch(0.24 0.05 24);--info:oklch(0.80 0.12 250);--info-bg:oklch(0.28 0.055 250);--shadow:0 3px 16px oklch(0 0 0 / 0.08);}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]):not([data-theme=dark]){color-scheme:dark;--background:oklch(0.16 0.022 274);--foreground:oklch(0.95 0.015 278);--surface:oklch(0.2 0.035 277);--primary:oklch(0.79 0.13 280);--muted:oklch(0.74 0.025 275);--subtle:oklch(0.24 0.036 275);--border:oklch(0.3 0.045 275);--accent:oklch(0.28 0.067 280);--success:oklch(0.80 0.13 162);--success-bg:oklch(0.26 0.04 162);--warning:oklch(0.83 0.14 80);--warning-bg:oklch(0.28 0.035 75);--danger:oklch(0.84 0.14 24);--danger-bg:oklch(0.24 0.05 24);--info:oklch(0.80 0.12 250);--info-bg:oklch(0.28 0.055 250);}}
-*{box-sizing:border-box}body{margin:0;background:var(--background);color:var(--foreground);font-family:var(--font-ui);font-size:14px;letter-spacing:0;-webkit-font-smoothing:antialiased}button,input,select,textarea{font:inherit}button,a,input,select,textarea{ -webkit-tap-highlight-color:transparent}a{color:inherit;text-decoration:none}button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.5}svg{flex-shrink:0}h1,h2,h3,h4,p{margin:0}button,input,select,textarea,a,summary{outline-offset:2px}:focus-visible{outline:2px solid var(--primary);outline-offset:2px}::selection{background:var(--accent)}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:0.001ms !important;animation-iteration-count:1 !important;transition-duration:0.001ms !important;scroll-behavior:auto !important}}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('@fontsource/jetbrains-mono/files/jetbrains-mono-latin-ext-400-normal.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url('@fontsource/jetbrains-mono/files/jetbrains-mono-latin-500-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url('@fontsource/jetbrains-mono/files/jetbrains-mono-latin-ext-500-normal.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+/* Support explicit data-theme="dark" attribute for Tailwind dark: variant */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+/* ==========================================================================
+   1. Semantic Design Tokens — Light Theme (default)
+   Single source of truth shared by CSS Modules and Tailwind v4 utilities.
+   ========================================================================== */
+:root {
+  color-scheme: light;
+
+  /* Core Brand & Accent (refined violet-indigo, ~279° OKLCH) */
+  --primary: oklch(0.49 0.22 279);
+  --primary-foreground: oklch(1 0 0);
+  --primary-solid: oklch(0.49 0.21 279);
+  --primary-solid-hover: oklch(0.44 0.22 279);
+  --primary-solid-foreground: oklch(1 0 0);
+  --ring: oklch(0.49 0.22 279);
+
+  /* Neutral Surfaces & Text (cool slate) */
+  --background: oklch(0.975 0.006 275);
+  --foreground: oklch(0.19 0.035 273);
+  --surface: oklch(1 0 0);
+  --surface-elevated: oklch(1 0 0);
+  --subtle: oklch(0.965 0.009 278);
+  --muted: oklch(0.43 0.028 273);
+  --accent: oklch(0.953 0.024 280);
+  --accent-foreground: oklch(0.19 0.035 273);
+  --border: oklch(0.918 0.014 275);
+  --border-strong: oklch(0.84 0.02 275);
+  --input: oklch(0.918 0.014 275);
+
+  /* shadcn/ui semantic aliases (mapped directly to Agree2Met tokens — no duplication) */
+  --card: var(--surface);
+  --card-foreground: var(--foreground);
+  --popover: var(--surface-elevated);
+  --popover-foreground: var(--foreground);
+  --secondary: var(--subtle);
+  --secondary-foreground: var(--foreground);
+  --muted-foreground: var(--muted);
+  --destructive: var(--danger);
+  --destructive-foreground: var(--danger-bg);
+
+  /* Semantic Feedback */
+  --success: oklch(0.42 0.14 162);
+  --success-bg: oklch(0.964 0.027 160);
+  --warning: oklch(0.44 0.15 72);
+  --warning-bg: oklch(0.974 0.033 84);
+  --danger: oklch(0.48 0.19 26);
+  --danger-bg: oklch(0.974 0.018 25);
+  --info: oklch(0.44 0.16 250);
+  --info-bg: oklch(0.965 0.022 250);
+  --rose: oklch(0.63 0.17 340);
+
+  /* Agreement Lifecycle Status Tokens */
+  --status-draft-fg: var(--muted);
+  --status-draft-bg: var(--subtle);
+  --status-pending-review-fg: var(--primary);
+  --status-pending-review-bg: var(--accent);
+  --status-sent-fg: var(--info);
+  --status-sent-bg: var(--info-bg);
+  --status-awaiting-fg: var(--warning);
+  --status-awaiting-bg: var(--warning-bg);
+  --status-partially-signed-fg: var(--primary);
+  --status-partially-signed-bg: var(--accent);
+  --status-completed-fg: var(--success);
+  --status-completed-bg: var(--success-bg);
+  --status-rejected-fg: var(--danger);
+  --status-rejected-bg: var(--danger-bg);
+  --status-cancelled-fg: var(--muted);
+  --status-cancelled-bg: var(--subtle);
+  --status-expired-fg: var(--danger);
+  --status-expired-bg: var(--danger-bg);
+
+  /* Version Diff Highlight Tokens (WCAG AA compliant in both themes) */
+  --diff-added-fg: oklch(0.32 0.12 155);
+  --diff-added-bg: oklch(0.95 0.055 155);
+  --diff-removed-fg: oklch(0.38 0.17 25);
+  --diff-removed-bg: oklch(0.95 0.045 25);
+
+  /* Toast Surface Tokens (WCAG AA compliant close button & body) */
+  --toast-bg: oklch(0.2 0.03 274);
+  --toast-fg: oklch(0.98 0.005 275);
+  --toast-border: oklch(0.3 0.035 274);
+
+  /* Chart Palette */
+  --chart-1: oklch(0.49 0.22 279);
+  --chart-2: oklch(0.48 0.15 162);
+  --chart-3: oklch(0.62 0.15 72);
+  --chart-4: oklch(0.52 0.16 250);
+  --chart-5: oklch(0.58 0.18 26);
+
+  /* Typography Families (bound directly to self-hosted @fontsource packages) */
+  --font-ui: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-document: 'Source Serif 4', Georgia, 'Times New Roman', serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Typography Scale */
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.875rem;
+  --text-md: 0.9375rem;
+  --text-lg: 1.0625rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.5rem;
+  --text-3xl: 1.875rem;
+  --text-4xl: 2.375rem;
+  --text-5xl: 3rem;
+
+  /* Spacing Scale (4px base unit) */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+
+  /* Border Radii */
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius: 8px;
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.875rem;
+  --radius-full: 9999px;
+
+  /* Elevation & Shadows */
+  --shadow-xs: 0 1px 2px oklch(0.2 0.02 273 / 0.04);
+  --shadow-sm: 0 2px 6px oklch(0.2 0.02 273 / 0.05);
+  --shadow: 0 3px 16px oklch(0.25 0.02 273 / 0.035);
+  --shadow-md: 0 8px 24px oklch(0.2 0.025 273 / 0.08);
+  --shadow-lg: 0 16px 40px oklch(0.18 0.03 273 / 0.12);
+
+  /* Motion */
+  --duration-fast: 120ms;
+  --duration-normal: 180ms;
+  --duration-slow: 280ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Layering / Z-Index */
+  --z-base: 0;
+  --z-sticky: 10;
+  --z-header: 20;
+  --z-sidebar: 30;
+  --z-dropdown: 40;
+  --z-modal: 50;
+  --z-toast: 100;
+  --z-tooltip: 110;
+}
+
+/* ==========================================================================
+   2. Dark Theme (explicit [data-theme="dark"])
+   ========================================================================== */
+[data-theme=dark] {
+  color-scheme: dark;
+  --background: oklch(0.16 0.022 274);
+  --foreground: oklch(0.95 0.015 278);
+  --surface: oklch(0.2 0.035 277);
+  --surface-elevated: oklch(0.23 0.038 277);
+  --primary: oklch(0.79 0.13 280);
+  --primary-foreground: oklch(0.16 0.025 274);
+  --primary-solid: oklch(0.49 0.21 279);
+  --primary-solid-hover: oklch(0.54 0.21 279);
+  --primary-solid-foreground: oklch(1 0 0);
+  --ring: oklch(0.79 0.13 280);
+  --muted: oklch(0.74 0.025 275);
+  --subtle: oklch(0.24 0.036 275);
+  --border: oklch(0.3 0.045 275);
+  --border-strong: oklch(0.4 0.05 275);
+  --input: oklch(0.3 0.045 275);
+  --accent: oklch(0.28 0.067 280);
+  --accent-foreground: oklch(0.95 0.015 278);
+  --success: oklch(0.8 0.13 162);
+  --success-bg: oklch(0.26 0.04 162);
+  --warning: oklch(0.83 0.14 80);
+  --warning-bg: oklch(0.28 0.035 75);
+  --danger: oklch(0.84 0.14 24);
+  --danger-bg: oklch(0.24 0.05 24);
+  --info: oklch(0.8 0.12 250);
+  --info-bg: oklch(0.28 0.055 250);
+  --diff-added-fg: oklch(0.85 0.14 155);
+  --diff-added-bg: oklch(0.26 0.05 155);
+  --diff-removed-fg: oklch(0.86 0.13 24);
+  --diff-removed-bg: oklch(0.26 0.06 24);
+  --toast-bg: oklch(0.25 0.038 276);
+  --toast-fg: oklch(0.96 0.01 275);
+  --toast-border: oklch(0.36 0.045 276);
+  --chart-1: oklch(0.79 0.13 280);
+  --chart-2: oklch(0.78 0.13 162);
+  --chart-3: oklch(0.82 0.14 80);
+  --chart-4: oklch(0.78 0.12 250);
+  --chart-5: oklch(0.82 0.14 24);
+  --shadow-xs: 0 1px 2px oklch(0 0 0 / 0.2);
+  --shadow-sm: 0 2px 6px oklch(0 0 0 / 0.24);
+  --shadow: 0 3px 16px oklch(0 0 0 / 0.08);
+  --shadow-md: 0 8px 24px oklch(0 0 0 / 0.3);
+  --shadow-lg: 0 16px 40px oklch(0 0 0 / 0.42);
+}
+
+/* ==========================================================================
+   3. System Dark Fallback (when no explicit data-theme is set)
+   ========================================================================== */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme=light]):not([data-theme=dark]) {
+    color-scheme: dark;
+    --background: oklch(0.16 0.022 274);
+    --foreground: oklch(0.95 0.015 278);
+    --surface: oklch(0.2 0.035 277);
+    --surface-elevated: oklch(0.23 0.038 277);
+    --primary: oklch(0.79 0.13 280);
+    --primary-foreground: oklch(0.16 0.025 274);
+    --primary-solid: oklch(0.49 0.21 279);
+    --primary-solid-hover: oklch(0.54 0.21 279);
+    --primary-solid-foreground: oklch(1 0 0);
+    --ring: oklch(0.79 0.13 280);
+    --muted: oklch(0.74 0.025 275);
+    --subtle: oklch(0.24 0.036 275);
+    --border: oklch(0.3 0.045 275);
+    --border-strong: oklch(0.4 0.05 275);
+    --input: oklch(0.3 0.045 275);
+    --accent: oklch(0.28 0.067 280);
+    --accent-foreground: oklch(0.95 0.015 278);
+    --success: oklch(0.8 0.13 162);
+    --success-bg: oklch(0.26 0.04 162);
+    --warning: oklch(0.83 0.14 80);
+    --warning-bg: oklch(0.28 0.035 75);
+    --danger: oklch(0.84 0.14 24);
+    --danger-bg: oklch(0.24 0.05 24);
+    --info: oklch(0.8 0.12 250);
+    --info-bg: oklch(0.28 0.055 250);
+    --diff-added-fg: oklch(0.85 0.14 155);
+    --diff-added-bg: oklch(0.26 0.05 155);
+    --diff-removed-fg: oklch(0.86 0.13 24);
+    --diff-removed-bg: oklch(0.26 0.06 24);
+    --toast-bg: oklch(0.25 0.038 276);
+    --toast-fg: oklch(0.96 0.01 275);
+    --toast-border: oklch(0.36 0.045 276);
+    --chart-1: oklch(0.79 0.13 280);
+    --chart-2: oklch(0.78 0.13 162);
+    --chart-3: oklch(0.82 0.14 80);
+    --chart-4: oklch(0.78 0.12 250);
+    --chart-5: oklch(0.82 0.14 24);
+    --shadow-xs: 0 1px 2px oklch(0 0 0 / 0.2);
+    --shadow-sm: 0 2px 6px oklch(0 0 0 / 0.24);
+    --shadow: 0 3px 16px oklch(0 0 0 / 0.08);
+    --shadow-md: 0 8px 24px oklch(0 0 0 / 0.3);
+    --shadow-lg: 0 16px 40px oklch(0 0 0 / 0.42);
+  }
+}
+
+/* ==========================================================================
+   4. Tailwind v4 @theme Bridge (references semantic vars — zero duplication)
+   ========================================================================== */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-subtle: var(--subtle);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--subtle);
+  --color-muted-foreground: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--danger);
+  --color-destructive-foreground: var(--danger-bg);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --font-sans: var(--font-ui);
+  --font-serif: var(--font-document);
+  --font-mono: var(--font-mono);
+
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: var(--radius);
+  --radius-xl: 0.875rem;
+}
+
+/* ==========================================================================
+   5. Base Layer Resets (layered so Tailwind utilities & CSS Modules work cleanly)
+   ========================================================================== */
+@layer base {
+  * {
+    box-sizing: border-box;
+    border-color: var(--border);
+  }
+
+  body {
+    margin: 0;
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-ui);
+    font-size: var(--text-base);
+    letter-spacing: -0.006em;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  /* Keep Lucide/inline SVG icons inline inside text runs despite Tailwind Preflight */
+  svg {
+    display: inline-block;
+    flex-shrink: 0;
+    vertical-align: middle;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  p {
+    margin: 0;
+  }
+
+  button,
+  input,
+  select,
+  textarea,
+  a,
+  summary {
+    outline-offset: 2px;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--accent);
+    color: var(--foreground);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* Tabular numerals helper for KPIs, currency, dates, and sequences */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

@@ -291,16 +291,21 @@ export function Settings() {
   const tabs = ['Profile', 'Security', 'Notifications', 'Appearance', 'Organization', 'Data & account'];
 
   return (
-    <main className={s.page}>
-      <div className={s.heading}>
-        <div>
-          <h1>Settings</h1>
-          <p>Make Agree2Met your own.</p>
-        </div>
+    <main className="mx-auto w-full min-w-0 max-w-[1200px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="space-y-1">
+        <p className="font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-[var(--primary)]">
+          Configuration
+        </p>
+        <h1 className="text-2xl font-semibold tracking-[-0.025em] text-foreground leading-tight">
+          Settings
+        </h1>
+        <p className="text-[13px] text-muted-foreground">
+          Configure notifications, appearance, reminders, AI controls, and storage policies.
+        </p>
       </div>
 
-      <div className={s.settingsLayout}>
-        <aside className={s.settingsNav}>
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-[210px_1fr]">
+        <aside className="flex flex-row gap-1 overflow-x-auto pb-1 md:flex-col md:overflow-visible md:pb-0">
           {tabs.map((item) => (
             <Button key={item} variant={tab === item ? 'primary' : 'ghost'} onClick={() => setTab(item)}>
               {item}
@@ -308,48 +313,54 @@ export function Settings() {
           ))}
         </aside>
 
-        <section className={s.settingsContent}>
-          <h2>{tab}</h2>
+        <section className="min-w-0 space-y-5 rounded-xl border border-border bg-surface p-5 shadow-[var(--shadow-xs)] sm:p-6">
+          <h2 className="border-b border-border pb-3 text-[16px] font-semibold tracking-[-0.015em] text-foreground">
+            {tab}
+          </h2>
 
           {tab === 'Profile' && (
             <div className={s.stack}>
-              {user ? (
-                <>
-                  <p>Your real profile is managed separately from this demo workspace.</p>
+              {isRealSession ? (
+                <div className="space-y-3 rounded-lg border border-border bg-subtle/40 p-4">
+                  <p className="text-[13px] text-foreground">
+                    Your personal profile, avatar, password, and active sessions are managed on your dedicated account page.
+                  </p>
                   <Link to="/account" className={s.textLink}>
                     Manage your private profile →
                   </Link>
-                </>
-              ) : (
-                <div className={s.notice}>
-                  This is your demo profile. <Link to="/auth">Sign in</Link> to save a private profile to Agree2Met.
                 </div>
+              ) : (
+                <>
+                  <div className={s.notice}>
+                    This is your demo profile. <Link to="/auth">Sign in</Link> to save a private profile to Agree2Met.
+                  </div>
+                  <form
+                    className={s.stack}
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      update((d) => ({ ...d, profile: { name, email } }));
+                      toast('Demo profile saved');
+                    }}
+                  >
+                    <Input
+                      label="Demo display name"
+                      required
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                    />
+                    <Input
+                      label="Demo email address"
+                      type="email"
+                      value={email}
+                      required
+                      onChange={(e) => setEmail(e.target.value)}
+                    />
+                    <Button type="submit" variant="primary" icon={Save}>
+                      Save demo profile
+                    </Button>
+                  </form>
+                </>
               )}
-              <form
-                className={s.stack}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  update((d) => ({ ...d, profile: { name, email } }));
-                  toast('Demo profile saved');
-                }}
-              >
-                <Input
-                  label="Demo display name"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                />
-                <Input
-                  label="Demo email address"
-                  type="email"
-                  value={email}
-                  required
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-                <Button type="submit" variant="primary" icon={Save}>
-                  Save demo profile
-                </Button>
-              </form>
             </div>
           )}
 
@@ -359,7 +370,7 @@ export function Settings() {
                 <Monitor />
                 <div>
                   <h3>Current browser</h3>
-                  <p>{user ? 'Signed-in session' : 'Demo mode · not authenticated'}</p>
+                  <p>{user ? 'Signed-in session' : isServiceReal('auth') ? 'Not signed in' : 'Demo mode · not authenticated'}</p>
                 </div>
                 {user && (
                   <Button icon={LogOut} onClick={logout}>
@@ -573,28 +584,42 @@ export function Settings() {
 
           {tab === 'Organization' && (
             <div className={s.stack}>
-              <form
-                className={s.stack}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  update((d) => ({
-                    ...d,
-                    organization: { ...d.organization, [d.org]: organization },
-                  }));
-                  toast('Organization saved');
-                }}
-              >
-                <Input
-                  label="Organization name"
-                  required
-                  value={organization}
-                  onChange={(e) => setOrganization(e.target.value)}
-                />
-                <Input label="Workspace plan" value={isRealSession ? 'Workspace' : 'Pro · Demo'} readOnly />
-                <Button type="submit" variant="primary" icon={Save}>
-                  Save organization
-                </Button>
-              </form>
+              {isRealSession ? (
+                <div className="space-y-3 rounded-lg border border-border bg-subtle/40 p-4">
+                  <Input
+                    label="Organization name"
+                    value={organization || data.organization?.[data.org] || 'Current Organization'}
+                    readOnly
+                  />
+                  <Input label="Workspace plan" value="Workspace" readOnly />
+                  <p className="text-xs text-muted-foreground">
+                    Organization renaming is read-only until a backend update endpoint is added. No local-only changes are saved.
+                  </p>
+                </div>
+              ) : (
+                <form
+                  className={s.stack}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    update((d) => ({
+                      ...d,
+                      organization: { ...d.organization, [d.org]: organization },
+                    }));
+                    toast('Organization saved (demo)');
+                  }}
+                >
+                  <Input
+                    label="Organization name"
+                    required
+                    value={organization}
+                    onChange={(e) => setOrganization(e.target.value)}
+                  />
+                  <Input label="Workspace plan" value="Pro · Demo" readOnly />
+                  <Button type="submit" variant="primary" icon={Save}>
+                    Save organization
+                  </Button>
+                </form>
+              )}
 
               {isRemReal && (
                 <section className={s.stack} style={{ marginTop: 16 }}>
@@ -674,7 +699,7 @@ export function Settings() {
                         />
                       </div>
                       {isOrgAdmin ? (
-                        <Button type="submit" variant="primary" icon={Bell} disabled={orgDefSaving}>
+                        <Button type="submit" variant="primary" icon={Bell} disabled={orgDefSaving} style={{ width: 'fit-content' }}>
                           {orgDefSaving ? 'Saving…' : 'Save reminder defaults'}
                         </Button>
                       ) : (
@@ -733,7 +758,7 @@ export function Settings() {
                         </label>
                       )}
                       {isOrgAdmin ? (
-                        <Button type="submit" variant="primary" icon={Sparkles} disabled={orgAiSaving}>
+                        <Button type="submit" variant="primary" icon={Sparkles} disabled={orgAiSaving} style={{ width: 'fit-content' }}>
                           {orgAiSaving ? 'Saving…' : 'Save AI settings'}
                         </Button>
                       ) : (
@@ -816,7 +841,7 @@ export function Settings() {
                         }
                       />
                       {isOrgAdmin ? (
-                        <Button type="submit" variant="primary" icon={Save} disabled={storageSaving}>
+                        <Button type="submit" variant="primary" icon={Save} disabled={storageSaving} style={{ width: 'fit-content' }}>
                           {storageSaving ? 'Saving…' : 'Save storage settings'}
                         </Button>
                       ) : (

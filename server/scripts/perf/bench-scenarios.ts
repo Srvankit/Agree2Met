@@ -7,7 +7,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import http from 'node:http';
 import { execSync, spawn } from 'node:child_process';
-import { assertIsolatedTestEnvironment } from '../../src/utils/test-guard.js';
+import { assertIsolatedTestEnvironment } from '../../test-support/test-guard.js';
 
 dotenv.config({ path: path.resolve(process.cwd(), '.env.test') });
 assertIsolatedTestEnvironment('bench-scenarios', {

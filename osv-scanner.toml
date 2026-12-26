@@ -1,0 +1,8 @@
+# OSV-Scanner configuration for Agree2Met
+# Narrow advisory-specific exceptions only; never ignore whole packages or severities.
+# Enforced by ops/ci/check-osv-expiry.mjs in .github/workflows/prod-images.yml.
+
+[[IgnoredVulns]]
+id = "GHSA-mrhx-c7xc-m3w5"
+ignoreUntil = 2027-02-14
+reason = "Zod v3 collection/string memory exhaustion vector is unreachable per ADR-028 (Express 1MB body limit, explicit .max() bounds on all Zod schemas, and server/tests/unit/zod-bounds.test.ts). See TECHNICAL_DECISIONS.md#adr-028-zod-v3-defense-in-depth-against-ghsa-mrhx-c7xc-m3w5-collectionstring-max--body-limit"

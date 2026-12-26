@@ -50,7 +50,7 @@ test.describe.serial('Phase 9 Close-Out Core Real-Browser E2E Flows', () => {
     await expect(page.getByLabel('Email address')).toHaveValue(uniqueEmail);
     await page.getByRole('button', { name: 'Sign in' }).click();
 
-    await page.waitForURL('**/');
+    await page.waitForURL('**/app');
     await expect(page.getByText(/Good morning|Connected to live workspace engine/i).first()).toBeVisible();
     await page.screenshot({ path: 'e2e/artifacts/flow-a-dashboard.png', fullPage: true });
   });
@@ -67,7 +67,7 @@ test.describe.serial('Phase 9 Close-Out Core Real-Browser E2E Flows', () => {
     await page.getByLabel('Email address').fill('alex@agree2met.com');
     await page.getByLabel('Password', { exact: true }).fill('Demo@1234');
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await page.waitForURL('**/');
+    await page.waitForURL('**/app');
     await page.waitForLoadState('networkidle');
 
     const s1Email = `e2e-s1-${Date.now()}@example.com`;
@@ -120,7 +120,8 @@ test.describe.serial('Phase 9 Close-Out Core Real-Browser E2E Flows', () => {
       try {
         await sPage.goto(`http://localhost:5173/sign#${linkMatch![1]}`);
         await sPage.waitForLoadState('networkidle');
-        await expect(sPage.getByRole('heading', { name: 'Electronic consent', level: 1 })).toBeVisible();
+        await expect(sPage.getByText(/Electronic consent/i).first()).toBeVisible();
+        await expect(sPage.getByRole('heading', { level: 1 })).toBeVisible();
         await sPage.locator('input[type="checkbox"]').check();
         await sPage.getByRole('button', { name: /Review document/i }).click();
         await sPage.getByRole('button', { name: /Continue to signature/i }).click();
@@ -163,7 +164,7 @@ test.describe.serial('Phase 9 Close-Out Core Real-Browser E2E Flows', () => {
     await page.waitForLoadState('networkidle');
     await page.getByRole('button', { name: 'Open notifications' }).click();
     await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
-    const markReadBtns = page.getByRole('button', { name: 'Mark read' });
+    const markReadBtns = page.getByRole('button', { name: /^Mark .* as read$/i });
     const countBefore = await markReadBtns.count();
     expect(countBefore).toBeGreaterThanOrEqual(1);
     await markReadBtns.first().click();
@@ -179,7 +180,7 @@ test.describe.serial('Phase 9 Close-Out Core Real-Browser E2E Flows', () => {
     await page.getByLabel('Email address').fill('alex@agree2met.com');
     await page.getByLabel('Password', { exact: true }).fill('Demo@1234');
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await page.waitForURL('**/');
+    await page.waitForURL('**/app');
     await page.waitForLoadState('networkidle');
 
     // Enable AI as OWNER in Settings -> Organization
@@ -237,7 +238,7 @@ test.describe.serial('Phase 9 Close-Out Core Real-Browser E2E Flows', () => {
     await page.getByLabel('Email address').fill('alex@agree2met.com');
     await page.getByLabel('Password', { exact: true }).fill('Demo@1234');
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await page.waitForURL('**/');
+    await page.waitForURL('**/app');
     await page.waitForLoadState('networkidle');
 
     const agTitle = `E2E Phase 10 Docs Agreement ${Date.now()}`;
@@ -325,7 +326,7 @@ test.describe.serial('Phase 9 Close-Out Core Real-Browser E2E Flows', () => {
     await page.waitForLoadState('networkidle');
     await expect(page.getByRole('progressbar')).toBeVisible();
     await page.getByLabel('Filter document type').selectOption('ATTACHMENT');
-    await expect(page.getByText(attName)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('table').getByText(attName)).toBeVisible({ timeout: 10_000 });
     await page.screenshot({ path: 'e2e/artifacts/flow-e-documents-library.png', fullPage: true });
   });
 });

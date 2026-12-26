@@ -1,0 +1,162 @@
+name: Linux Lighthouse Performance Benchmark
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+    inputs:
+      runs_mobile:
+        description: 'Sequential mobile Lighthouse runs per route'
+        required: false
+        default: '5'
+      runs_desktop:
+        description: 'Sequential desktop Lighthouse runs per route'
+        required: false
+        default: '3'
+
+concurrency:
+  group: linux-perf-benchmark-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  linux-lighthouse-benchmark:
+    name: Benchmark 8 Primary Routes (Linux, Chromium, Isolated Test DB)
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' &&
+       github.head_ref == 'release/rc4-acceptance' &&
+       github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:16-alpine
+        credentials:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+        env:
+          POSTGRES_USER: agree2met
+          POSTGRES_PASSWORD: agree2met_dev_pass
+          POSTGRES_DB: agree2met_test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd="pg_isready -U agree2met -d agree2met_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+      redis:
+        image: redis:7-alpine
+        credentials:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
+
+      storage:
+        image: zenko/cloudserver:latest
+        credentials:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+        env:
+          SCALITY_ACCESS_KEY_ID: minioadmin
+          SCALITY_SECRET_ACCESS_KEY: minioadmin
+          REMOTE_MANAGEMENT_DISABLE: '1'
+        ports:
+          - 9000:8000
+
+      mailpit:
+        image: axllent/mailpit:latest
+        credentials:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+        env:
+          MP_SMTP_AUTH_ACCEPT_ANY: '1'
+          MP_SMTP_AUTH_ALLOW_INSECURE: '1'
+        ports:
+          - 1025:1025
+          - 8025:8025
+
+    env:
+      NODE_ENV: test
+      PORT: '5000'
+      CLIENT_URL: http://localhost:3100
+      DATABASE_URL: postgresql://agree2met:agree2met_dev_pass@localhost:5433/agree2met_test?schema=public
+      REDIS_URL: redis://localhost:6379/1
+      REDIS_KEY_PREFIX: agree2met_test
+      STORAGE_ENDPOINT: localhost
+      STORAGE_PORT: '9000'
+      STORAGE_USE_SSL: 'false'
+      STORAGE_ACCESS_KEY: minioadmin
+      STORAGE_SECRET_KEY: minioadmin
+      STORAGE_BUCKET: agree2met-test
+      STORAGE_REGION: us-east-1
+      SMTP_HOST: localhost
+      SMTP_PORT: '1025'
+      SMTP_SECURE: 'false'
+      JWT_ACCESS_SECRET: agree2met_ci_test_only_access_secret_minimum_32_characters
+      JWT_REFRESH_SECRET: agree2met_ci_test_only_refresh_secret_minimum_32_characters
+      AI_PROVIDER: fake
+      AI_MODEL: fake-ci-model
+      SCANNER_MODE: skipped
+      PDF_ALLOW_NO_SANDBOX: 'true'
+      REGISTRATION_MODE: open
+      OPS_TOKEN: agree2met_ci_test_only_ops_token_minimum_32_characters
+      RATE_LIMIT_MAX: '5000'
+      VITE_APP_MODE: real
+      VITE_API_BASE_URL: http://localhost:5000/api/v1
+      LH_RUNS_MOBILE: ${{ github.event_name == 'workflow_dispatch' && (github.event.inputs.runs_mobile || '5') || '5' }}
+      LH_RUNS_DESKTOP: ${{ github.event_name == 'workflow_dispatch' && (github.event.inputs.runs_desktop || '3') || '3' }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+            client/package-lock.json
+
+      - name: Install dependencies & Playwright Chromium
+        run: |
+          npm ci
+          npm ci --prefix server
+          npm ci --prefix client
+          npm --prefix server run prisma:generate
+          npx playwright install --with-deps chromium
+
+      - name: Build client & server production bundles and check deterministic budgets
+        run: |
+          npm --prefix server run build
+          NODE_ENV=production npm --prefix client run build
+          node ops/verify-client-prod-bundle.mjs client/dist
+          node client/scripts/check-perf-budgets.mjs
+
+      - name: Prepare isolated synthetic test database
+        run: npm --prefix server run test:prepare
+
+      - name: Run sequential Lighthouse benchmarks across all 8 primary routes
+        run: node ops/perf/run-rc4-benchmark.mjs --out ops/perf/rc4-results
+
+      - name: Upload raw Lighthouse JSON, HTML & summary artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-lighthouse-rc4
+          path: ops/perf/rc4-results
+          retention-days: 30

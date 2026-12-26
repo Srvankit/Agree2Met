@@ -11,6 +11,9 @@ jobs:
     services:
       postgres:
         image: postgres:16-alpine
+        credentials:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
         env:
           POSTGRES_USER: agree2met
           POSTGRES_PASSWORD: agree2met_dev_pass
@@ -25,6 +28,9 @@ jobs:
 
       redis:
         image: redis:7-alpine
+        credentials:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
         ports:
           - 6379:6379
         options: >-
@@ -35,6 +41,9 @@ jobs:
 
       storage:
         image: zenko/cloudserver:latest
+        credentials:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
         env:
           SCALITY_ACCESS_KEY_ID: minioadmin
           SCALITY_SECRET_ACCESS_KEY: minioadmin
@@ -44,6 +53,9 @@ jobs:
 
       mailpit:
         image: axllent/mailpit:latest
+        credentials:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
         env:
           MP_SMTP_AUTH_ACCEPT_ANY: '1'
           MP_SMTP_AUTH_ALLOW_INSECURE: '1'
@@ -74,6 +86,9 @@ jobs:
       AI_MODEL: fake-ci-model
       SCANNER_MODE: skipped
       PDF_ALLOW_NO_SANDBOX: 'true'
+      REGISTRATION_MODE: open
+      OPS_TOKEN: agree2met_ci_test_only_ops_token_minimum_32_characters
+      VITE_APP_MODE: real
 
     steps:
       - uses: actions/checkout@v4

@@ -1,0 +1,149 @@
+# CI-only overlay for docker-compose.prod.yml
+# Adds strictly internal mock S3 (Zenko CloudServer), Mailpit SMTP sink, and egress trap server.
+# Zero host ports are added; Caddy on 80/443 remains the sole host-published entrypoint.
+
+services:
+  local-s3:
+    image: zenko/cloudserver:latest
+    restart: unless-stopped
+    environment:
+      SCALITY_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY:?STORAGE_ACCESS_KEY is required}
+      SCALITY_SECRET_ACCESS_KEY: ${STORAGE_SECRET_KEY:?STORAGE_SECRET_KEY is required}
+      ENDPOINT: local-s3,${S3_DOMAIN:-s3.agree2met.localhost}
+      REMOTE_MANAGEMENT_DISABLE: "1"
+      S3DATA: mem
+    networks:
+      - internal_net
+      - proxy_net
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "require('node:net').connect(8000,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+    networks:
+      - internal_net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8025/api/v1/info >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  net-trap:
+    image: ${NODE_IMAGE:-node:24-slim}
+    restart: unless-stopped
+    command:
+      - node
+      - -e
+      - |
+        const http = require('node:http');
+        const hits = [];
+        const server = http.createServer((req, res) => {
+          if (req.url === '/count') {
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ count: hits.length, hits }));
+            return;
+          }
+          if (req.method === 'POST' && req.url === '/reset') {
+            hits.length = 0;
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ ok: true }));
+            return;
+          }
+          hits.push({ method: req.method, url: req.url, time: new Date().toISOString() });
+          res.writeHead(200, { 'Content-Type': 'text/plain' });
+          res.end('trap-recorded');
+        });
+        server.listen(8765, '0.0.0.0');
+    networks:
+      - internal_net
+      - egress_net
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:8765/count').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    environment:
+      OPS_TOKEN: ${OPS_TOKEN:?OPS_TOKEN is required}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      clamav:
+        condition: service_healthy
+        required: false
+      local-s3:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  pdf-worker:
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      local-s3:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+      net-trap:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  email-worker:
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  cron-worker:
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  client:
+    build:
+      args:
+        VITE_APP_MODE: "real"
+
+  caddy:
+    command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile.ci", "--adapter", "caddyfile"]
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile.prod:ro
+      - ./ops/ci/Caddyfile.ci:/etc/caddy/Caddyfile.ci:ro

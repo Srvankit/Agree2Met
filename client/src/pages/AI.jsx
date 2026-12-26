@@ -120,7 +120,7 @@ export function AI({ compact = false, onCloseDrawer = null }) {
       ]);
       setOrgAiSettings(settingsRes);
       setConversations(convRes?.items || []);
-      setAgreementsList(agRes?.agreements || agRes?.items || []);
+      setAgreementsList(agRes?.agreements || agRes?.items || agRes?.data || []);
     } finally {
       setSettingsLoading(false);
       setConvLoading(false);
@@ -410,9 +410,9 @@ export function AI({ compact = false, onCloseDrawer = null }) {
 
   if (!isAiReal) {
     return (
-      <div className={compact ? s.stack : s.aiLayout}>
+      <div className={compact ? 'space-y-4' : 'grid grid-cols-1 gap-5 lg:grid-cols-[260px_1fr]'}>
         {!compact && (
-          <aside className={s.aiHistory}>
+          <aside className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 shadow-[var(--shadow-xs)] lg:min-h-[540px]">
             <Button
               icon={Plus}
               onClick={() => {
@@ -422,20 +422,46 @@ export function AI({ compact = false, onCloseDrawer = null }) {
             >
               New conversation
             </Button>
-            <span className={s.eyebrow}>Recent conversations</span>
-            {data.conversations.map((c) => (
-              <Button variant="ghost" icon={MessageSquare} key={c.id} onClick={() => setConversation(c.id)}>
-                {c.title}
-              </Button>
-            ))}
+            <span className="mt-1 font-mono text-[10px] font-semibold uppercase tracking-[0.09em] text-muted-foreground">
+              Recent conversations
+            </span>
+            <div className="flex flex-col gap-1">
+              {data.conversations.map((c) => (
+                <Button variant="ghost" icon={MessageSquare} key={c.id} onClick={() => setConversation(c.id)}>
+                  {c.title}
+                </Button>
+              ))}
+            </div>
           </aside>
         )}
-        <div className={s.aiBody}>
+        <div className="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-surface p-5 shadow-[var(--shadow-xs)] sm:p-6">
           {!mockMessages.length && (
-            <div className={s.aiWelcome}>
-              <Sparkles size={34} />
-              <h2>A little clarity goes a long way.</h2>
-              <p>What would you like to work on?</p>
+            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-subtle/40 px-6 py-10 text-center">
+              <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--accent)] text-[var(--primary)]">
+                <Sparkles size={22} />
+              </div>
+              <h2 className="text-[17px] font-semibold tracking-[-0.02em] text-foreground">
+                A little clarity goes a long way.
+              </h2>
+              <p className="mt-1 max-w-md text-[13px] text-muted-foreground">
+                Choose a mode and ask about a clause, or click a starter prompt to populate the composer.
+              </p>
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                {[
+                  'Draft a mutual confidentiality clause',
+                  'Explain a 30-day termination notice term',
+                  'Review payment milestone obligations',
+                ].map((suggestion) => (
+                  <button
+                    key={suggestion}
+                    type="button"
+                    onClick={() => setPrompt(suggestion)}
+                    className="rounded-full border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-[var(--primary)]/50 hover:bg-[var(--accent)]/50"
+                  >
+                    {suggestion}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
           <Select
@@ -492,18 +518,22 @@ export function AI({ compact = false, onCloseDrawer = null }) {
     );
   }
 
+  const providerConfigured = orgAiSettings ? orgAiSettings.providerConfigured !== false : true;
   const aiEnabled = orgAiSettings ? orgAiSettings.aiEnabled : true;
+  const aiUsable = providerConfigured && aiEnabled;
   const activeModeKey = MODE_LABEL_TO_KEY[mode] || 'chat';
   const disclaimerText = orgAiSettings?.disclaimer || aiDisclaimer;
 
   return (
-    <div className={compact ? s.stack : s.aiLayout}>
+    <div className={compact ? 'space-y-4' : 'grid grid-cols-1 gap-5 lg:grid-cols-[290px_1fr]'}>
       {!compact && (
-        <aside className={s.aiHistory}>
+        <aside className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 shadow-[var(--shadow-xs)] lg:min-h-[580px]">
           <Button icon={Plus} onClick={handleNewConversation}>
             New conversation
           </Button>
-          <span className={s.eyebrow}>Recent conversations</span>
+          <span className="mt-1 font-mono text-[10px] font-semibold uppercase tracking-[0.09em] text-muted-foreground">
+            Recent conversations
+          </span>
           {convLoading ? (
             <Skeleton />
           ) : conversations.length === 0 ? (
@@ -570,7 +600,7 @@ export function AI({ compact = false, onCloseDrawer = null }) {
         </aside>
       )}
 
-      <div className={s.aiBody}>
+      <div className="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-surface p-5 shadow-[var(--shadow-xs)] sm:p-6">
         <div
           aria-live="polite"
           aria-atomic="true"
@@ -579,7 +609,24 @@ export function AI({ compact = false, onCloseDrawer = null }) {
           {liveStatus}
         </div>
 
-        {!settingsLoading && !aiEnabled && (
+        {!settingsLoading && !providerConfigured && (
+          <div
+            className={s.notice}
+            role="alert"
+            data-testid="ai-not-configured-banner"
+            style={{ borderColor: 'var(--border)', background: 'var(--surface-2)', color: 'var(--foreground)' }}
+          >
+            <Ban size={18} />
+            <div style={{ flex: 1 }}>
+              <strong>AI Assistant is not configured on this server.</strong>
+              <p className={s.muted} style={{ marginTop: 4 }}>
+                No external AI provider is configured (AI_PROVIDER=off). AI generation requests are disabled.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {!settingsLoading && providerConfigured && !aiEnabled && (
           <div className={s.notice} role="alert" style={{ borderColor: 'var(--warning)', background: 'var(--warning-bg)', color: 'var(--foreground)' }}>
             <ShieldAlert size={18} />
             <div style={{ flex: 1 }}>
@@ -600,11 +647,38 @@ export function AI({ compact = false, onCloseDrawer = null }) {
           </div>
         )}
 
-        {!realMessages.length && aiEnabled && (
-          <div className={s.aiWelcome}>
-            <Sparkles size={34} />
-            <h2>Agree2Met AI Assistant</h2>
-            <p>Draft clauses, review risks against category checklists, explain language, or summarize terms.</p>
+        {!realMessages.length && aiUsable && (
+          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-subtle/40 px-6 py-10 text-center">
+            <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--accent)] text-[var(--primary)]">
+              <Sparkles size={22} />
+            </div>
+            <h2 className="text-[17px] font-semibold tracking-[-0.02em] text-foreground">
+              Agree2Met AI Assistant
+            </h2>
+            <p className="mt-1 max-w-md text-[13px] text-muted-foreground">
+              Draft clauses, review risks against category checklists, explain language, or summarize terms.
+            </p>
+            {orgAiSettings?.limits && (
+              <p className="mt-3 rounded-full border border-border bg-surface px-3 py-1 font-mono text-[11px] text-muted-foreground tabular-nums">
+                Org limits: {orgAiSettings.limits.userPerHour}/hr per user · {orgAiSettings.limits.orgPerDay}/day per org
+              </p>
+            )}
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              {[
+                'Draft a limitation of liability clause',
+                'Summarize key payment & termination obligations',
+                'Identify ambiguous deliverables or missing terms',
+              ].map((suggestion) => (
+                <button
+                  key={suggestion}
+                  type="button"
+                  onClick={() => setPrompt(suggestion)}
+                  className="rounded-full border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-[var(--primary)]/50 hover:bg-[var(--accent)]/50"
+                >
+                  {suggestion}
+                </button>
+              ))}
+            </div>
           </div>
         )}
 
@@ -891,7 +965,7 @@ export function AI({ compact = false, onCloseDrawer = null }) {
                   ? 'Optional focus instructions for agreement summary…'
                   : 'Ask about a clause or agreement…'
             }
-            disabled={!aiEnabled}
+            disabled={!aiUsable}
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
           />
@@ -907,7 +981,7 @@ export function AI({ compact = false, onCloseDrawer = null }) {
               icon={Send}
               disabled={
                 busy ||
-                !aiEnabled ||
+                !aiUsable ||
                 (activeModeKey === 'draft-clause' && !canInsertClause)
               }
             >
