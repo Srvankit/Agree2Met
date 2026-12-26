@@ -582,16 +582,24 @@ jobs:
           $COMPOSE exec -T pdf-worker sh -c 'env | grep -E "PDF_ALLOW_NO_SANDBOX|WORKER_ROLE"'
 
           mkdir -p ci-diagnostics
+          PG_USER="$(grep -E '^POSTGRES_USER=' .env.production | cut -d= -f2-)"
+          PG_PASS="$(grep -E '^POSTGRES_PASSWORD=' .env.production | cut -d= -f2-)"
+          PG_DB="$(grep -E '^POSTGRES_DB=' .env.production | cut -d= -f2-)"
+          RD_PASS="$(grep -E '^REDIS_PASSWORD=' .env.production | cut -d= -f2-)"
+          echo "::add-mask::${PG_PASS}"
+          echo "::add-mask::${RD_PASS}"
           docker run --rm \
             --network "${INTERNAL_NET}" \
             --env-file .env.production \
+            -e DATABASE_URL="postgresql://${PG_USER}:${PG_PASS}@postgres:5432/${PG_DB}?schema=public" \
+            -e REDIS_URL="redis://:${RD_PASS}@redis:6379/0" \
             -e INITIAL_OWNER_EMAIL="${INITIAL_OWNER_EMAIL}" \
             -e PDF_PROOF_OUT=/ci-out/pdf-proof.json \
             -v "${PWD}/server:/app/server:ro" \
             -v "${PWD}/ops/ci:/ci-ops:ro" \
             -v "${PWD}/ci-diagnostics:/ci-out" \
             node:24-slim \
-            /ci-ops/verify-pdf-queue.mjs
+            sh -c 'apt-get update -qq && apt-get install -y -qq --no-install-recommends openssl >/dev/null && exec node /ci-ops/verify-pdf-queue.mjs'
 
       - name: Run Playwright Real-Browser Production Smoke (HTTPS, Cookies, CSP=0, Signing, Attachments, AI off, Notifications)
         shell: bash
