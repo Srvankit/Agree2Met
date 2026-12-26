@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { apiClient, ApiError } from '../services/api';
+import { apiClient, ApiError, hasSessionCookieHint, resetSessionExpiredFlag } from '../services/api';
 
 describe('apiClient', () => {
   const originalFetch = global.fetch;
@@ -181,5 +181,153 @@ describe('apiClient', () => {
     expect(global.fetch).toHaveBeenCalledTimes(1);
     const fetchedUrls = (global.fetch as any).mock.calls.map((c: any[]) => String(c[0]));
     expect(fetchedUrls.some((u: string) => u.includes('/auth/refresh-token'))).toBe(false);
+  });
+
+  it('hasSessionCookieHint reflects csrf_token cookie presence accurately', () => {
+    document.cookie = 'csrf_token=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
+    expect(hasSessionCookieHint()).toBe(false);
+    document.cookie = 'csrf_token=abc123; path=/';
+    expect(hasSessionCookieHint()).toBe(true);
+  });
+
+  it('does not trigger /auth/refresh-token on anonymous /auth/me or auth/logout endpoints', async () => {
+    document.cookie = 'csrf_token=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 401,
+      headers: new Headers(),
+      json: async () => ({ error: { message: 'Authentication required', code: 'UNAUTHORIZED' } }),
+    } as any);
+
+    await expect(apiClient.get('/auth/me')).rejects.toThrow(ApiError);
+    await expect(apiClient.post('/auth/logout')).rejects.toThrow(ApiError);
+    await expect(apiClient.post('/auth/login', { email: 'a@b.com', password: 'pw' })).rejects.toThrow(ApiError);
+    await expect(apiClient.post('/auth/register', { email: 'a@b.com' })).rejects.toThrow(ApiError);
+    await expect(apiClient.post('/auth/forgot-password', { email: 'a@b.com' })).rejects.toThrow(ApiError);
+    await expect(apiClient.post('/auth/reset-password', { token: 't', password: 'pw' })).rejects.toThrow(ApiError);
+    await expect(apiClient.post('/auth/verify-email', { token: 't' })).rejects.toThrow(ApiError);
+    await expect(apiClient.get('/auth/registration-mode')).rejects.toThrow(ApiError);
+
+    const fetchedUrls = (global.fetch as any).mock.calls.map((c: any[]) => String(c[0]));
+    expect(fetchedUrls.some((u: string) => u.includes('/auth/refresh-token'))).toBe(false);
+  });
+
+  it('shares a single /auth/refresh-token across concurrent authenticated 401 requests', async () => {
+    resetSessionExpiredFlag();
+    let refreshCalls = 0;
+    const seen = new Map<string, number>();
+
+    global.fetch = vi.fn().mockImplementation((url) => {
+      const u = String(url);
+      if (u.includes('/auth/refresh-token')) {
+        refreshCalls += 1;
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          json: async () => ({ success: true }),
+        });
+      }
+      const prev = seen.get(u) || 0;
+      seen.set(u, prev + 1);
+      if (prev === 0) {
+        return Promise.resolve({
+          ok: false,
+          status: 401,
+          headers: new Headers(),
+          json: async () => ({ error: { message: 'Token expired', code: 'UNAUTHORIZED' } }),
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        headers: new Headers(),
+        json: async () => ({ success: true, data: { url: u } }),
+      });
+    });
+
+    const [a, b] = await Promise.all([
+      apiClient.get('/users/profile'),
+      apiClient.get('/organizations'),
+    ]);
+
+    expect(a.data.url).toContain('/users/profile');
+    expect(b.data.url).toContain('/organizations');
+    expect(refreshCalls).toBe(1);
+  });
+
+  it('does not refresh or dispatch session-expired on 403 authorization failures', async () => {
+    resetSessionExpiredFlag();
+    const expiredSpy = vi.fn();
+    window.addEventListener('agree2met:session-expired', expiredSpy);
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 403,
+      headers: new Headers(),
+      json: async () => ({ error: { message: 'Forbidden', code: 'FORBIDDEN' } }),
+    } as any);
+
+    try {
+      await expect(apiClient.get('/agreements/restricted')).rejects.toMatchObject({ statusCode: 403 });
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+      expect(expiredSpy).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener('agree2met:session-expired', expiredSpy);
+    }
+  });
+
+  it('does not dispatch session-expired when refresh fails due to a transient network error', async () => {
+    resetSessionExpiredFlag();
+    const expiredSpy = vi.fn();
+    window.addEventListener('agree2met:session-expired', expiredSpy);
+    global.fetch = vi.fn().mockImplementation((url) => {
+      if (String(url).includes('/auth/refresh-token')) {
+        return Promise.reject(new TypeError('Failed to fetch'));
+      }
+      return Promise.resolve({
+        ok: false,
+        status: 401,
+        headers: new Headers(),
+        json: async () => ({ error: { message: 'Token expired', code: 'UNAUTHORIZED' } }),
+      });
+    });
+
+    try {
+      await expect(apiClient.get('/users/profile')).rejects.toThrow(ApiError);
+      expect(expiredSpy).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener('agree2met:session-expired', expiredSpy);
+    }
+  });
+
+  it('dispatches session-expired once when refresh definitively returns 401', async () => {
+    resetSessionExpiredFlag();
+    const expiredSpy = vi.fn();
+    window.addEventListener('agree2met:session-expired', expiredSpy);
+    global.fetch = vi.fn().mockImplementation((url) => {
+      if (String(url).includes('/auth/refresh-token')) {
+        return Promise.resolve({
+          ok: false,
+          status: 401,
+          headers: new Headers(),
+          json: async () => ({ error: { message: 'Refresh expired', code: 'TOKEN_EXPIRED' } }),
+        });
+      }
+      return Promise.resolve({
+        ok: false,
+        status: 401,
+        headers: new Headers(),
+        json: async () => ({ error: { message: 'Token expired', code: 'UNAUTHORIZED' } }),
+      });
+    });
+
+    try {
+      await expect(apiClient.get('/users/profile')).rejects.toThrow(ApiError);
+      await expect(apiClient.get('/organizations')).rejects.toThrow(ApiError);
+      expect(expiredSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener('agree2met:session-expired', expiredSpy);
+      resetSessionExpiredFlag();
+    }
   });
 });

@@ -1,5 +1,5 @@
 import { load, persist } from './mock/mockStore';
-import { apiClient } from './api';
+import { apiClient, hasSessionCookieHint } from './api';
 import { isServiceReal } from './serviceMode';
 
 export type RegistrationMode = 'open' | 'invite-only' | 'closed';
@@ -47,6 +47,10 @@ export const authService = {
         email: state.profile.email || 'alex@agree2met.com',
         role: state.demoRole || 'Owner',
       };
+    }
+
+    if (typeof document !== 'undefined' && !hasSessionCookieHint()) {
+      return null;
     }
 
     try {

@@ -38,6 +38,7 @@ export function WorkspaceProvider({ children, skipSessionBootstrap = false }) {
   });
   const [ready, setReady] = useState(false);
   const [sessionChecked, setSessionChecked] = useState(false);
+  const [authStatus, setAuthStatus] = useState('idle');
   const [loggingOut, setLoggingOut] = useState(false);
   const [sessionExpired, setSessionExpired] = useState(false);
   const [error, setError] = useState('');
@@ -54,6 +55,7 @@ export function WorkspaceProvider({ children, skipSessionBootstrap = false }) {
   const navigate = useNavigate();
   const currentData = useRef(data);
   const sessionBootstrapPromiseRef = useRef(null);
+  const sessionEpochRef = useRef(0);
 
   const applySessionToWorkspace = useCallback((session) => {
     setProfile({
@@ -126,22 +128,30 @@ export function WorkspaceProvider({ children, skipSessionBootstrap = false }) {
   useEffect(() => {
     if (skipSessionBootstrap || sessionChecked) return undefined;
     let active = true;
+    const epoch = sessionEpochRef.current;
+    setAuthStatus('checking');
     if (!sessionBootstrapPromiseRef.current) {
       // Resolve session cookie (real mode) or mock session (demo mode); missing/expired cookie => logged out
       sessionBootstrapPromiseRef.current = authService.getSession().catch(() => null);
     }
     sessionBootstrapPromiseRef.current
       .then((session) => {
-        if (!active) return;
+        if (!active || epoch !== sessionEpochRef.current) return;
         if (session) {
           applySessionToWorkspace(session);
+          setAuthStatus('authenticated');
         } else if (isRealMode() || isServiceReal('auth')) {
           setUser(null);
           setProfile(null);
+          setAuthStatus('anonymous');
+        } else {
+          setAuthStatus('anonymous');
         }
       })
       .finally(() => {
-        if (active) setSessionChecked(true);
+        if (active && epoch === sessionEpochRef.current) {
+          setSessionChecked(true);
+        }
       });
 
     return () => {
@@ -177,7 +187,11 @@ export function WorkspaceProvider({ children, skipSessionBootstrap = false }) {
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
     const onSessionExpired = () => {
+      sessionEpochRef.current += 1;
+      sessionBootstrapPromiseRef.current = null;
       setSessionExpired(true);
+      setAuthStatus('expired');
+      setSessionChecked(true);
       setUser(null);
       setProfile(null);
       query.clear();
@@ -219,13 +233,17 @@ export function WorkspaceProvider({ children, skipSessionBootstrap = false }) {
   }
 
   async function login(email, password) {
+    sessionEpochRef.current += 1;
+    sessionBootstrapPromiseRef.current = null;
     setLoggingOut(false);
     setSessionExpired(false);
+    setAuthStatus('checking');
     resetSessionExpiredFlag();
     const res = await authService.login(email, password);
     const session = await authService.getSession().catch(() => null);
     const activeUser = session || res.user;
     applySessionToWorkspace(activeUser);
+    setAuthStatus('authenticated');
     setSessionChecked(true);
     setToast('Signed in successfully');
     return activeUser;
@@ -261,7 +279,10 @@ export function WorkspaceProvider({ children, skipSessionBootstrap = false }) {
   }
 
   async function logout() {
+    sessionEpochRef.current += 1;
+    sessionBootstrapPromiseRef.current = null;
     setLoggingOut(true);
+    setAuthStatus('logging-out');
     setSessionExpired(false);
     resetSessionExpiredFlag();
     await query.cancelQueries();
@@ -280,6 +301,7 @@ export function WorkspaceProvider({ children, skipSessionBootstrap = false }) {
     }
     setUser(null);
     setProfile(null);
+    setAuthStatus('anonymous');
     setSessionChecked(true);
     await navigate({ to: '/', replace: true });
     setLoggingOut(false);
@@ -333,6 +355,7 @@ export function WorkspaceProvider({ children, skipSessionBootstrap = false }) {
         update,
         ready,
         sessionChecked,
+        authStatus,
         loggingOut,
         sessionExpired,
         error,
