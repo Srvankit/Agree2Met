@@ -1,4 +1,4 @@
-/* Agree2Met Frontend 2.0 — Precision Legal Workspace Design System Foundation */
+/* Agree2Met Design System Foundation — Official Brand Identity v1.0 */
 @import '@fontsource-variable/inter';
 
 /* JetBrains Mono — WOFF2 only (latin + latin-ext), no legacy .woff assets */
@@ -48,26 +48,37 @@
 :root {
   color-scheme: light;
 
-  /* Core Brand & Accent (refined violet-indigo, ~279° OKLCH) */
-  --primary: oklch(0.49 0.22 279);
-  --primary-foreground: oklch(1 0 0);
-  --primary-solid: oklch(0.49 0.21 279);
-  --primary-solid-hover: oklch(0.44 0.22 279);
-  --primary-solid-foreground: oklch(1 0 0);
-  --ring: oklch(0.49 0.22 279);
+  /* Official Agree2Met Brand Primitives (canonical reference values) */
+  --a2m-brand-navy: #132A49;
+  --a2m-brand-teal: #13B8A4;
+  --a2m-brand-midnight: #091A32;
+  --a2m-brand-paper: #F4F8FB;
+  --a2m-brand-white: #FFFFFF;
+  --a2m-brand-ink: #101010;
+  --brand-highlight: #13B8A4;
 
-  /* Neutral Surfaces & Text (cool slate) */
-  --background: oklch(0.975 0.006 275);
-  --foreground: oklch(0.19 0.035 273);
-  --surface: oklch(1 0 0);
-  --surface-elevated: oklch(1 0 0);
-  --subtle: oklch(0.965 0.009 278);
-  --muted: oklch(0.43 0.028 273);
-  --accent: oklch(0.953 0.024 280);
-  --accent-foreground: oklch(0.19 0.035 273);
-  --border: oklch(0.918 0.014 275);
-  --border-strong: oklch(0.84 0.02 275);
-  --input: oklch(0.918 0.014 275);
+  /* Core Brand & Accent — Agreement Navy actions + Accessible Teal text/links (WCAG AA) */
+  --primary: #066B60;
+  --primary-foreground: #FFFFFF;
+  --primary-solid: #132A49;
+  --primary-solid-hover: #091A32;
+  --primary-solid-foreground: #FFFFFF;
+  --link: #066B60;
+  --ring: #087D70;
+
+  /* Neutral Surfaces & Text (Paper / Navy palette) */
+  --background: #F4F8FB;
+  --foreground: #132A49;
+  --surface: #FFFFFF;
+  --surface-elevated: #FFFFFF;
+  --subtle: #EAF0F5;
+  --muted: #50627A;
+  --accent: #E2F3F0;
+  --accent-foreground: #132A49;
+  --border: #D5DFEA;
+  --border-strong: #788BA0;
+  --control-border: #788BA0;
+  --input: #D5DFEA;
 
   /* shadcn/ui semantic aliases (mapped directly to Agree2Met tokens — no duplication) */
   --card: var(--surface);
@@ -80,16 +91,16 @@
   --destructive: var(--danger);
   --destructive-foreground: var(--danger-bg);
 
-  /* Semantic Feedback */
-  --success: oklch(0.42 0.14 162);
-  --success-bg: oklch(0.964 0.027 160);
-  --warning: oklch(0.44 0.15 72);
-  --warning-bg: oklch(0.974 0.033 84);
-  --danger: oklch(0.48 0.19 26);
-  --danger-bg: oklch(0.974 0.018 25);
-  --info: oklch(0.44 0.16 250);
-  --info-bg: oklch(0.965 0.022 250);
-  --rose: oklch(0.63 0.17 340);
+  /* Semantic Feedback (Agree2Met Brand Kit v1.0 WCAG AA pairs) */
+  --success: #1A684C;
+  --success-bg: #E7F7EF;
+  --warning: #875A13;
+  --warning-bg: #FFF5D6;
+  --danger: #B42318;
+  --danger-bg: #FFF1F0;
+  --info: #2558A3;
+  --info-bg: #EDF4FF;
+  --rose: #B42318;
 
   /* Agreement Lifecycle Status Tokens */
   --status-draft-fg: var(--muted);
@@ -112,22 +123,22 @@
   --status-expired-bg: var(--danger-bg);
 
   /* Version Diff Highlight Tokens (WCAG AA compliant in both themes) */
-  --diff-added-fg: oklch(0.32 0.12 155);
-  --diff-added-bg: oklch(0.95 0.055 155);
-  --diff-removed-fg: oklch(0.38 0.17 25);
-  --diff-removed-bg: oklch(0.95 0.045 25);
+  --diff-added-fg: #145A40;
+  --diff-added-bg: #E2F5EC;
+  --diff-removed-fg: #9B1C1C;
+  --diff-removed-bg: #FDECEC;
 
   /* Toast Surface Tokens (WCAG AA compliant close button & body) */
-  --toast-bg: oklch(0.2 0.03 274);
-  --toast-fg: oklch(0.98 0.005 275);
-  --toast-border: oklch(0.3 0.035 274);
+  --toast-bg: #132A49;
+  --toast-fg: #F4F8FB;
+  --toast-border: #344C67;
 
-  /* Chart Palette */
-  --chart-1: oklch(0.49 0.22 279);
-  --chart-2: oklch(0.48 0.15 162);
-  --chart-3: oklch(0.62 0.15 72);
-  --chart-4: oklch(0.52 0.16 250);
-  --chart-5: oklch(0.58 0.18 26);
+  /* Chart Palette (Navy + Teal + Semantic Secondary Colors) */
+  --chart-1: #132A49;
+  --chart-2: #13B8A4;
+  --chart-3: #875A13;
+  --chart-4: #2558A3;
+  --chart-5: #B42318;
 
   /* Typography Families (bound directly to self-hosted @fontsource packages) */
   --font-ui: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
@@ -166,12 +177,12 @@
   --radius-xl: 0.875rem;
   --radius-full: 9999px;
 
-  /* Elevation & Shadows */
-  --shadow-xs: 0 1px 2px oklch(0.2 0.02 273 / 0.04);
-  --shadow-sm: 0 2px 6px oklch(0.2 0.02 273 / 0.05);
-  --shadow: 0 3px 16px oklch(0.25 0.02 273 / 0.035);
-  --shadow-md: 0 8px 24px oklch(0.2 0.025 273 / 0.08);
-  --shadow-lg: 0 16px 40px oklch(0.18 0.03 273 / 0.12);
+  /* Elevation & Shadows (Midnight tint) */
+  --shadow-xs: 0 1px 2px rgba(9, 26, 50, 0.06);
+  --shadow-sm: 0 2px 6px rgba(9, 26, 50, 0.08);
+  --shadow: 0 3px 16px rgba(9, 26, 50, 0.05);
+  --shadow-md: 0 8px 24px rgba(9, 26, 50, 0.11);
+  --shadow-lg: 0 16px 40px rgba(9, 26, 50, 0.16);
 
   /* Motion */
   --duration-fast: 120ms;
@@ -195,48 +206,51 @@
    ========================================================================== */
 [data-theme=dark] {
   color-scheme: dark;
-  --background: oklch(0.16 0.022 274);
-  --foreground: oklch(0.95 0.015 278);
-  --surface: oklch(0.2 0.035 277);
-  --surface-elevated: oklch(0.23 0.038 277);
-  --primary: oklch(0.79 0.13 280);
-  --primary-foreground: oklch(0.16 0.025 274);
-  --primary-solid: oklch(0.49 0.21 279);
-  --primary-solid-hover: oklch(0.54 0.21 279);
-  --primary-solid-foreground: oklch(1 0 0);
-  --ring: oklch(0.79 0.13 280);
-  --muted: oklch(0.74 0.025 275);
-  --subtle: oklch(0.24 0.036 275);
-  --border: oklch(0.3 0.045 275);
-  --border-strong: oklch(0.4 0.05 275);
-  --input: oklch(0.3 0.045 275);
-  --accent: oklch(0.28 0.067 280);
-  --accent-foreground: oklch(0.95 0.015 278);
-  --success: oklch(0.8 0.13 162);
-  --success-bg: oklch(0.26 0.04 162);
-  --warning: oklch(0.83 0.14 80);
-  --warning-bg: oklch(0.28 0.035 75);
-  --danger: oklch(0.84 0.14 24);
-  --danger-bg: oklch(0.24 0.05 24);
-  --info: oklch(0.8 0.12 250);
-  --info-bg: oklch(0.28 0.055 250);
-  --diff-added-fg: oklch(0.85 0.14 155);
-  --diff-added-bg: oklch(0.26 0.05 155);
-  --diff-removed-fg: oklch(0.86 0.13 24);
-  --diff-removed-bg: oklch(0.26 0.06 24);
-  --toast-bg: oklch(0.25 0.038 276);
-  --toast-fg: oklch(0.96 0.01 275);
-  --toast-border: oklch(0.36 0.045 276);
-  --chart-1: oklch(0.79 0.13 280);
-  --chart-2: oklch(0.78 0.13 162);
-  --chart-3: oklch(0.82 0.14 80);
-  --chart-4: oklch(0.78 0.12 250);
-  --chart-5: oklch(0.82 0.14 24);
-  --shadow-xs: 0 1px 2px oklch(0 0 0 / 0.2);
-  --shadow-sm: 0 2px 6px oklch(0 0 0 / 0.24);
-  --shadow: 0 3px 16px oklch(0 0 0 / 0.08);
-  --shadow-md: 0 8px 24px oklch(0 0 0 / 0.3);
-  --shadow-lg: 0 16px 40px oklch(0 0 0 / 0.42);
+  --background: #091A32;
+  --foreground: #F4F8FB;
+  --surface: #122540;
+  --surface-elevated: #1B3251;
+  --primary: #5CDBCA;
+  --primary-foreground: #091A32;
+  --primary-solid: #13B8A4;
+  --primary-solid-hover: #42D4BF;
+  --primary-solid-foreground: #091A32;
+  --link: #5CDBCA;
+  --brand-highlight: #13B8A4;
+  --ring: #5CDBCA;
+  --muted: #AAB9CD;
+  --subtle: #1B3251;
+  --border: #344C67;
+  --border-strong: #778BA4;
+  --control-border: #778BA4;
+  --input: #344C67;
+  --accent: #12383D;
+  --accent-foreground: #F4F8FB;
+  --success: #7EE0AB;
+  --success-bg: #123C34;
+  --warning: #F9D58A;
+  --warning-bg: #493918;
+  --danger: #FFB4AE;
+  --danger-bg: #4B2630;
+  --info: #A6CAFF;
+  --info-bg: #183B62;
+  --diff-added-fg: #7EE0AB;
+  --diff-added-bg: #123C34;
+  --diff-removed-fg: #FFB4AE;
+  --diff-removed-bg: #4B2630;
+  --toast-bg: #1B3251;
+  --toast-fg: #F4F8FB;
+  --toast-border: #344C67;
+  --chart-1: #5CDBCA;
+  --chart-2: #7EE0AB;
+  --chart-3: #F9D58A;
+  --chart-4: #A6CAFF;
+  --chart-5: #FFB4AE;
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.3);
+  --shadow: 0 3px 16px rgba(0, 0, 0, 0.16);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.36);
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.48);
 }
 
 /* ==========================================================================
@@ -245,48 +259,51 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme=light]):not([data-theme=dark]) {
     color-scheme: dark;
-    --background: oklch(0.16 0.022 274);
-    --foreground: oklch(0.95 0.015 278);
-    --surface: oklch(0.2 0.035 277);
-    --surface-elevated: oklch(0.23 0.038 277);
-    --primary: oklch(0.79 0.13 280);
-    --primary-foreground: oklch(0.16 0.025 274);
-    --primary-solid: oklch(0.49 0.21 279);
-    --primary-solid-hover: oklch(0.54 0.21 279);
-    --primary-solid-foreground: oklch(1 0 0);
-    --ring: oklch(0.79 0.13 280);
-    --muted: oklch(0.74 0.025 275);
-    --subtle: oklch(0.24 0.036 275);
-    --border: oklch(0.3 0.045 275);
-    --border-strong: oklch(0.4 0.05 275);
-    --input: oklch(0.3 0.045 275);
-    --accent: oklch(0.28 0.067 280);
-    --accent-foreground: oklch(0.95 0.015 278);
-    --success: oklch(0.8 0.13 162);
-    --success-bg: oklch(0.26 0.04 162);
-    --warning: oklch(0.83 0.14 80);
-    --warning-bg: oklch(0.28 0.035 75);
-    --danger: oklch(0.84 0.14 24);
-    --danger-bg: oklch(0.24 0.05 24);
-    --info: oklch(0.8 0.12 250);
-    --info-bg: oklch(0.28 0.055 250);
-    --diff-added-fg: oklch(0.85 0.14 155);
-    --diff-added-bg: oklch(0.26 0.05 155);
-    --diff-removed-fg: oklch(0.86 0.13 24);
-    --diff-removed-bg: oklch(0.26 0.06 24);
-    --toast-bg: oklch(0.25 0.038 276);
-    --toast-fg: oklch(0.96 0.01 275);
-    --toast-border: oklch(0.36 0.045 276);
-    --chart-1: oklch(0.79 0.13 280);
-    --chart-2: oklch(0.78 0.13 162);
-    --chart-3: oklch(0.82 0.14 80);
-    --chart-4: oklch(0.78 0.12 250);
-    --chart-5: oklch(0.82 0.14 24);
-    --shadow-xs: 0 1px 2px oklch(0 0 0 / 0.2);
-    --shadow-sm: 0 2px 6px oklch(0 0 0 / 0.24);
-    --shadow: 0 3px 16px oklch(0 0 0 / 0.08);
-    --shadow-md: 0 8px 24px oklch(0 0 0 / 0.3);
-    --shadow-lg: 0 16px 40px oklch(0 0 0 / 0.42);
+    --background: #091A32;
+    --foreground: #F4F8FB;
+    --surface: #122540;
+    --surface-elevated: #1B3251;
+    --primary: #5CDBCA;
+    --primary-foreground: #091A32;
+    --primary-solid: #13B8A4;
+    --primary-solid-hover: #42D4BF;
+    --primary-solid-foreground: #091A32;
+    --link: #5CDBCA;
+    --brand-highlight: #13B8A4;
+    --ring: #5CDBCA;
+    --muted: #AAB9CD;
+    --subtle: #1B3251;
+    --border: #344C67;
+    --border-strong: #778BA4;
+    --control-border: #778BA4;
+    --input: #344C67;
+    --accent: #12383D;
+    --accent-foreground: #F4F8FB;
+    --success: #7EE0AB;
+    --success-bg: #123C34;
+    --warning: #F9D58A;
+    --warning-bg: #493918;
+    --danger: #FFB4AE;
+    --danger-bg: #4B2630;
+    --info: #A6CAFF;
+    --info-bg: #183B62;
+    --diff-added-fg: #7EE0AB;
+    --diff-added-bg: #123C34;
+    --diff-removed-fg: #FFB4AE;
+    --diff-removed-bg: #4B2630;
+    --toast-bg: #1B3251;
+    --toast-fg: #F4F8FB;
+    --toast-border: #344C67;
+    --chart-1: #5CDBCA;
+    --chart-2: #7EE0AB;
+    --chart-3: #F9D58A;
+    --chart-4: #A6CAFF;
+    --chart-5: #FFB4AE;
+    --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.25);
+    --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.3);
+    --shadow: 0 3px 16px rgba(0, 0, 0, 0.16);
+    --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.36);
+    --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.48);
   }
 }
 
@@ -428,4 +445,26 @@
 /* Tabular numerals helper for KPIs, currency, dates, and sequences */
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Zero-flash CSS-driven light/dark switching for canonical BrandLogo SVGs */
+.a2m-logo-light {
+  display: inline-block;
+}
+.a2m-logo-dark {
+  display: none;
+}
+[data-theme='dark'] .a2m-logo-light {
+  display: none;
+}
+[data-theme='dark'] .a2m-logo-dark {
+  display: inline-block;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']):not([data-theme='dark']) .a2m-logo-light {
+    display: none;
+  }
+  :root:not([data-theme='light']):not([data-theme='dark']) .a2m-logo-dark {
+    display: inline-block;
+  }
 }

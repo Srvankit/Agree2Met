@@ -8,7 +8,7 @@ export const Route=createFileRoute('/app/new')({
     if(typeof search['categoryId']==='string') out.categoryId=search['categoryId'];
     return out;
   },
-  head:()=>pageHead('Create an agreement','Draft a clear agreement with parties, clauses and milestones.'),
+  head:()=>pageHead('Create Agreement','Draft a clear agreement with parties, clauses and milestones.',{noindex:true}),
   component:Page,
 });
 function Page(){const {edit,categoryId}=Route.useSearch();return <Wizard edit={edit} categoryId={categoryId}/>;}

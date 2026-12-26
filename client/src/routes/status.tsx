@@ -3,6 +3,6 @@ import { StatusPage } from '@/pages/StatusPage';
 import { pageHead } from '@/lib/page-head';
 
 export const Route = createFileRoute('/status')({
-  head: () => pageHead('System Status', 'Agree2Met Phase 1 Infrastructure Diagnostics and Health Monitor.'),
+  head: () => pageHead('System status', 'Live availability and service status for Agree2Met.'),
   component: StatusPage,
 });
