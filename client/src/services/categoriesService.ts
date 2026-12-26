@@ -21,6 +21,27 @@ export interface CategoryItem {
   _count?: { templateClauses: number };
 }
 
+export interface CreateCategoryInput {
+  name: string;
+  slug: string;
+  description?: string;
+  iconName?: string;
+}
+
+export interface UpdateCategoryInput {
+  name?: string;
+  description?: string | null;
+  iconName?: string;
+}
+
+export interface CreateCategoryClauseInput {
+  sectionNumber?: string;
+  title: string;
+  content: string;
+  isMandatory?: boolean;
+  displayOrder?: number;
+}
+
 export const categoriesService = {
   isReal(): boolean {
     return isServiceReal('categories');
@@ -35,6 +56,7 @@ export const categoriesService = {
         slug: name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
         iconName: 'FileText',
         isSystemDefault: true,
+        _count: { templateClauses: 2 },
       }));
     }
 
@@ -77,6 +99,76 @@ export const categoriesService = {
       method: 'GET',
       headers,
     });
+    return res.data;
+  },
+
+  async createCategory(input: CreateCategoryInput, orgId?: string): Promise<CategoryItem> {
+    if (!this.isReal()) {
+      throw new Error('Category creation requires a connected backend in real mode.');
+    }
+    const headers: Record<string, string> = {};
+    if (orgId) headers['X-Organization-ID'] = orgId;
+
+    const res = await request<{ data: CategoryItem }>('/categories', {
+      method: 'POST',
+      headers,
+      body: input,
+    });
+    return res.data;
+  },
+
+  async updateCategory(
+    categoryId: string,
+    input: UpdateCategoryInput,
+    orgId?: string,
+  ): Promise<CategoryItem> {
+    if (!this.isReal()) {
+      throw new Error('Category updates require a connected backend in real mode.');
+    }
+    const headers: Record<string, string> = {};
+    if (orgId) headers['X-Organization-ID'] = orgId;
+
+    const res = await request<{ data: CategoryItem }>(`/categories/${categoryId}`, {
+      method: 'PUT',
+      headers,
+      body: input,
+    });
+    return res.data;
+  },
+
+  async deleteCategory(categoryId: string, orgId?: string): Promise<{ id: string }> {
+    if (!this.isReal()) {
+      throw new Error('Category deletion requires a connected backend in real mode.');
+    }
+    const headers: Record<string, string> = {};
+    if (orgId) headers['X-Organization-ID'] = orgId;
+
+    const res = await request<{ data: { id: string } }>(`/categories/${categoryId}`, {
+      method: 'DELETE',
+      headers,
+    });
+    return res.data;
+  },
+
+  async createTemplateClause(
+    categoryId: string,
+    input: CreateCategoryClauseInput,
+    orgId?: string,
+  ): Promise<CategoryClauseItem> {
+    if (!this.isReal()) {
+      throw new Error('Adding starter clauses requires a connected backend in real mode.');
+    }
+    const headers: Record<string, string> = {};
+    if (orgId) headers['X-Organization-ID'] = orgId;
+
+    const res = await request<{ data: CategoryClauseItem }>(
+      `/categories/${categoryId}/template-clauses`,
+      {
+        method: 'POST',
+        headers,
+        body: input,
+      },
+    );
     return res.data;
   },
 };

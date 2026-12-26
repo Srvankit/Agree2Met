@@ -17,16 +17,17 @@ test.describe('Section 11E.5 — Cross-Browser Smoke (Chromium, Firefox, WebKit)
     await page.getByLabel('Password', { exact: true }).fill('Demo@1234');
     await page.getByRole('button', { name: 'Sign in' }).click();
     await page.waitForURL('**/app');
+    await expect(page.getByText('Total agreements').first()).toBeVisible({ timeout: 20_000 });
     await page.waitForLoadState('networkidle');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 
-    // 2. Native <dialog> open / Esc close check across browsers
+    // 2. Notification popover open / Esc close check across browsers
     const notifTrigger = page.getByRole('button', { name: 'Open notifications' });
     await notifTrigger.click();
-    const notifDialog = page.locator('dialog[aria-label="Notifications"]');
-    await expect(notifDialog).toBeVisible();
+    const notifHeading = page.getByRole('heading', { name: 'Notifications' });
+    await expect(notifHeading).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(notifDialog).toBeHidden();
+    await expect(notifHeading).toBeHidden();
 
     // 3. Wizard 6-step draft creation
     const signerEmail = `xb-${projectName}-${Date.now()}@example.com`;

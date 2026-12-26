@@ -218,7 +218,7 @@ test.describe('Production Stack HTTPS Smoke, Cookies, CSP & Full E2E Flow', () =
     // 1. Invite-only registration mode + anti-enumeration parity check
     const modeRes = await page.request.get(`${API_URL}/api/v1/auth/registration-mode`);
     expect(modeRes.status()).toBe(200);
-    expect(await modeRes.json()).toMatchObject({ mode: 'invite-only' });
+    expect(await modeRes.json()).toMatchObject({ success: true, data: { mode: 'invite-only' } });
 
     await page.goto(`${APP_URL}/register`);
     await page.waitForLoadState('networkidle');
@@ -243,7 +243,9 @@ test.describe('Production Stack HTTPS Smoke, Cookies, CSP & Full E2E Flow', () =
     });
     expect(probeRegRes.status()).toBe(201);
     const probeRegJson = await probeRegRes.json();
-    expect(String(probeRegJson?.message || '')).toMatch(/If this email is eligible/i);
+    expect(String(probeRegJson?.message || '')).toMatch(
+      /If this email is not already registered, a verification link has been sent/i,
+    );
     await collectCspViolations(page, telemetry);
 
     // 2. Login via HTTPS UI -> verify /app landing, cross-subdomain cookies & persistence across reload
@@ -302,7 +304,7 @@ test.describe('Production Stack HTTPS Smoke, Cookies, CSP & Full E2E Flow', () =
     await page.goto(`${APP_URL}/app/settings`);
     await page.waitForLoadState('networkidle');
     await page.getByRole('button', { name: 'Appearance' }).click();
-    const themeSelect = page.getByLabel('Theme');
+    const themeSelect = page.locator('main').getByLabel('Theme');
     await themeSelect.selectOption('dark');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await themeSelect.selectOption('light');
@@ -328,6 +330,9 @@ test.describe('Production Stack HTTPS Smoke, Cookies, CSP & Full E2E Flow', () =
 
     await page.getByLabel('Full name / organization').nth(0).fill('Prod Smoke Signer');
     await page.getByLabel('Email address').nth(0).fill(signerEmail);
+    await page.getByLabel('Full name / organization').nth(1).fill('Prod Smoke Observer');
+    await page.getByLabel('Email address').nth(1).fill(`prod-smoke-obs-${Date.now()}@example.com`);
+    await page.getByLabel('Role').nth(1).selectOption('VIEWER');
     await page.getByRole('button', { name: 'Continue' }).click();
     await page.getByRole('button', { name: 'Continue' }).click();
     await page.getByRole('button', { name: 'Continue' }).click();
@@ -356,7 +361,10 @@ test.describe('Production Stack HTTPS Smoke, Cookies, CSP & Full E2E Flow', () =
     await expect(page.getByText(pngAttName)).toBeVisible({ timeout: 25_000 });
 
     // Preview PDF via /pdf.worker.min.mjs
-    await page.locator('li', { hasText: pdfAttName }).getByRole('button', { name: 'Preview' }).click();
+    await page
+      .locator('[class*="notification"]', { hasText: pdfAttName })
+      .getByRole('button', { name: 'Preview' })
+      .click();
     const pdfCanvas = page.locator('dialog[open] canvas, [role="dialog"] canvas').first();
     await expect(pdfCanvas).toBeVisible({ timeout: 20_000 });
     const canvasBox = await pdfCanvas.boundingBox();
@@ -364,7 +372,10 @@ test.describe('Production Stack HTTPS Smoke, Cookies, CSP & Full E2E Flow', () =
     await page.keyboard.press('Escape');
 
     // Preview PNG via storage-origin presigned HTTPS URL (CSP img-src & S3 CORS)
-    await page.locator('li', { hasText: pngAttName }).getByRole('button', { name: 'Preview' }).click();
+    await page
+      .locator('[class*="notification"]', { hasText: pngAttName })
+      .getByRole('button', { name: 'Preview' })
+      .click();
     const imgPreview = page.locator('dialog[open] img, [role="dialog"] img').first();
     await expect(imgPreview).toBeVisible({ timeout: 20_000 });
     await expect
@@ -405,7 +416,8 @@ test.describe('Production Stack HTTPS Smoke, Cookies, CSP & Full E2E Flow', () =
     try {
       await signerPage.goto(`${APP_URL}/sign#${linkMatch![1]}`);
       await signerPage.waitForLoadState('networkidle');
-      await expect(signerPage.getByRole('heading', { name: 'Electronic consent', level: 1 })).toBeVisible();
+      await expect(signerPage.getByText('Electronic consent')).toBeVisible();
+      await expect(signerPage.getByRole('heading', { level: 1, name: agTitle })).toBeVisible();
       await signerPage.locator('input[type="checkbox"]').check();
       await signerPage.getByRole('button', { name: /Review document/i }).click();
       await signerPage.getByRole('button', { name: /Continue to signature/i }).click();
@@ -502,15 +514,15 @@ test.describe('Production Stack HTTPS Smoke, Cookies, CSP & Full E2E Flow', () =
     await page.waitForLoadState('networkidle');
     await page.getByRole('button', { name: 'Open notifications' }).click();
     await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
-    const markReadBtns = page.getByRole('button', { name: 'Mark read' });
+    const markReadBtns = page.getByRole('button', { name: /^Mark .* as read$/ });
     const countBefore = await markReadBtns.count();
     expect(countBefore).toBeGreaterThanOrEqual(1);
     await markReadBtns.first().click();
     await expect(markReadBtns).toHaveCount(countBefore - 1);
 
     // Logout -> returns to / Landing and blocks /app again
-    await page.locator('aside details summary').click();
-    await page.locator('aside').getByRole('button', { name: 'Sign out' }).click();
+    await page.locator('aside').getByRole('button', { name: new RegExp(OWNER_EMAIL, 'i') }).click();
+    await page.getByRole('menuitem', { name: 'Sign out' }).click();
     await page.waitForURL((url) => url.origin === APP_URL && url.pathname === '/');
     await expect(page.getByRole('link', { name: 'Log in' }).first()).toBeVisible();
     await page.goto(`${APP_URL}/app`);

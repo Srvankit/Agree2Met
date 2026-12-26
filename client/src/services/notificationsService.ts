@@ -118,3 +118,9 @@ export const notificationsService = {
     return (res as any).data || res;
   },
 };
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('agree2met:clear-workspace-caches', () => {
+    notificationsService.clearCache();
+  });
+}

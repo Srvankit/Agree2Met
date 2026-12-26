@@ -162,22 +162,56 @@ describe('Sub-Phase 8C/11F.5 — Reminder & Notification Clock Determinism Acros
   );
 
   it('registers all repeatable cron schedules including minute reminder & notification sweeps idempotently', async () => {
-    const addSpy = vi.spyOn(cronSchedulerQueue, 'add').mockResolvedValue({} as any);
+    const upsertSpy = vi.spyOn(cronSchedulerQueue, 'upsertJobScheduler').mockResolvedValue({} as any);
 
     await registerCronSchedules();
 
-    const registered = addSpy.mock.calls.map(([name, , opts]) => ({
-      name,
-      pattern: (opts as any)?.repeat?.pattern,
-      jobId: (opts as any)?.jobId,
+    const registered = upsertSpy.mock.calls.map(([schedulerId, repeatOpts, jobTemplate]) => ({
+      name: (jobTemplate as any)?.name,
+      pattern: (repeatOpts as any)?.pattern,
+      schedulerId,
     }));
 
     expect(registered).toEqual(
       expect.arrayContaining([
-        { name: JOB_DUE_REMINDERS, pattern: '* * * * *', jobId: 'minute-due-reminders' },
-        { name: JOB_SWEEP_NOTIFICATIONS, pattern: '* * * * *', jobId: 'minute-notification-sweep' },
+        { name: JOB_DUE_REMINDERS, pattern: '* * * * *', schedulerId: 'minute-due-reminders' },
+        { name: JOB_SWEEP_NOTIFICATIONS, pattern: '* * * * *', schedulerId: 'minute-notification-sweep' },
       ]),
     );
     expect(registered).toHaveLength(7);
+  });
+
+  it('runs global processDueReminders() without agreementId filtering using default batchSize 25', async () => {
+    const fixedNow = new Date('2026-12-24T12:00:00.000Z');
+    const service = new ReminderService({ now: () => new Date(fixedNow.getTime()) });
+    const updateManySpy = vi.spyOn(prisma.reminder, 'updateMany').mockResolvedValue({ count: 0 } as any);
+    const queryRawSpy = vi.fn().mockResolvedValue([]);
+
+    vi.spyOn(prisma, '$transaction').mockImplementation(async (cb: any) =>
+      cb({
+        $queryRaw: queryRawSpy,
+        reminder: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
+      }),
+    );
+
+    const stats = await service.processDueReminders();
+    expect(stats).toEqual({ claimed: 0, sent: 0, deferred: 0, cancelled: 0, failed: 0 });
+
+    // Stale-lock recovery must NOT filter by agreementId in global mode
+    expect(updateManySpy).toHaveBeenCalledTimes(1);
+    const recoveryWhere = updateManySpy.mock.calls[0]?.[0]?.where;
+    expect(recoveryWhere).toEqual({
+      status: 'PROCESSING',
+      lockedAt: { lt: new Date(fixedNow.getTime() - 5 * 60 * 1000) },
+    });
+    expect(recoveryWhere).not.toHaveProperty('agreementId');
+
+    // Claim SQL must omit agreement_id filter and pass default batchSize 25
+    expect(queryRawSpy).toHaveBeenCalledTimes(1);
+    const callArgs = queryRawSpy.mock.calls[0] ?? [];
+    const sqlStrings = Array.isArray(callArgs[0]) ? callArgs[0].join(' ') : '';
+    expect(sqlStrings).not.toContain('agreement_id =');
+    const sqlValues = callArgs.slice(1);
+    expect(sqlValues).toContain(25);
   });
 });

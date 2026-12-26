@@ -29,7 +29,9 @@ describe('Phase 6 — PDF Generation Worker & Hardened Pipeline Integration Test
         referenceNumber: `PDF-TEST-${Date.now()}`,
         organizationId: orgId,
         creatorId: userId,
-        categoryId: (await prisma.agreementCategory.findFirst())!.id,
+        categoryId: (await prisma.agreementCategory.findFirst({
+          where: { organizationId: null, isSystemDefault: true },
+        }))!.id,
         title: 'Master Cloud Services & Security Agreement',
         status: 'DRAFT',
         signingOrder: 'PARALLEL',

@@ -130,6 +130,34 @@ describe('Semantic theme & CSS module WCAG AA color-contrast regression', () => 
       contrastRatio(getToken(lightTokens, '--primary-foreground'), getToken(lightTokens, '--primary')),
       'light .primary',
     ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrastRatio(getToken(darkTokens, '--primary-foreground'), getToken(darkTokens, '--primary')),
+      'dark --primary-foreground on --primary',
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrastRatio(getToken(lightTokens, '--diff-added-fg'), getToken(lightTokens, '--diff-added-bg')),
+      'light diff-added',
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrastRatio(getToken(darkTokens, '--diff-added-fg'), getToken(darkTokens, '--diff-added-bg')),
+      'dark diff-added',
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrastRatio(getToken(lightTokens, '--diff-removed-fg'), getToken(lightTokens, '--diff-removed-bg')),
+      'light diff-removed',
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrastRatio(getToken(darkTokens, '--diff-removed-fg'), getToken(darkTokens, '--diff-removed-bg')),
+      'dark diff-removed',
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrastRatio(getToken(lightTokens, '--toast-fg'), getToken(lightTokens, '--toast-bg')),
+      'light toast',
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrastRatio(getToken(darkTokens, '--toast-fg'), getToken(darkTokens, '--toast-bg')),
+      'dark toast',
+    ).toBeGreaterThanOrEqual(4.5);
     const darkPrimaryOverride = uiModuleCss.match(/:global\(\[data-theme=dark\]\)\s*\.primary\{background:([^;]+);[^}]*color:([^}]+)\}/);
     const darkBg = darkPrimaryOverride?.[1];
     const darkFg = darkPrimaryOverride?.[2];
@@ -137,6 +165,15 @@ describe('Semantic theme & CSS module WCAG AA color-contrast regression', () => 
     if (darkBg && darkFg) {
       expect(contrastRatio(darkFg, darkBg), 'dark .primary').toBeGreaterThanOrEqual(4.5);
     }
+  });
+
+  it('activates Tailwind CSS v4 and references bundled @fontsource font families', () => {
+    expect(stylesCss).toMatch(/@import\s+['"]tailwindcss['"]/);
+    expect(stylesCss).toMatch(/@import\s+['"]tw-animate-css['"]/);
+    expect(stylesCss).toContain('--font-ui:');
+    expect(getToken(lightTokens, '--font-ui')).toContain("'Inter Variable'");
+    expect(getToken(lightTokens, '--font-document')).toContain("'Source Serif 4'");
+    expect(getToken(lightTokens, '--font-mono')).toContain("'JetBrains Mono'");
   });
 
   it('does not transition button color or background across theme switches (prevents mid-transition contrast drop)', () => {

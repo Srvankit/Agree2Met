@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useNavigate } from '@tanstack/react-router';
+import '../styles/document-fonts.css';
+import { useNavigate, useBlocker } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -18,6 +19,14 @@ import {
 import { useWorkspace } from '../context/Workspace';
 import { Button, Input, Select, Textarea, IconButton, Modal } from '../components/demo/ui';
 import { Document } from '../components/demo/Document';
+import { WizardStepper } from '../components/workflow/WizardStepper';
+import { DraftSaveIndicator } from '../components/workflow/DraftSaveIndicator';
+import { WizardConflictModal } from '../components/workflow/WizardConflictModal';
+import {
+  validateWizardStep,
+  hasUnsavedDraftContent,
+} from '../components/workflow/wizardHelpers';
+import { ConfirmDialog } from '../components/shared/ConfirmDialog';
 import { canEdit, canWrite } from '../domain/lifecycle';
 import { money } from '../services/mock';
 import { agreementsService } from '../services/agreementsService';
@@ -103,8 +112,8 @@ export function mapPaymentSchedule(val) {
   return 'MILESTONE';
 }
 
-/** @param {{ edit?: string | null | undefined }} props */
-export function Wizard({ edit = null }) {
+/** @param {{ edit?: string | null | undefined, categoryId?: string | null | undefined }} props */
+export function Wizard({ edit = null, categoryId: requestedCategoryId = null }) {
   const {
     data,
     update,
@@ -125,7 +134,35 @@ export function Wizard({ edit = null }) {
   const [autosave, setAutosave] = useState('');
   const [loaded, setLoaded] = useState(false);
   const [sending, setSending] = useState(false);
+  const [finalConfirmed, setFinalConfirmed] = useState(false);
+  const [maxStep, setMaxStep] = useState(0);
+  const [dirty, setDirty] = useState(false);
+
+  // Track highest visited step so users can jump back cleanly without losing edits
+  useEffect(() => {
+    setMaxStep((prev) => Math.max(prev, step));
+  }, [step]);
+
+  // Warn before closing/reloading tab with unsaved edits
+  useEffect(() => {
+    if (typeof window === 'undefined' || !dirty) return;
+    const onBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [dirty]);
+
+  // Guard internal TanStack Router SPA navigation when draft has unsaved edits
+  const blocker = useBlocker({
+    shouldBlockFn: () => dirty && !sending,
+    withResolver: true,
+    enableBeforeUnload: false,
+  });
   const [categories, setCategories] = useState([]);
+  const [pendingCategoryApply, setPendingCategoryApply] = useState(null);
+  const appliedRequestedCategoryRef = useRef('');
   const [conflictModalOpen, setConflictModalOpen] = useState(false);
   const [conflictStep, setConflictStep] = useState('CHOICE'); // 'CHOICE' | 'CONFIRM_RELOAD' | 'CONFIRM_OVERWRITE' | 'NEW_DRAFT_CREATED'
   const [createdCopy, setCreatedCopy] = useState(null);
@@ -181,10 +218,14 @@ export function Wizard({ edit = null }) {
         setCategories(cats);
         setDraft((d) => {
           if (!d.categoryId) {
+            const matchedRequested = requestedCategoryId
+              ? cats.find((c) => c.id === requestedCategoryId)
+              : null;
+            const chosen = matchedRequested || cats[0];
             return {
               ...d,
-              categoryId: cats[0].id,
-              category: cats[0].name,
+              categoryId: chosen.id,
+              category: chosen.name,
             };
           }
           return d;
@@ -262,9 +303,64 @@ export function Wizard({ edit = null }) {
     };
   }, [edit, isWriteReal, data.org]);
 
-  // Debounced Autosave (2s)
+  // Template-to-Wizard handoff via /app/new?categoryId=<id> (never silently overwrites existing draft)
   useEffect(() => {
-    if (!loaded) return;
+    if (!loaded || edit || !requestedCategoryId) return;
+    if (appliedRequestedCategoryRef.current === requestedCategoryId) return;
+
+    const existingDraftHasContent = (() => {
+      try {
+        return hasUnsavedDraftContent(localStorage.getItem('agree2met-wizard'));
+      } catch {
+        return false;
+      }
+    })();
+
+    const match = categories.find((c) => c.id === requestedCategoryId);
+    if (!match && categories.length === 0) return;
+
+    appliedRequestedCategoryRef.current = requestedCategoryId;
+
+    if (existingDraftHasContent) {
+      setPendingCategoryApply({
+        id: requestedCategoryId,
+        name: match?.name || 'selected category',
+      });
+      return;
+    }
+
+    (async () => {
+      try {
+        const templateClauses = await categoriesService.getTemplateClauses(requestedCategoryId, data.org);
+        setDraft((d) => ({
+          ...d,
+          categoryId: match?.id || requestedCategoryId,
+          category: match?.name || d.category,
+          ...(templateClauses?.length
+            ? {
+                clauses: templateClauses.map((tc, idx) => ({
+                  sectionNumber: tc.sectionNumber || `${idx + 1}.0`,
+                  title: tc.title,
+                  text: tc.content,
+                  isMandatory: Boolean(tc.isMandatory),
+                })),
+              }
+            : {}),
+        }));
+        if (templateClauses?.length) {
+          toast(`Starter clauses loaded for ${match?.name || 'category'}`);
+        }
+      } catch {
+        toast('Failed to load category starter clauses');
+      }
+    })();
+  }, [loaded, edit, requestedCategoryId, categories, data.org, toast]);
+
+  // Debounced Autosave (2s) — only runs after actual user edits (`dirty`)
+  // so opening /app/new?edit=<id> never bumps rowVersion or loops infinitely.
+  const autosaveTimerRef = useRef(null);
+  useEffect(() => {
+    if (!loaded || !dirty) return;
     setAutosave('Saving…');
 
     const timer = setTimeout(async () => {
@@ -316,6 +412,7 @@ export function Wizard({ edit = null }) {
         }
 
         setAutosave('All changes saved');
+        setDirty(false);
       } catch (err) {
         if (
           err.statusCode === 409 ||
@@ -337,12 +434,17 @@ export function Wizard({ edit = null }) {
         }
       }
     }, 2000);
+    autosaveTimerRef.current = timer;
 
-    return () => clearTimeout(timer);
-  }, [draft, loaded, edit, isWriteReal, data.org]);
+    return () => {
+      clearTimeout(timer);
+      if (autosaveTimerRef.current === timer) autosaveTimerRef.current = null;
+    };
+  }, [draft, loaded, dirty, edit, isWriteReal, data.org]);
 
   function change(key, value) {
     setDraft((d) => ({ ...d, [key]: value }));
+    setDirty(true);
     setError('');
   }
 
@@ -375,31 +477,7 @@ export function Wizard({ edit = null }) {
   }
 
   function validate(index) {
-    if (index === 0 && (!draft.title.trim() || !draft.deadline)) {
-      return 'Add an agreement name and deadline.';
-    }
-    if (
-      index === 1 &&
-      (draft.parties.length < 2 ||
-        draft.parties.some((p) => !p.name.trim() || !/^\S+@\S+\.\S+$/.test(p.email)))
-    ) {
-      return 'Add at least two parties with a name and valid email.';
-    }
-    if (
-      index === 2 &&
-      (!draft.clauses.length || draft.clauses.some((c) => !c.title.trim() || !c.text.trim()))
-    ) {
-      return 'Each clause needs a heading and text.';
-    }
-    if (
-      index === 3 &&
-      draft.milestones.some(
-        (m) => !m.title.trim() || !Number.isFinite(Number(m.amount)) || Number(m.amount) < 0
-      )
-    ) {
-      return 'Add a milestone name and a non-negative amount.';
-    }
-    return '';
+    return validateWizardStep(draft, index);
   }
 
   function next() {
@@ -538,6 +616,10 @@ export function Wizard({ edit = null }) {
 
   async function save(actionType = 'DRAFT') {
     if (sending) return;
+    if (autosaveTimerRef.current) {
+      clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = null;
+    }
 
     // Validate all 4 initial steps for review or send
     if (actionType === 'REVIEW' || actionType === 'SEND') {
@@ -549,6 +631,17 @@ export function Wizard({ edit = null }) {
           return;
         }
       }
+    }
+
+    // Require explicit confirmation before dispatching signatures (cannot be bypassed via UI/keyboard/programmatic calls)
+    if (actionType === 'SEND' && !finalConfirmed) {
+      setStep(5);
+      setError('Please confirm that you have reviewed the agreement before sending for signature.');
+      requestAnimationFrame(() => {
+        const el = document.getElementById('wizard-final-confirm');
+        el?.focus?.();
+      });
+      return;
     }
 
     setSending(true);
@@ -603,7 +696,7 @@ export function Wizard({ edit = null }) {
         if (actionType === 'REVIEW') {
           await agreementsService.changeStatus(targetId, 'PENDING_REVIEW', 'Marked ready for review', data.org);
         } else if (actionType === 'SEND') {
-          await agreementsService.sendForSignature(targetId, {}, data.org);
+          await agreementsService.sendAgreementForSignature(targetId, {}, data.org);
         }
 
         // Cache Invalidation
@@ -706,34 +799,41 @@ export function Wizard({ edit = null }) {
     : data.categories || ['Service Agreement'];
 
   return (
-    <main className={s.page}>
-      <div className={s.heading}>
-        <div>
-          <h1>{existing || edit ? 'Edit agreement' : 'Create an agreement'}</h1>
-          <p>Bring the details together. Make it official.</p>
+    <main className="mx-auto w-full min-w-0 max-w-[1440px] space-y-6 overflow-x-clip px-4 py-6 sm:px-6 lg:px-8">
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="space-y-1">
+          <p className="font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-[var(--primary)]">
+            {existing || edit ? 'Agreement Editor' : 'Guided Builder'}
+          </p>
+          <h1 className="text-[24px] font-semibold tracking-[-0.025em] text-foreground leading-tight sm:text-[26px]">
+            {existing || edit ? 'Edit agreement' : 'Create an agreement'}
+          </h1>
+          <p className="text-[13px] text-muted-foreground">
+            Bring the details together. Make it official.
+          </p>
         </div>
-        <div className={s.headingActions}>
-          <span className={s.muted}>{autosave}</span>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <DraftSaveIndicator status={autosave} />
           <Button icon={Save} disabled={sending} onClick={() => save('DRAFT')}>
             Save draft
           </Button>
         </div>
-      </div>
+      </header>
 
-      <div className={s.steps}>
-        {steps.map((label, i) => (
-          <div className={`${s.step} ${i <= step ? s.stepCurrent : ''}`} key={label}>
-            <b>{i < step ? <CheckCircle2 size={13} /> : i + 1}</b>
-            {label}
-          </div>
-        ))}
-      </div>
+      <WizardStepper
+        steps={steps}
+        currentStep={step}
+        maxReachedStep={maxStep}
+        onSelectStep={(idx) => setStep(idx)}
+      />
 
       <div className={s.wizardGrid}>
-        <section className={s.panel}>
-          <div className={s.panelHead}>
-            <h2>{steps[step]}</h2>
-            <span className={s.muted}>Step {step + 1} of 6</span>
+        <section className="min-w-0 rounded-xl border border-border bg-surface shadow-[var(--shadow-xs)] overflow-hidden">
+          <div className="flex items-center justify-between gap-2 border-b border-border bg-subtle/40 px-5 py-3.5 sm:px-6">
+            <h2 className="text-[15px] font-semibold text-foreground">{steps[step]}</h2>
+            <span className="font-mono text-xs text-muted-foreground tabular-nums">
+              Step {step + 1} of {steps.length}
+            </span>
           </div>
 
           <form
@@ -1128,8 +1228,19 @@ export function Wizard({ edit = null }) {
                   <b>Signers:</b> {draft.parties.map((p) => p.email).join(', ')}
                 </p>
 
-                <label className={s.checkRow}>
-                  <input type="checkbox" required />
+                <label className={s.checkRow} htmlFor="wizard-final-confirm">
+                  <input
+                    id="wizard-final-confirm"
+                    type="checkbox"
+                    required
+                    checked={finalConfirmed}
+                    aria-invalid={Boolean(error && !finalConfirmed) || undefined}
+                    aria-describedby={error ? 'wizard-form-error' : undefined}
+                    onChange={(e) => {
+                      setFinalConfirmed(e.target.checked);
+                      setError('');
+                    }}
+                  />
                   I have reviewed the agreement and confirm the details are correct.
                 </label>
 
@@ -1143,7 +1254,7 @@ export function Wizard({ edit = null }) {
                   <Button
                     variant="primary"
                     icon={Send}
-                    disabled={sending}
+                    disabled={sending || !finalConfirmed}
                     onClick={() => save('SEND')}
                   >
                     Send for signature
@@ -1165,134 +1276,105 @@ export function Wizard({ edit = null }) {
           </form>
         </section>
 
-        <aside>
-          <div className={s.heading}>
-            <h3>Live document preview</h3>
-            <span className={s.eyebrow}>{draft.status || 'Draft'}</span>
+        <aside className="min-w-0 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-[13px] font-semibold text-foreground">Live document preview</h3>
+            <span className="rounded border border-border bg-subtle px-2 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+              {draft.status || 'Draft'}
+            </span>
           </div>
           <Document agreement={preview} />
         </aside>
       </div>
 
-      {/* Concurrent Modification Conflict Modal */}
-      <Modal
+      {/* Non-destructive Template-to-Wizard confirmation when an unsaved draft already exists */}
+      <ConfirmDialog
+        open={Boolean(pendingCategoryApply)}
+        onOpenChange={(open) => {
+          if (!open) setPendingCategoryApply(null);
+        }}
+        title="Existing unsaved draft found"
+        description={
+          pendingCategoryApply
+            ? `You already have an unsaved agreement draft in progress. Apply "${pendingCategoryApply.name}" starter clauses and replace the current draft clauses, or keep your existing draft?`
+            : ''
+        }
+        confirmLabel="Apply starter clauses"
+        cancelLabel="Keep existing draft"
+        onConfirm={async () => {
+          const target = pendingCategoryApply;
+          setPendingCategoryApply(null);
+          if (!target) return;
+          try {
+            const templateClauses = await categoriesService.getTemplateClauses(target.id, data.org);
+            setDraft((d) => ({
+              ...d,
+              categoryId: target.id,
+              category: target.name,
+              ...(templateClauses?.length
+                ? {
+                    clauses: templateClauses.map((tc, idx) => ({
+                      sectionNumber: tc.sectionNumber || `${idx + 1}.0`,
+                      title: tc.title,
+                      text: tc.content,
+                      isMandatory: Boolean(tc.isMandatory),
+                    })),
+                  }
+                : {}),
+            }));
+            setDirty(true);
+            toast(`Starter clauses applied for ${target.name}`);
+          } catch {
+            toast('Failed to load category starter clauses');
+          }
+        }}
+      />
+
+      {/* Unsaved-changes confirmation for internal SPA navigation */}
+      <ConfirmDialog
+        open={blocker?.status === 'blocked'}
+        onOpenChange={(open) => {
+          if (!open && blocker?.status === 'blocked') {
+            blocker.reset?.();
+          }
+        }}
+        title="Leave without saving?"
+        description="You have unsaved changes in this agreement draft. If you leave now, changes not yet saved to the server may be lost."
+        confirmLabel="Leave page"
+        cancelLabel="Stay on editor"
+        variant="destructive"
+        onConfirm={() => {
+          blocker?.proceed?.();
+        }}
+      />
+
+      {/* Concurrent Modification Conflict Modal (3-path extracted component) */}
+      <WizardConflictModal
         open={conflictModalOpen}
+        step={conflictStep}
+        serverAgreement={serverAgreement}
+        createdCopy={createdCopy}
         onClose={() => {
           setConflictModalOpen(false);
           setConflictStep('CHOICE');
         }}
-        title="Concurrent Modification Conflict"
-      >
-        <div className={s.stack}>
-          {conflictStep === 'CHOICE' && (
-            <>
-              <div className={s.error} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <AlertTriangle size={20} />
-                <span>This agreement was modified in another session. Your local changes conflict with the latest server version.</span>
-              </div>
-              <p>
-                To prevent accidental data loss, you can save your local edits as a <b>new draft copy</b>, reload the latest version from the server, or force overwrite the server version after confirming what will be replaced.
-              </p>
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'flex-end', marginTop: 16 }}>
-                <Button variant="default" onClick={() => setConflictStep('CONFIRM_RELOAD')}>
-                  Reload latest…
-                </Button>
-                <Button
-                  variant="default"
-                  onClick={async () => {
-                    const conflictId = draft.id || edit;
-                    if (conflictId) {
-                      const latest = await agreementsService.getAgreementById(conflictId, data.org).catch(() => null);
-                      if (latest) setServerAgreement(latest);
-                    }
-                    setConflictStep('CONFIRM_OVERWRITE');
-                  }}
-                >
-                  Overwrite server version…
-                </Button>
-                <Button variant="primary" onClick={handleKeepMyVersionAsNewDraft}>
-                  Keep my version as new draft
-                </Button>
-              </div>
-            </>
-          )}
-
-          {conflictStep === 'NEW_DRAFT_CREATED' && createdCopy && (
-            <>
-              <div className={s.success} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <CheckCircle2 size={20} />
-                <span>Your local edits have been safely preserved in a new draft copy without overwriting the server version.</span>
-              </div>
-              <p>
-                <b>New Draft Copy:</b> {createdCopy.title} ({createdCopy.referenceNumber})
-              </p>
-              <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 16 }}>
-                <Button
-                  variant="default"
-                  onClick={() => {
-                    setConflictModalOpen(false);
-                    setConflictStep('CHOICE');
-                  }}
-                >
-                  Close
-                </Button>
-                <Button
-                  variant="primary"
-                  onClick={() => {
-                    setConflictModalOpen(false);
-                    navigate({ to: '/app/agreements/$id', params: { id: createdCopy.id } });
-                  }}
-                >
-                  Open new draft copy →
-                </Button>
-              </div>
-            </>
-          )}
-
-          {conflictStep === 'CONFIRM_RELOAD' && (
-            <>
-              <div className={s.error} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <AlertTriangle size={20} />
-                <span>Confirm Discard & Reload</span>
-              </div>
-              <p>
-                Are you sure you want to discard your local edits? Your unsaved changes in this session will be permanently replaced with the latest server version (v{serverAgreement?.rowVersion || 1}).
-              </p>
-              <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 16 }}>
-                <Button variant="default" onClick={() => setConflictStep('CHOICE')}>
-                  Cancel
-                </Button>
-                <Button variant="danger" onClick={handleReloadLatest}>
-                  Discard local edits & reload
-                </Button>
-              </div>
-            </>
-          )}
-
-          {conflictStep === 'CONFIRM_OVERWRITE' && (
-            <>
-              <div className={s.error} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <AlertTriangle size={20} />
-                <span>Confirm Force Overwrite</span>
-              </div>
-              <p>
-                <b>What will be lost:</b> Changes made in the other session on the server (v{serverAgreement?.rowVersion || 1}) will be permanently overwritten by your local draft.
-              </p>
-              <p className={s.muted}>
-                Server title: <i>{serverAgreement?.title || 'Unknown'}</i> ({serverAgreement?.clauses?.length || 0} clauses).
-              </p>
-              <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 16 }}>
-                <Button variant="default" onClick={() => setConflictStep('CHOICE')}>
-                  Cancel
-                </Button>
-                <Button variant="danger" onClick={handleForceOverwrite}>
-                  Confirm force overwrite
-                </Button>
-              </div>
-            </>
-          )}
-        </div>
-      </Modal>
+        onStepChange={setConflictStep}
+        onPrepareOverwrite={async () => {
+          const conflictId = draft.id || edit;
+          if (conflictId) {
+            const latest = await agreementsService.getAgreementById(conflictId, data.org).catch(() => null);
+            if (latest) setServerAgreement(latest);
+          }
+          setConflictStep('CONFIRM_OVERWRITE');
+        }}
+        onKeepAsNewDraft={handleKeepMyVersionAsNewDraft}
+        onReloadLatest={handleReloadLatest}
+        onForceOverwrite={handleForceOverwrite}
+        onOpenCopy={(copyId) => {
+          setConflictModalOpen(false);
+          navigate({ to: '/app/agreements/$id', params: { id: copyId } });
+        }}
+      />
     </main>
   );
 }

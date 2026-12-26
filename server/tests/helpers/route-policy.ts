@@ -113,7 +113,7 @@ export const ROUTE_POLICY_TABLE: Record<string, RoutePolicy> = {
   'GET /health': { access: 'PUBLIC', domain: 'health' },
   'GET /health/live': { access: 'PUBLIC', domain: 'health' },
   'GET /health/ready': { access: 'PUBLIC', domain: 'health' },
-  'POST /api/v1/dev/test-email': { access: 'DEV_ONLY', domain: 'dev' },
+  // Note: /api/v1/dev/test-email is dynamically delegated from test-support/ only when NODE_ENV=test (covered by dev-routes & prod-isolation tests)
 
   // Public Authentication
   'GET /api/v1/auth/registration-config': { access: 'PUBLIC', domain: 'auth' },

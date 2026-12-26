@@ -216,3 +216,9 @@ export const aiService = {
     return res.data;
   },
 };
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('agree2met:clear-workspace-caches', () => {
+    aiService.clearCache();
+  });
+}

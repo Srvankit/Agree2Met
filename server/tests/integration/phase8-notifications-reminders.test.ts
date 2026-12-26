@@ -111,7 +111,9 @@ describe('Sub-Phase 8B/8C/8D — Notifications, Reminders, Workers & REST APIs I
     const alex = await prisma.user.findUnique({ where: { email: 'alex@agree2met.com' } });
     acmeOwnerId = alex!.id;
 
-    const cat = await prisma.agreementCategory.findFirst();
+    const cat = await prisma.agreementCategory.findFirst({
+      where: { organizationId: null, isSystemDefault: true },
+    });
     defaultCategoryId = cat!.id;
 
     // Create temp second MEMBER and VIEWER in acme-corp
@@ -484,7 +486,10 @@ describe('Sub-Phase 8B/8C/8D — Notifications, Reminders, Workers & REST APIs I
     const remId = createRemRes.body.data.id;
 
     // Simulate two concurrent workers claiming same due reminder simultaneously via FOR UPDATE SKIP LOCKED
-    const [w1, w2] = await Promise.all([reminderService.processDueReminders(), reminderService.processDueReminders()]);
+    const [w1, w2] = await Promise.all([
+      reminderService.processDueReminders(25, { agreementId: ag.id }),
+      reminderService.processDueReminders(25, { agreementId: ag.id }),
+    ]);
     expect(w1.sent + w2.sent).toBe(1);
     expect(w1.claimed + w2.claimed).toBe(1);
 
@@ -515,7 +520,7 @@ describe('Sub-Phase 8B/8C/8D — Notifications, Reminders, Workers & REST APIs I
       .set('X-Requested-With', 'XMLHttpRequest')
       .send({ agreementPartyId: req1.agreementPartyId, recipientType: 'SIGNER', scheduledFor: pastDue });
     expect(rem2Res.status).toBe(201);
-    const coolRun = await reminderService.processDueReminders();
+    const coolRun = await reminderService.processDueReminders(25, { agreementId: ag.id });
     expect(coolRun.deferred).toBeGreaterThanOrEqual(1);
 
     // Daily cap test: set maxDailyPerSigner=1 and clear lastResentAt -> cap blocks 2nd same-day reminder & defers to next day
@@ -531,7 +536,7 @@ describe('Sub-Phase 8B/8C/8D — Notifications, Reminders, Workers & REST APIs I
       where: { id: rem2Res.body.data.id },
       data: { scheduledFor: new Date(Date.now() - 5000) },
     });
-    const capRun = await reminderService.processDueReminders();
+    const capRun = await reminderService.processDueReminders(25, { agreementId: ag.id });
     expect(capRun.deferred).toBeGreaterThanOrEqual(1);
     const cappedRem = await prisma.reminder.findUnique({ where: { id: rem2Res.body.data.id } });
     expect(cappedRem?.scheduledFor.getTime()).toBeGreaterThan(Date.now());
@@ -545,7 +550,7 @@ describe('Sub-Phase 8B/8C/8D — Notifications, Reminders, Workers & REST APIs I
         scheduledFor: new Date(Date.now() + 60 * 60_000),
       },
     });
-    await reminderService.processDueReminders();
+    await reminderService.processDueReminders(25, { agreementId: ag.id });
     const recoveredRem = await prisma.reminder.findUnique({ where: { id: rem2Res.body.data.id } });
     expect(recoveredRem?.status).toBe('PENDING');
 
@@ -568,8 +573,8 @@ describe('Sub-Phase 8B/8C/8D — Notifications, Reminders, Workers & REST APIs I
 
     // Cron repeatable schedules check
     await registerCronSchedules();
-    const repeatables = await cronSchedulerQueue.getRepeatableJobs();
-    expect(repeatables.map((r) => r.name)).toEqual(
+    const schedulers = await cronSchedulerQueue.getJobSchedulers();
+    expect(schedulers.map((r) => r.name)).toEqual(
       expect.arrayContaining(['process-due-reminders', 'sweep-deferred-notifications', 'purge-old-notifications'])
     );
 
@@ -854,7 +859,7 @@ describe('Sub-Phase 8B/8C/8D — Notifications, Reminders, Workers & REST APIs I
         status: 'PENDING',
       },
     });
-    await reminderService.processDueReminders();
+    await reminderService.processDueReminders(25, { agreementId: seqAg.id });
     const afterSeqCheck = await prisma.reminder.findUnique({ where: { id: earlyRem.id } });
     expect(afterSeqCheck?.status).toBe('CANCELLED');
 
@@ -881,7 +886,7 @@ describe('Sub-Phase 8B/8C/8D — Notifications, Reminders, Workers & REST APIs I
       throw new Error('SMTP connection failed postgresql://secret:pass@localhost/db');
     };
     try {
-      const resFail = await reminderService.processDueReminders();
+      const resFail = await reminderService.processDueReminders(25, { agreementId: seqAg.id });
       expect(resFail.failed).toBeGreaterThanOrEqual(1);
       const deadLetter = await prisma.reminder.findUnique({ where: { id: failRem.id } });
       expect(deadLetter?.status).toBe('FAILED');
@@ -1051,7 +1056,7 @@ describe('Sub-Phase 8B/8C/8D — Notifications, Reminders, Workers & REST APIs I
         status: 'PENDING',
       },
     });
-    const recoverStats = await reminderService.processDueReminders();
+    const recoverStats = await reminderService.processDueReminders(25, { agreementId: ag.id });
     expect(recoverStats.sent).toBeGreaterThanOrEqual(1);
     const sentMissed = await prisma.reminder.findUnique({ where: { id: missedRem.id } });
     expect(sentMissed?.status).toBe('SENT');

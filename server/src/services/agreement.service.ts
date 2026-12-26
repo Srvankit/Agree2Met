@@ -493,7 +493,7 @@ export class AgreementService {
     let categoryId = data.categoryId;
     if (!categoryId) {
       const defaultCat = await prisma.agreementCategory.findFirst({
-        where: { OR: [{ organizationId: null }, { organizationId }] },
+        where: { OR: [{ organizationId: null, isSystemDefault: true }, { organizationId }] },
         orderBy: [{ isSystemDefault: 'desc' }, { createdAt: 'asc' }],
         select: { id: true },
       });
@@ -501,6 +501,8 @@ export class AgreementService {
         throw new NotFoundError('No agreement categories found.');
       }
       categoryId = defaultCat.id;
+    } else {
+      await this.assertCategoryAccessible(organizationId, categoryId);
     }
 
     // 3. Sanitize clause content
@@ -712,6 +714,10 @@ export class AgreementService {
         'VERSION_CONFLICT',
         [{ currentVersion: existing.rowVersion, serverAgreement: existing }]
       );
+    }
+
+    if (data.categoryId) {
+      await this.assertCategoryAccessible(organizationId, data.categoryId);
     }
 
     // Sanitize clauses
@@ -930,6 +936,10 @@ export class AgreementService {
         'VERSION_CONFLICT',
         [{ currentVersion: existing.rowVersion }]
       );
+    }
+
+    if (data.categoryId !== undefined) {
+      await this.assertCategoryAccessible(organizationId, data.categoryId);
     }
 
     return prisma.$transaction(async (tx) => {
@@ -1631,12 +1641,38 @@ export class AgreementService {
   // =========================================================================
 
   /**
+   * Resolves a category only if visible to the calling organization
+   * (either owned by `organizationId` or a global system default category).
+   * Returns 404 for both nonexistent and cross-tenant private categories to
+   * prevent cross-tenant existence disclosure.
+   */
+  private async assertCategoryAccessible(organizationId: string, categoryId: string) {
+    if (!organizationId || typeof organizationId !== 'string') {
+      throw new NotFoundError('Category not found.');
+    }
+
+    const category = await prisma.agreementCategory.findFirst({
+      where: {
+        id: categoryId,
+        OR: [{ organizationId: null, isSystemDefault: true }, { organizationId }],
+      },
+      select: { id: true, organizationId: true, isSystemDefault: true, name: true },
+    });
+
+    if (!category) {
+      throw new NotFoundError('Category not found.');
+    }
+
+    return category;
+  }
+
+  /**
    * Lists categories with count of template clauses.
    */
   public async listCategories(organizationId: string) {
     return prisma.agreementCategory.findMany({
       where: {
-        OR: [{ organizationId: null }, { organizationId }],
+        OR: [{ organizationId: null, isSystemDefault: true }, { organizationId }],
       },
       include: {
         _count: {
@@ -1678,13 +1714,7 @@ export class AgreementService {
    * Updates an organization-scoped category.
    */
   public async updateCategory(organizationId: string, categoryId: string, data: UpdateCategoryInput) {
-    const category = await prisma.agreementCategory.findUnique({
-      where: { id: categoryId },
-    });
-
-    if (!category || (category.organizationId !== organizationId && !category.isSystemDefault)) {
-      throw new NotFoundError('Category not found.');
-    }
+    const category = await this.assertCategoryAccessible(organizationId, categoryId);
 
     if (category.isSystemDefault) {
       throw new ForbiddenError('System default categories cannot be modified.');
@@ -1704,21 +1734,15 @@ export class AgreementService {
    * Deletes an organization-scoped category.
    */
   public async deleteCategory(organizationId: string, categoryId: string) {
-    const category = await prisma.agreementCategory.findUnique({
-      where: { id: categoryId },
-    });
-
-    if (!category || (category.organizationId !== organizationId && !category.isSystemDefault)) {
-      throw new NotFoundError('Category not found.');
-    }
+    const category = await this.assertCategoryAccessible(organizationId, categoryId);
 
     if (category.isSystemDefault) {
       throw new ForbiddenError('System default categories cannot be deleted.');
     }
 
-    // Check if in use by agreements
+    // Check if in use by agreements in this organization
     const agreementsCount = await prisma.agreement.count({
-      where: { categoryId, deletedAt: null },
+      where: { categoryId, organizationId, deletedAt: null },
     });
 
     if (agreementsCount > 0) {
@@ -1733,37 +1757,35 @@ export class AgreementService {
   }
 
   /**
-   * Retrieves template clauses for a category.
+   * Retrieves template clauses for a category visible to the calling organization
+   * (either owned by `organizationId` or a global system default category).
    */
-  public async getCategoryTemplateClauses(categoryId: string) {
+  public async getCategoryTemplateClauses(organizationId: string, categoryId: string) {
+    await this.assertCategoryAccessible(organizationId, categoryId);
+
     return prisma.agreementCategoryClause.findMany({
-      where: { categoryId },
+      where: {
+        categoryId,
+        category: {
+          OR: [{ organizationId: null, isSystemDefault: true }, { organizationId }],
+        },
+      },
       orderBy: { displayOrder: 'asc' },
     });
   }
 
   /**
-   * Adds a template clause to a category.
+   * Adds a template clause to a category owned by the calling organization.
    */
   public async createCategoryTemplateClause(
     organizationId: string,
     categoryId: string,
     data: CreateCategoryClauseInput
   ) {
-    const category = await prisma.agreementCategory.findUnique({
-      where: { id: categoryId },
-    });
-
-    if (!category) {
-      throw new NotFoundError('Category not found.');
-    }
+    const category = await this.assertCategoryAccessible(organizationId, categoryId);
 
     if (category.isSystemDefault) {
       throw new ForbiddenError('Template clauses cannot be added to system default categories.');
-    }
-
-    if (category.organizationId !== organizationId) {
-      throw new ForbiddenError('Access denied.');
     }
 
     return prisma.agreementCategoryClause.create({

@@ -40,7 +40,9 @@ describe('Section 11D.3 — Database Query-Count & Zero N+1 Assertions', () => {
     const csrfLine = rawCookies.find((c) => c.startsWith('csrf_token='));
     csrfToken = csrfLine ? csrfLine.split(';')[0].split('=')[1] : '';
 
-    const cat = await prisma.agreementCategory.findFirstOrThrow();
+    const cat = await prisma.agreementCategory.findFirstOrThrow({
+      where: { organizationId: null, isSystemDefault: true },
+    });
 
     // Small agreement (1 party, 1 clause)
     const smallRes = await agreementService.createAgreement(orgId, userId, 'OWNER', tenant.user.fullName, tenant.user.email, {

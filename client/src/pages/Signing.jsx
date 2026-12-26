@@ -1,23 +1,27 @@
-import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
-import { Link } from '@tanstack/react-router';
-import {
-  CheckCircle2,
-  PenLine,
-  Trash2,
-  LockKeyhole,
-  Download,
-  ShieldCheck,
-  XCircle,
-  Clock,
-  WifiOff,
-  AlertTriangle,
-  RefreshCw,
-} from 'lucide-react';
-import { Button, Input, Tabs, Textarea, EmptyState } from '../components/demo/ui';
-import { Logo } from '../components/demo/Logo';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import '../styles/document-fonts.css';
+import { Download, PenLine, ArrowRight, FileCheck2 } from 'lucide-react';
 import { Document } from '../components/demo/Document';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
+import { Label } from '@/components/ui/label';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
+  SigningPortalLayout,
+  SigningProgress,
+  SigningSessionState,
+  ConsentConfirmation,
+  SignatureCapture,
+  SigningCompletion,
+} from '@/components/signing';
 import { signingService } from '../services/signingService';
-import s from './pages.module.css';
 
 const DEFAULT_CONSENT_TEXT =
   'I consent to transact electronically and to apply my electronic signature to this document.';
@@ -30,7 +34,7 @@ const GENERIC_INVALID_LINK_MSG =
 
 /** @param {{ token?: string | null | undefined }} props */
 export function Signing({ token: propToken = null }) {
-  // Token extraction: check prop or URL hash fragment
+  // Token extraction: prop or URL hash fragment (immediately stripped from URL bar)
   const [token, setToken] = useState(() => {
     if (propToken) return propToken;
     if (typeof window !== 'undefined' && window.location.hash) {
@@ -58,40 +62,35 @@ export function Signing({ token: propToken = null }) {
     return () => window.removeEventListener('hashchange', syncHashToken);
   }, [propToken]);
 
-  // Session & portal state
+  // Session & portal state (never cached in QueryClient or localStorage)
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [portalState, setPortalState] = useState('loading'); // loading | ready | access_code | waiting | expired | declined | invalid | rate_limited | network_error
+  const [portalState, setPortalState] = useState('loading');
   const [portalDetails, setPortalDetails] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  // Access code prompt state
-  const [accessCode, setAccessCode] = useState('');
+  // Access code error state
   const [accessCodeError, setAccessCodeError] = useState('');
 
-  // Step flow: 0 = Electronic consent, 1 = Review, 2 = Sign, 3 = Completed
+  // Step flow: 0 = Consent, 1 = Review, 2 = Sign, 3 = Complete
   const [step, setStep] = useState(0);
   const [consent, setConsent] = useState(false);
 
-  // Signature modes: Draw, Type, Upload
+  // Signature capture state (Draw | Type | Upload)
   const [mode, setMode] = useState('Draw');
   const [typed, setTyped] = useState('');
   const [signature, setSignature] = useState('');
-  const canvasRef = useRef(null);
-  const drawingRef = useRef(false);
-  const lastPointRef = useRef(null);
 
-  // Decline & Review states
+  // Decline & Reviewer decision dialogs
   const [declineOpen, setDeclineOpen] = useState(false);
   const [declineReason, setDeclineReason] = useState('');
-  const [reviewComment, setReviewComment] = useState('');
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewComment, setReviewComment] = useState('');
 
   // Download state
   const [downloading, setDownloading] = useState(false);
 
-  // Load session
   const loadSession = useCallback(
     async (codeToTry = '') => {
       if (!token) {
@@ -152,75 +151,16 @@ export function Signing({ token: propToken = null }) {
         setLoading(false);
       }
     },
-    [token]
+    [token],
   );
 
   useEffect(() => {
     loadSession('');
   }, [loadSession]);
 
-  // Canvas drawing helpers
-  const getCanvasPoint = (e) => {
-    const rect = canvasRef.current?.getBoundingClientRect();
-    if (!rect) return null;
-    return {
-      x: ((e.clientX - rect.left) * 700) / rect.width,
-      y: ((e.clientY - rect.top) * 180) / rect.height,
-    };
-  };
-
-  const handlePointerDown = (e) => {
-    drawingRef.current = true;
-    lastPointRef.current = getCanvasPoint(e);
-    e.currentTarget.setPointerCapture(e.pointerId);
-  };
-
-  const handlePointerMove = (e) => {
-    if (!drawingRef.current) return;
-    const current = getCanvasPoint(e);
-    const ctx = canvasRef.current?.getContext('2d');
-    if (!current || !lastPointRef.current || !ctx) return;
-
-    ctx.strokeStyle = '#1e293b';
-    ctx.lineWidth = 2.5;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    ctx.moveTo(lastPointRef.current.x, lastPointRef.current.y);
-    ctx.lineTo(current.x, current.y);
-    ctx.stroke();
-
-    lastPointRef.current = current;
-    setSignature(canvasRef.current.toDataURL('image/png'));
-  };
-
-  const handlePointerUp = () => {
-    drawingRef.current = false;
-  };
-
-  const clearCanvas = () => {
-    const ctx = canvasRef.current?.getContext('2d');
-    if (ctx) {
-      ctx.clearRect(0, 0, 700, 180);
-    }
-    setSignature('');
-  };
-
-  const handleUpload = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!['image/png', 'image/jpeg'].includes(file.type) || file.size > 300 * 1024) {
-      setError('Choose a PNG or JPEG image smaller than 300 KB.');
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => setSignature(String(reader.result));
-    reader.readAsDataURL(file);
-  };
-
   const handleConsent = async () => {
-    if (!consent) {
-      setError('You must check the electronic consent box to proceed.');
+    if (!consent || busy) {
+      if (!consent) setError('You must check the electronic consent box to proceed.');
       return;
     }
     setBusy(true);
@@ -229,13 +169,14 @@ export function Signing({ token: propToken = null }) {
       await signingService.giveConsent(token);
       setStep(1);
     } catch (err) {
-      setError(err.message || 'Failed to record electronic consent');
+      setError(err?.message || 'Failed to record electronic consent.');
     } finally {
       setBusy(false);
     }
   };
 
   const handleSign = async () => {
+    if (busy) return;
     setError('');
 
     if (mode === 'Type' && (!typed.trim() || typed.trim().length < 2)) {
@@ -262,16 +203,17 @@ export function Signing({ token: propToken = null }) {
               ...prev,
               hasSigned: true,
               status: 'SIGNED',
+              agreementStatus: signRes.status,
               finalizingDocument: signRes.status === 'COMPLETED',
             }
-          : null
+          : null,
       );
       setStep(3);
     } catch (err) {
       if (err?.code === 'ALREADY_SIGNED') {
         setStep(3);
       } else {
-        setError(err.message || 'Failed to submit electronic signature');
+        setError(err?.message || 'Failed to submit electronic signature.');
       }
     } finally {
       setBusy(false);
@@ -280,6 +222,7 @@ export function Signing({ token: propToken = null }) {
 
   const handleDecline = async (e) => {
     e.preventDefault();
+    if (busy) return;
     if (declineReason.trim().length < 5) {
       setError('A reason of at least 5 characters is required to decline.');
       return;
@@ -291,30 +234,38 @@ export function Signing({ token: propToken = null }) {
       setDeclineOpen(false);
       setPortalState('declined');
     } catch (err) {
-      setError(err.message || 'Failed to decline agreement');
+      setError(err?.message || 'Failed to decline agreement.');
     } finally {
       setBusy(false);
     }
   };
 
   const handleReview = async (decision) => {
+    if (busy) return;
+    if (decision === 'CHANGES_REQUESTED' && reviewComment.trim().length < 5) {
+      setError('Please include a comment of at least 5 characters when requesting changes.');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
-      await signingService.submitReview(token, decision, reviewComment || undefined);
+      await signingService.submitReview(token, decision, reviewComment.trim() || undefined);
       setReviewOpen(false);
       setSession((prev) =>
-        prev ? { ...prev, status: decision === 'APPROVED' ? 'SIGNED' : 'DECLINED', hasSigned: true } : null
+        prev
+          ? { ...prev, status: decision === 'APPROVED' ? 'SIGNED' : 'DECLINED', hasSigned: true }
+          : null,
       );
       setStep(3);
     } catch (err) {
-      setError(err.message || 'Failed to submit review');
+      setError(err?.message || 'Failed to submit review.');
     } finally {
       setBusy(false);
     }
   };
 
   const handleDownload = async () => {
+    if (downloading) return;
     setDownloading(true);
     setError('');
     try {
@@ -325,7 +276,7 @@ export function Signing({ token: propToken = null }) {
         setError('Document download link will be available once all counterparties have executed.');
       }
     } catch (err) {
-      setError(err.message || 'Executed document is still being finalized. Please try again shortly.');
+      setError(err?.message || 'Executed document is still being finalized. Please try again shortly.');
     } finally {
       setDownloading(false);
     }
@@ -343,7 +294,8 @@ export function Signing({ token: propToken = null }) {
       milestones: (doc.paymentTerms?.milestones || []).map((m) => ({
         title: m.name,
         amount:
-          m.amount || (doc.paymentTerms?.totalAmount ? (doc.paymentTerms.totalAmount * m.percentage) / 100 : 0),
+          m.amount ||
+          (doc.paymentTerms?.totalAmount ? (doc.paymentTerms.totalAmount * m.percentage) / 100 : 0),
       })),
       clauses: (doc.clauses || []).map((c) => ({
         title: `${c.sectionNumber} ${c.title}`,
@@ -359,466 +311,343 @@ export function Signing({ token: propToken = null }) {
 
   if (loading) {
     return (
-      <main className={s.signPage}>
-        <header className={s.signHeader}>
-          <Link to="/" className={s.flex}>
-            <Logo />
-            <b>Agree2Met</b>
-          </Link>
-          <span className={s.muted}>
-            <LockKeyhole size={12} /> Encrypted Signing Session
-          </span>
-        </header>
-        <div style={{ textAlign: 'center', padding: '60px 0', minHeight: '360px' }}>
-          <p className={s.muted}>Loading signing portal…</p>
-        </div>
-      </main>
+      <SigningPortalLayout sessionLabel="Signing Session">
+        <SigningSessionState state="loading" />
+      </SigningPortalLayout>
     );
   }
 
-  if (portalState === 'access_code') {
-    return (
-      <main className={s.auth}>
-        <div className={s.authBox}>
-          <div className={s.authLogo}>
-            <Logo />
-            <span>Agree2Met</span>
-          </div>
-          <h1>Security Access Code</h1>
-          <p className={s.muted}>
-            This invitation requires an access code provided by the agreement sender.
-          </p>
-          {accessCodeError && (
-            <div className={s.error} role="alert">
-              {accessCodeError}
-            </div>
-          )}
-          <form
-            className={s.stack}
-            onSubmit={(e) => {
-              e.preventDefault();
-              loadSession(accessCode);
-            }}
-          >
-            <Input
-              label="Access Code"
-              type="text"
-              required
-              autoFocus
-              value={accessCode}
-              onChange={(e) => setAccessCode(e.target.value)}
-              placeholder="Enter access code"
-            />
-            <Button type="submit" variant="primary" disabled={!accessCode.trim() || loading}>
-              Verify &amp; Open Document
-            </Button>
-          </form>
-        </div>
-      </main>
-    );
-  }
+  if (portalState !== 'ready') {
+    const headerLabel =
+      portalState === 'waiting'
+        ? 'Sequential Signing'
+        : portalState === 'access_code'
+          ? 'Verification Required'
+          : 'Signing Portal';
 
-  if (portalState === 'waiting') {
     return (
-      <main className={s.signPage}>
-        <header className={s.signHeader}>
-          <Link to="/" className={s.flex}>
-            <Logo />
-            <b>Agree2Met</b>
-          </Link>
-          <span className={s.muted}>
-            <LockKeyhole size={12} /> Sequential Signing
-          </span>
-        </header>
-        <div className={s.aiWelcome}>
-          <Clock size={48} style={{ color: 'var(--primary)' }} />
-          <h1>Waiting for previous signer</h1>
-          <p>
-            {portalDetails?.agreementTitle ? (
-              <>
-                <b>{portalDetails.agreementTitle}</b> uses sequential signing.
-              </>
-            ) : (
-              'This agreement uses sequential signing.'
-            )}{' '}
-            Your turn begins automatically once previous participants complete signing. You will receive a new email link when it is your turn.
-          </p>
-        </div>
-      </main>
-    );
-  }
-
-  if (portalState === 'expired') {
-    return (
-      <main className={s.auth}>
-        <EmptyState
-          title="Signing link expired"
-          text="This signing invitation has expired. Ask the agreement sender to resend a fresh invitation."
+      <SigningPortalLayout sessionLabel={headerLabel}>
+        <SigningSessionState
+          state={portalState}
+          error={error}
+          accessCodeError={accessCodeError}
+          agreementTitle={session?.agreementTitle || session?.document?.title}
+          partyName={session?.partyName || session?.name}
+          waitingDetails={portalDetails}
+          loading={loading}
+          onVerifyAccessCode={(code) => loadSession(code)}
+          onRetry={() => loadSession('')}
         />
-      </main>
+      </SigningPortalLayout>
     );
   }
 
-  if (portalState === 'rate_limited') {
+  if (!token || !session) {
     return (
-      <main className={s.auth}>
-        <div className={s.authBox} style={{ textAlign: 'center' }}>
-          <AlertTriangle size={40} style={{ margin: '0 auto', color: 'var(--danger)' }} />
-          <h1>Too many attempts</h1>
-          <p className={s.muted}>{error}</p>
-        </div>
-      </main>
+      <SigningPortalLayout sessionLabel="Signing Portal">
+        <SigningSessionState state="invalid" error={error} />
+      </SigningPortalLayout>
     );
   }
 
-  if (portalState === 'network_error') {
+  if (session.status === 'DECLINED') {
     return (
-      <main className={s.auth}>
-        <div className={s.authBox} style={{ textAlign: 'center' }}>
-          <WifiOff size={40} style={{ margin: '0 auto', color: 'var(--muted)' }} />
-          <h1>Connection error</h1>
-          <p className={s.muted}>{error}</p>
-          <Button icon={RefreshCw} variant="primary" onClick={() => loadSession()}>
-            Retry
-          </Button>
-        </div>
-      </main>
+      <SigningPortalLayout
+        sessionLabel="Signing Portal"
+        agreementRef={session.document?.referenceNumber}
+      >
+        <SigningSessionState
+          state="declined"
+          agreementTitle={session.document?.title}
+        />
+      </SigningPortalLayout>
     );
   }
 
-  if (portalState === 'declined' || session?.status === 'DECLINED') {
-    return (
-      <main className={s.signPage}>
-        <header className={s.signHeader}>
-          <Link to="/" className={s.flex}>
-            <Logo />
-            <b>Agree2Met</b>
-          </Link>
-          <span className={s.muted}>
-            <LockKeyhole size={12} /> Signing Portal
-          </span>
-        </header>
-        <div className={s.aiWelcome}>
-          <XCircle size={48} style={{ color: 'var(--danger)' }} />
-          <h1>Agreement Declined</h1>
-          <p>
-            This agreement{session?.document?.title ? ` (${session.document.title})` : ''} has been declined. The
-            agreement sender has been notified.
-          </p>
-        </div>
-      </main>
-    );
-  }
-
-  if (portalState === 'invalid' || !token || !session) {
-    return (
-      <main className={s.signPage}>
-        <header className={s.signHeader}>
-          <Link to="/" className={s.flex}>
-            <Logo />
-            <b>Agree2Met</b>
-          </Link>
-          <span className={s.muted}>
-            <LockKeyhole size={12} /> Encrypted Signing Session
-          </span>
-        </header>
-        <div style={{ padding: '40px 0' }}>
-          <EmptyState title="Link unavailable" text={GENERIC_INVALID_LINK_MSG} />
-        </div>
-      </main>
-    );
-  }
+  const consentText = session.consentText || DEFAULT_CONSENT_TEXT;
+  const identityNotice = session.identityNotice || DEFAULT_IDENTITY_NOTICE;
+  const signatureRecordNotice = session.signatureRecordNotice || DEFAULT_RECORD_NOTICE;
+  const isReviewer = String(session.role || '').toUpperCase() === 'REVIEWER';
 
   return (
-    <main className={s.signPage}>
-      <header className={s.signHeader}>
-        <Link to="/" className={s.flex}>
-          <Logo />
-          <b>Agree2Met</b>
-        </Link>
-        <span className={s.muted}>
-          <ShieldCheck size={14} style={{ color: 'var(--primary)', verticalAlign: 'middle', marginRight: 4 }} />
-          Signing Session
-        </span>
-      </header>
+    <SigningPortalLayout
+      sessionLabel={isReviewer ? 'Review Session' : 'Signing Session'}
+      agreementRef={session.document?.referenceNumber}
+    >
+      <SigningProgress currentStep={step} role={session.role} />
 
       {error && (
-        <div className={s.error} role="alert" style={{ marginBottom: 20 }}>
+        <div
+          role="alert"
+          className="mb-5 rounded-lg border border-[color-mix(in_oklch,var(--danger),transparent_75%)] bg-[var(--danger-bg)] px-4 py-3 text-[13px] font-medium text-[var(--danger)]"
+        >
           {error}
         </div>
       )}
 
-      {/* STEP 0: Electronic consent */}
       {step === 0 && (
-        <div className={s.stack}>
-          <h1>Electronic consent</h1>
-          <h2>{session.document?.title}</h2>
-          <p className={s.muted}>
-            Invited: <b>{session.name}</b> ({session.email}) · Role: <b>{session.role}</b> · Document Ref:{' '}
-            <span className={s.reference}>{session.document?.referenceNumber}</span>
-          </p>
-
-          <div className={s.panel} style={{ padding: 20, marginTop: 16 }}>
-            <h3 style={{ marginBottom: 10 }}>Electronic consent</h3>
-            <label className={s.checkRow} style={{ marginTop: 8, cursor: 'pointer' }}>
-              <input
-                type="checkbox"
-                checked={consent}
-                onChange={(e) => setConsent(e.target.checked)}
-                style={{ width: 18, height: 18 }}
-              />
-              <span style={{ fontWeight: 600 }}>{session.consentText || DEFAULT_CONSENT_TEXT}</span>
-            </label>
-            <div className={s.muted} style={{ fontSize: 12, lineHeight: 1.7, marginTop: 16 }}>
-              <p>{session.identityNotice || DEFAULT_IDENTITY_NOTICE}</p>
-              <p style={{ marginTop: 8 }}>{session.signatureRecordNotice || DEFAULT_RECORD_NOTICE}</p>
-            </div>
-          </div>
-
-          <div className={s.signActions}>
-            <Button variant="danger" onClick={() => setDeclineOpen(true)}>
-              Decline to sign
-            </Button>
-            <Button variant="primary" disabled={!consent || busy} onClick={handleConsent}>
-              {busy ? 'Recording consent…' : 'Review document →'}
-            </Button>
-          </div>
-        </div>
+        <ConsentConfirmation
+          title={session.document?.title || 'Agreement Invitation'}
+          referenceNumber={session.document?.referenceNumber}
+          signerName={session.name}
+          signerEmail={session.email}
+          role={session.role}
+          consentText={consentText}
+          identityNotice={identityNotice}
+          signatureRecordNotice={signatureRecordNotice}
+          consent={consent}
+          busy={busy}
+          onConsentChange={(checked) => {
+            setConsent(checked);
+            if (checked) setError('');
+          }}
+          onContinue={handleConsent}
+          onDecline={() => {
+            setError('');
+            setDeclineOpen(true);
+          }}
+        />
       )}
 
-      {/* STEP 1: Document Review */}
       {step === 1 && (
-        <>
-          <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div className="space-y-6">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <h2>Document Review</h2>
-              <p className={s.muted}>Please review all clauses and payment terms before signing.</p>
+              <h1 className="text-xl font-semibold tracking-[-0.02em] text-foreground sm:text-2xl">
+                Document review
+              </h1>
+              <p className="text-[13px] text-muted-foreground">
+                Please review all clauses, payment terms, and attachments before proceeding.
+              </p>
             </div>
-            <span className={s.reference}>Seq #{session.signingSequence}</span>
+            <span className="inline-flex w-fit items-center gap-1.5 rounded-md border border-border bg-subtle px-2.5 py-1 font-mono text-[11px] font-medium text-muted-foreground tabular-nums">
+              <FileCheck2 className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
+              Sequence #{session.signingSequence}
+            </span>
           </div>
 
-          {displayAgreement && <Document agreement={displayAgreement} />}
+          {displayAgreement && (
+            <div className="min-w-0">
+              <Document agreement={displayAgreement} />
+            </div>
+          )}
 
           {session.attachments?.length > 0 && (
-            <div className={s.panel} style={{ padding: 16, marginTop: 16 }}>
-              <h3 style={{ marginBottom: 8 }}>Supporting Attachments ({session.attachments.length})</h3>
-              <div className={s.stack}>
+            <section className="rounded-xl border border-border bg-surface p-5 shadow-[var(--shadow-xs)]">
+              <h2 className="mb-3 text-[15px] font-semibold text-foreground">
+                Supporting attachments ({session.attachments.length})
+              </h2>
+              <ul className="divide-y divide-border">
                 {session.attachments.map((att) => (
-                  <div className={s.between} key={att.id} style={{ borderBottom: '1px solid var(--border)', paddingBottom: 8 }}>
-                    <div>
-                      <b>{att.sanitizedFilename}</b>
-                      <p className={s.muted} style={{ fontSize: 11 }}>
-                        {att.mimeType} · {Math.max(1, Math.round(Number(att.fileSizeBytes || 0) / 1024))} KB · SHA-256 {String(att.sha256 || '').slice(0, 12)}…
+                  <li
+                    key={att.id}
+                    className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-[13px] font-medium text-foreground">
+                        {att.sanitizedFilename}
+                      </p>
+                      <p className="font-mono text-[11px] text-muted-foreground">
+                        {att.mimeType} ·{' '}
+                        {Math.max(1, Math.round(Number(att.fileSizeBytes || 0) / 1024))} KB ·
+                        SHA-256 {String(att.sha256 || '').slice(0, 12)}…
                       </p>
                     </div>
                     <Button
-                      icon={Download}
+                      type="button"
+                      variant="outline"
+                      size="sm"
                       onClick={async () => {
                         try {
-                          const dl = await signingService.downloadAttachment(token, att.id, 'attachment');
+                          const dl = await signingService.downloadAttachment(
+                            token,
+                            att.id,
+                            'attachment',
+                          );
                           window.open(dl.downloadUrl, '_blank', 'noopener,noreferrer');
                         } catch (err) {
                           setError(err?.message || 'Failed to download attachment.');
                         }
                       }}
                     >
+                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
                       Download
                     </Button>
-                  </div>
+                  </li>
                 ))}
-              </div>
-            </div>
+              </ul>
+            </section>
           )}
 
-          <div className={s.signActions}>
-            <Button variant="danger" onClick={() => setDeclineOpen(true)}>
+          <div className="flex flex-col-reverse gap-2.5 rounded-xl border border-border bg-surface px-5 py-4 shadow-[var(--shadow-xs)] sm:flex-row sm:items-center sm:justify-between">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() => {
+                setError('');
+                setDeclineOpen(true);
+              }}
+            >
               Decline to sign
             </Button>
-            {['APPROVER', 'REVIEWER'].includes(session.role) && session.role === 'REVIEWER' ? (
-              <Button variant="primary" onClick={() => setReviewOpen(true)}>
+            {isReviewer ? (
+              <Button
+                type="button"
+                onClick={() => {
+                  setError('');
+                  setReviewOpen(true);
+                }}
+              >
                 Submit Review Decision
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Button>
             ) : (
-              <Button variant="primary" icon={PenLine} onClick={() => setStep(2)}>
+              <Button type="button" onClick={() => setStep(2)}>
+                <PenLine className="h-4 w-4" aria-hidden="true" />
                 Continue to signature →
               </Button>
             )}
           </div>
-        </>
+        </div>
       )}
 
-      {/* STEP 2: Signature Capture */}
       {step === 2 && (
-        <div className={s.stack}>
-          <h1>Apply Your Electronic Signature</h1>
-          <p className={s.muted}>
-            Signing as: <b>{session.name}</b> · Document: <b>{session.document?.title}</b>
-          </p>
+        <SignatureCapture
+          signerName={session.name}
+          documentTitle={session.document?.title || 'Agreement'}
+          mode={mode}
+          typed={typed}
+          signature={signature}
+          identityNotice={identityNotice}
+          signatureRecordNotice={signatureRecordNotice}
+          busy={busy}
+          onModeChange={(nextMode) => {
+            setMode(nextMode);
+            setSignature('');
+            setError('');
+          }}
+          onTypedChange={setTyped}
+          onSignatureChange={setSignature}
+          onFileError={(msg) => setError(msg)}
+          onBack={() => {
+            setError('');
+            setStep(1);
+          }}
+          onSubmit={handleSign}
+        />
+      )}
 
-          <Tabs
-            items={['Draw', 'Type', 'Upload']}
-            value={mode}
-            onChange={(m) => {
-              setMode(m);
-              setSignature('');
-              setError('');
-            }}
-          />
+      {step === 3 && (
+        <SigningCompletion
+          signerName={session.name}
+          agreementStatus={session.agreementStatus}
+          finalizingDocument={Boolean(session.finalizingDocument)}
+          role={session.role}
+          downloading={downloading}
+          checkingStatus={loading}
+          onDownload={handleDownload}
+          onCheckStatus={() => loadSession('')}
+        />
+      )}
 
-          {mode === 'Draw' && (
-            <div className={s.stack} role="tabpanel" aria-label="Draw signature">
-              <canvas
-                ref={canvasRef}
-                width="700"
-                height="180"
-                className={s.signatureCanvas}
-                aria-label="Draw your signature"
-                onPointerDown={handlePointerDown}
-                onPointerMove={handlePointerMove}
-                onPointerUp={handlePointerUp}
-                onPointerCancel={handlePointerUp}
+      {/* Accessible Decline Dialog */}
+      <Dialog open={declineOpen} onOpenChange={(next) => !busy && setDeclineOpen(next)}>
+        <DialogContent className="bg-popover border-border sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Decline this agreement</DialogTitle>
+            <DialogDescription>
+              Provide a reason for declining to sign. This will be recorded in the agreement audit
+              trail and the sender will be notified.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleDecline} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="decline-reason-input">
+                Reason for declining (minimum 5 characters)
+              </Label>
+              <Textarea
+                id="decline-reason-input"
+                value={declineReason}
+                required
+                minLength={5}
+                onChange={(e) => setDeclineReason(e.target.value)}
+                placeholder="e.g. Disagree with payment terms in clause 3.2"
+                className="bg-surface"
               />
-              <div className={s.between} style={{ flexWrap: 'wrap' }}>
-                <p className={s.muted} style={{ fontSize: 12 }}>
-                  Using keyboard or screen reader?{' '}
-                  <Button
-                    variant="ghost"
-                    onClick={() => {
-                      setMode('Type');
-                      setSignature('');
-                      setError('');
-                    }}
-                  >
-                    Switch to typed signature
-                  </Button>
-                </p>
-                <Button icon={Trash2} onClick={clearCanvas}>
-                  Clear canvas
+            </div>
+            <DialogFooter className="gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setDeclineOpen(false)}
+              >
+                Keep reviewing
+              </Button>
+              <Button
+                type="submit"
+                variant="destructive"
+                disabled={busy || declineReason.trim().length < 5}
+              >
+                {busy ? 'Declining…' : 'Confirm decline'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Accessible Reviewer Decision Dialog */}
+      <Dialog open={reviewOpen} onOpenChange={(next) => !busy && setReviewOpen(next)}>
+        <DialogContent className="bg-popover border-border sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Submit review decision</DialogTitle>
+            <DialogDescription>
+              Approve this agreement or request changes from the sender. A comment is required when
+              requesting changes.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="review-comment-input">Comments or requested revisions</Label>
+              <Textarea
+                id="review-comment-input"
+                value={reviewComment}
+                onChange={(e) => setReviewComment(e.target.value)}
+                placeholder="e.g. Terms look good; approved."
+                className="bg-surface"
+              />
+            </div>
+            <DialogFooter className="gap-2 sm:justify-between">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setReviewOpen(false)}
+              >
+                Cancel
+              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="destructive"
+                  disabled={busy}
+                  onClick={() => handleReview('CHANGES_REQUESTED')}
+                >
+                  Request Changes
+                </Button>
+                <Button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleReview('APPROVED')}
+                >
+                  Approve Document
                 </Button>
               </div>
-            </div>
-          )}
-
-          {mode === 'Type' && (
-            <div className={s.stack} role="tabpanel" aria-label="Type signature">
-              <Input
-                label="Type your full name"
-                value={typed}
-                placeholder={session.name}
-                onChange={(e) => setTyped(e.target.value)}
-              />
-              <div className={s.typedSignature}>{typed || session.name}</div>
-            </div>
-          )}
-
-          {mode === 'Upload' && (
-            <div className={s.stack} role="tabpanel" aria-label="Upload signature image">
-              <Input
-                label="Upload signature image (PNG/JPEG, max 300 KB)"
-                type="file"
-                accept="image/png,image/jpeg"
-                onChange={handleUpload}
-              />
-              {signature && (
-                <div style={{ textAlign: 'center', padding: 10, background: 'var(--subtle)', borderRadius: 6 }}>
-                  <img src={signature} alt="Uploaded signature" className={s.signatureImage} />
-                </div>
-              )}
-            </div>
-          )}
-
-          <div className={s.notice} style={{ fontSize: 12, lineHeight: 1.7 }}>
-            <p>{session.identityNotice || DEFAULT_IDENTITY_NOTICE}</p>
-            <p style={{ marginTop: 6 }}>{session.signatureRecordNotice || DEFAULT_RECORD_NOTICE}</p>
+            </DialogFooter>
           </div>
-
-          <div className={s.signActions}>
-            <Button onClick={() => setStep(1)} disabled={busy}>
-              ← Back to document
-            </Button>
-            <Button
-              variant="primary"
-              disabled={busy || (mode === 'Type' ? !typed.trim() : !signature)}
-              onClick={handleSign}
-            >
-              {busy ? 'Signing…' : 'Confirm & sign'}
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {/* STEP 3: Signed & Confirmed */}
-      {step === 3 && (
-        <div className={s.aiWelcome}>
-          <CheckCircle2 size={56} style={{ color: 'var(--success)' }} />
-          <h1 style={{ marginTop: 16 }}>Signature Recorded</h1>
-          <p style={{ maxWidth: 540, margin: '14px auto', lineHeight: 1.8 }}>
-            Thank you, <b>{session.name}</b>. Your electronic signature record and audit timestamp have been saved.
-            {session.finalizingDocument
-              ? ' The executed PDF is currently being finalized—you can check back shortly to download it.'
-              : ' A copy of the executed PDF will be available once all required participants have signed.'}
-          </p>
-
-          <div style={{ display: 'flex', gap: 12, justifyContent: 'center', marginTop: 24 }}>
-            <Button variant="primary" icon={Download} disabled={downloading} onClick={handleDownload}>
-              {downloading ? 'Preparing PDF…' : 'Download Executed PDF'}
-            </Button>
-            <Link to="/" className={s.textLink} style={{ alignSelf: 'center', marginLeft: 12 }}>
-              Back to Agree2Met →
-            </Link>
-          </div>
-        </div>
-      )}
-
-      {/* Decline Modal */}
-      {declineOpen && (
-        <form className={`${s.panel} ${s.stack}`} style={{ padding: 24, marginTop: 20 }} onSubmit={handleDecline}>
-          <h2>Decline this agreement</h2>
-          <p className={s.muted}>
-            Please provide a specific reason for declining to sign. This will be recorded in the agreement audit trail.
-          </p>
-          <Textarea
-            label="Reason for declining (minimum 5 characters)"
-            value={declineReason}
-            required
-            minLength={5}
-            onChange={(e) => setDeclineReason(e.target.value)}
-            placeholder="e.g. Disagree with payment terms in clause 3.2"
-          />
-          <div className={s.signActions}>
-            <Button onClick={() => setDeclineOpen(false)} disabled={busy}>
-              Keep reviewing
-            </Button>
-            <Button type="submit" variant="danger" disabled={busy || declineReason.trim().length < 5}>
-              {busy ? 'Declining…' : 'Confirm decline'}
-            </Button>
-          </div>
-        </form>
-      )}
-
-      {/* Review Decision Modal (for Reviewer) */}
-      {reviewOpen && (
-        <div className={`${s.panel} ${s.stack}`} style={{ padding: 24, marginTop: 20 }}>
-          <h2>Submit Review Decision</h2>
-          <Textarea
-            label="Comments or requested revisions"
-            value={reviewComment}
-            onChange={(e) => setReviewComment(e.target.value)}
-            placeholder="e.g. Terms look good; approved."
-          />
-          <div className={s.signActions}>
-            <Button onClick={() => setReviewOpen(false)} disabled={busy}>
-              Cancel
-            </Button>
-            <Button variant="danger" disabled={busy} onClick={() => handleReview('CHANGES_REQUESTED')}>
-              Request Changes
-            </Button>
-            <Button variant="primary" disabled={busy} onClick={() => handleReview('APPROVED')}>
-              Approve Document
-            </Button>
-          </div>
-        </div>
-      )}
-    </main>
+        </DialogContent>
+      </Dialog>
+    </SigningPortalLayout>
   );
 }

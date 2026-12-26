@@ -9,7 +9,7 @@ services:
     environment:
       SCALITY_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY:?STORAGE_ACCESS_KEY is required}
       SCALITY_SECRET_ACCESS_KEY: ${STORAGE_SECRET_KEY:?STORAGE_SECRET_KEY is required}
-      ENDPOINT: local-s3
+      ENDPOINT: local-s3,${S3_DOMAIN:-s3.agree2met.localhost}
       REMOTE_MANAGEMENT_DISABLE: "1"
       S3DATA: mem
     networks:
@@ -83,6 +83,8 @@ services:
       retries: 10
 
   api:
+    environment:
+      OPS_TOKEN: ${OPS_TOKEN:?OPS_TOKEN is required}
     depends_on:
       postgres:
         condition: service_healthy

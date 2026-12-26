@@ -106,11 +106,11 @@ test.describe('Section 11F.11 — Dead-Control Audit Across Routes & Roles', () 
     await expect(page.getByRole('button', { name: 'Table view' })).toHaveAttribute('aria-pressed', 'true');
 
     await page.getByRole('button', { name: 'Open notifications' }).click();
-    await expect(page.locator('dialog[aria-label="Notifications"][open]')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
     await page.keyboard.press('Escape');
 
     await page.getByRole('button', { name: 'Open AI assistant' }).click();
-    await expect(page.locator('dialog[aria-label="Agree2Met AI"][open]')).toBeVisible();
+    await expect(page.getByRole('dialog', { name: /Agree2Met AI/i })).toBeVisible();
     await page.keyboard.press('Escape');
 
     expect(deadControls, `Dead or stubbed controls found: ${deadControls.join('; ')}`).toEqual([]);

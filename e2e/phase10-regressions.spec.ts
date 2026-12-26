@@ -21,20 +21,18 @@ test.describe.serial('Phase 11.0 Item 6 — Real-Browser Regressions for Phase 1
     await page.waitForURL('**/app');
     await page.waitForLoadState('networkidle');
 
-    // 1. Shell Modals: AI Drawer + Notifications Dialog
-    await page.getByRole('button', { name: 'Open AI assistant' }).click();
-    const aiDialog = page.locator('dialog[aria-label="Agree2Met AI"]');
+    // 1. Shell Modals: AI Drawer + Notifications Popover
+    await page.getByRole('button', { name: 'Open AI assistant', exact: true }).click();
+    const aiDialog = page.getByRole('dialog', { name: /Agree2Met AI/i });
     await expect(aiDialog).toBeVisible();
-    await expect(aiDialog).toHaveAttribute('open', '');
     await page.keyboard.press('Escape');
     await expect(aiDialog).toBeHidden();
 
     await page.getByRole('button', { name: 'Open notifications' }).click();
-    const notifDialog = page.locator('dialog[aria-label="Notifications"]');
-    await expect(notifDialog).toBeVisible();
-    await expect(notifDialog).toHaveAttribute('open', '');
+    const notifHeading = page.getByRole('heading', { name: 'Notifications' });
+    await expect(notifHeading).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(notifDialog).toBeHidden();
+    await expect(notifHeading).toBeHidden();
 
     // 2. Detail Modals: Send for signature & Delete confirm dialog
     await page.goto('/app/agreements');

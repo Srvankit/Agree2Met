@@ -63,14 +63,21 @@ for img in "${API_IMAGE}" "${WORKER_IMAGE}" "${CLIENT_IMAGE}"; do
         exit 1
       fi
 
-      if grep -rnE --exclude-dir=node_modules "'"${FORBIDDEN_REGEX}"'" /app; then
-        echo "ERROR: forbidden test-only identifier found outside node_modules in /app"
-        exit 1
-      fi
-      if grep -rnE "'"${FORBIDDEN_REGEX}"'" /app; then
-        echo "ERROR: forbidden test-only identifier found anywhere in /app"
-        exit 1
-      fi
+      scan_forbidden() {
+        scope="$1"
+        shift
+        matches="$(grep -rnEo "$@" "'"${FORBIDDEN_REGEX}"'" /app || true)"
+        if [ -n "${matches}" ]; then
+          matched_ids="$(printf "%s\n" "${matches}" | sed "s/^[^:]*:[0-9]*://" | sort -u | tr "\n" "," | sed "s/,\$//")"
+          matched_files="$(printf "%s\n" "${matches}" | cut -d: -f1 | sort -u | tr "\n" "," | sed "s/,\$//")"
+          echo "ERROR: forbidden test-only identifier(s) [${matched_ids}] found ${scope} in file(s) [${matched_files}]:"
+          printf "%s\n" "${matches}" | head -n 50
+          exit 1
+        fi
+      }
+
+      scan_forbidden "outside node_modules in /app" --exclude-dir=node_modules
+      scan_forbidden "anywhere in /app"
       echo "Filesystem scan CLEAN (0 matches for test-only identifiers)"
     '
 done
@@ -92,24 +99,27 @@ docker run --rm --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m --entrypoint 
 
 echo ""
 echo "--- Verifying plain-node ops CLIs in ${API_IMAGE} (zero npm) ---"
-docker run --rm --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m --entrypoint /bin/sh "${API_IMAGE}" -lc '
+docker run --rm --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m --network none --entrypoint /bin/sh "${API_IMAGE}" -lc '
   set -eu
-  node ops/create-initial-owner.mjs --help >/dev/null
+  owner_help=$(node ops/create-initial-owner.mjs --help)
+  printf "%s\n" "$owner_help" | grep -Fq "Usage: node ops/create-initial-owner.mjs"
   echo "OK: node ops/create-initial-owner.mjs --help"
-  node ops/requeue-failed-jobs.mjs --help >/dev/null
+  queue_help=$(node ops/requeue-failed-jobs.mjs --help)
+  printf "%s\n" "$queue_help" | grep -Fq "Usage: node ops/requeue-failed-jobs.mjs"
   echo "OK: node ops/requeue-failed-jobs.mjs --help"
-  prisma_ver=$(node node_modules/prisma/build/index.js --version | head -n 1)
+  prisma_out=$(node node_modules/prisma/build/index.js --version)
+  prisma_ver=$(printf "%s\n" "$prisma_out" | head -n 1)
+  test -n "$prisma_ver"
   echo "OK: node node_modules/prisma/build/index.js --version -> ${prisma_ver}"
-  set +e
-  preflight_out=$(NODE_ENV=production node dist/ops/preflight.js 2>&1)
-  rc=$?
-  set -e
-  echo "OK: node dist/ops/preflight.js exited ${rc} (checklist rendered without npm)"
+  rc=0
+  preflight_out=$(NODE_ENV=production node dist/ops/preflight.js 2>&1) || rc=$?
+  test "$rc" -eq 1
+  printf "%s\n" "$preflight_out" | grep -Fq "[FAIL] configuration: Invalid environment configuration"
   echo "${preflight_out}" | grep -q "Agree2Met Production Preflight Checklist" || {
-    echo "ERROR: preflight output missing checklist banner:"
-    echo "${preflight_out}"
+    echo "ERROR: preflight output missing checklist banner"
     exit 1
   }
+  echo "OK: preflight rejected missing configuration and rendered the checklist"
 '
 
 echo ""

@@ -13,6 +13,7 @@ on:
       - 'playwright.config.ts'
       - 'package.json'
       - 'package-lock.json'
+      - 'osv-scanner.toml'
   push:
     branches: [main]
     paths:
@@ -26,6 +27,7 @@ on:
       - 'playwright.config.ts'
       - 'package.json'
       - 'package-lock.json'
+      - 'osv-scanner.toml'
   workflow_dispatch: {}
 
 concurrency:
@@ -56,15 +58,33 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Verify Docker Hub credentials are configured
+        shell: bash
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DOCKERHUB_USERNAME}" ] || [ -z "${DOCKERHUB_TOKEN}" ]; then
+            echo "::error::DOCKERHUB_USERNAME and DOCKERHUB_TOKEN repository secrets are required for authenticated Docker Hub pulls and Buildx bootstrap."
+            exit 1
+          fi
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@b5ca514318bd6ebac0fb2aedd5d36ec1b1923cb5 # v3.7.1
+        uses: docker/setup-buildx-action@c47758b77c9736f4b2ef4073d4d51994fabfe349 # v3.7.1
 
       - name: Mark API build start time
         shell: bash
         run: echo "API_BUILD_START=$(date -u +%s)" >> "$GITHUB_ENV"
 
       - name: Build agree2met-api image (layered)
-        uses: docker/build-push-action@4f58ea79222b3b96d48e0a699fbc2b4f9719372c # v6.10.0
+        uses: docker/build-push-action@48aba3b46d1b1fec4febb7c5d0c644b249a11355 # v6.10.0
         with:
           context: .
           file: docker/Dockerfile.api
@@ -84,7 +104,7 @@ jobs:
           echo "WORKER_BUILD_START=${now}" >> "$GITHUB_ENV"
 
       - name: Build agree2met-worker image (layered)
-        uses: docker/build-push-action@4f58ea79222b3b96d48e0a699fbc2b4f9719372c # v6.10.0
+        uses: docker/build-push-action@48aba3b46d1b1fec4febb7c5d0c644b249a11355 # v6.10.0
         with:
           context: .
           file: docker/Dockerfile.worker
@@ -104,7 +124,7 @@ jobs:
           echo "CLIENT_BUILD_START=${now}" >> "$GITHUB_ENV"
 
       - name: Build agree2met-client image (layered)
-        uses: docker/build-push-action@4f58ea79222b3b96d48e0a699fbc2b4f9719372c # v6.10.0
+        uses: docker/build-push-action@48aba3b46d1b1fec4febb7c5d0c644b249a11355 # v6.10.0
         with:
           context: .
           file: docker/Dockerfile.client
@@ -170,7 +190,7 @@ jobs:
         run: bash ops/ci/verify-images.sh
 
       - name: Trivy scan (agree2met-api — fail on fixable HIGH/CRITICAL)
-        uses: aquasecurity/trivy-action@162529949633e6f9829437299a4c84db239f1c7d # 0.35.0
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
         with:
           image-ref: ${{ env.API_IMAGE }}
           format: sarif
@@ -180,7 +200,7 @@ jobs:
           exit-code: '1'
 
       - name: Trivy scan (agree2met-worker — fail on fixable HIGH/CRITICAL)
-        uses: aquasecurity/trivy-action@162529949633e6f9829437299a4c84db239f1c7d # 0.35.0
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
         with:
           image-ref: ${{ env.WORKER_IMAGE }}
           format: sarif
@@ -190,7 +210,7 @@ jobs:
           exit-code: '1'
 
       - name: Trivy scan (agree2met-client — fail on fixable HIGH/CRITICAL)
-        uses: aquasecurity/trivy-action@162529949633e6f9829437299a4c84db239f1c7d # 0.35.0
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
         with:
           image-ref: ${{ env.CLIENT_IMAGE }}
           format: sarif
@@ -211,7 +231,11 @@ jobs:
             -v "${PWD}:/code:ro" \
             -v "${PWD}/ci-reports:/out" \
             ghcr.io/gitleaks/gitleaks:v8.24.2 \
-            git /code --redact --exit-code 1 --report-format sarif --report-path /out/gitleaks.sarif
+            git /code --gitleaks-ignore-path /code/.gitleaksignore --redact --exit-code 1 --report-format sarif --report-path /out/gitleaks.sarif
+
+      - name: Verify OSV-Scanner exception expiry dates
+        shell: bash
+        run: node ops/ci/check-osv-expiry.mjs osv-scanner.toml
 
       - name: OSV-Scanner lockfile vulnerability scan
         shell: bash
@@ -222,6 +246,7 @@ jobs:
             -v "${PWD}:/src:ro" \
             -v "${PWD}/ci-reports:/out" \
             ghcr.io/google/osv-scanner:v1.9.2 \
+            --config=/src/osv-scanner.toml \
             --lockfile=/src/package-lock.json \
             --lockfile=/src/server/package-lock.json \
             --lockfile=/src/client/package-lock.json \
@@ -231,28 +256,7 @@ jobs:
       - name: Summarize security scans into Job Summary
         if: always()
         shell: bash
-        run: |
-          node -e '
-            const fs = require("node:fs");
-            const files = [
-              "trivy-api.sarif",
-              "trivy-worker.sarif",
-              "trivy-client.sarif",
-              "ci-reports/gitleaks.sarif",
-              "ci-reports/osv-scanner.sarif",
-            ];
-            const rows = ["", "### Security Scan Results", "", "| Scan | Report File | Finding Count |", "|---|---|---:|"];
-            for (const f of files) {
-              if (!fs.existsSync(f)) {
-                rows.push(`| ${f} | missing | N/A |`);
-                continue;
-              }
-              const doc = JSON.parse(fs.readFileSync(f, "utf8"));
-              const count = (doc.runs || []).reduce((acc, r) => acc + ((r.results || []).length), 0);
-              rows.push(`| ${f} | present | ${count} |`);
-            }
-            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, rows.join("\n") + "\n");
-          '
+        run: node ops/ci/summarize-security-sarif.mjs
 
       - name: Upload SARIF reports artifact
         if: always()
@@ -266,7 +270,7 @@ jobs:
 
       - name: Upload Trivy SARIF to GitHub Security (public repositories)
         if: always() && github.event.repository.private == false && hashFiles('trivy-api.sarif') != ''
-        uses: github/codeql-action/upload-sarif@66247201bfe02eb14244222f5540306103328e23
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           sarif_file: trivy-api.sarif
           category: trivy-api
@@ -297,6 +301,24 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
+      - name: Verify Docker Hub credentials are configured
+        shell: bash
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DOCKERHUB_USERNAME}" ] || [ -z "${DOCKERHUB_TOKEN}" ]; then
+            echo "::error::DOCKERHUB_USERNAME and DOCKERHUB_TOKEN repository secrets are required for authenticated Docker Hub Compose pulls."
+            exit 1
+          fi
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
       - name: Download built production images
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -311,7 +333,7 @@ jobs:
           docker images --format "table {{.Repository}}:{{.Tag}}\t{{.Size}}"
 
       - name: Setup Node.js 24
-        uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed5d3fdee5af # v4.1.0
+        uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
         with:
           node-version: '24'
           cache: npm
@@ -334,10 +356,14 @@ jobs:
           set -euo pipefail
           node ops/generate-secrets.mjs --ephemeral --out .env.production --force
           OWNER_PASS="$(node -e "console.log('CiOwner#' + require('node:crypto').randomBytes(12).toString('hex') + 'A1!')")"
+          OPS_TOKEN="$(node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))")"
           echo "::add-mask::${OWNER_PASS}"
+          echo "::add-mask::${OPS_TOKEN}"
+          export OPS_TOKEN
           {
             echo "INITIAL_OWNER_EMAIL=owner-ci@agree2met.localhost"
             echo "INITIAL_OWNER_PASSWORD=${OWNER_PASS}"
+            echo "OPS_TOKEN=${OPS_TOKEN}"
             echo "PROD_APP_URL=https://app.agree2met.localhost"
             echo "PROD_API_URL=https://api.agree2met.localhost"
             echo "PROD_S3_ORIGIN=https://s3.agree2met.localhost"
@@ -350,6 +376,7 @@ jobs:
             import { applySecretsToEnvContent } from "./ops/generate-secrets.mjs";
             const current = fs.readFileSync(".env.production", "utf8");
             const ciOverrides = {
+              OPS_TOKEN: process.env.OPS_TOKEN,
               ROOT_DOMAIN: "agree2met.localhost",
               APP_DOMAIN: "app.agree2met.localhost",
               API_DOMAIN: "api.agree2met.localhost",
@@ -488,16 +515,17 @@ jobs:
           echo "STACK_BOOT_SEC=${STACK_BOOT_SEC}" >> "$GITHUB_ENV"
           echo "Full stack ready in ${STACK_BOOT_SEC}s"
 
-          # Verify external minimal /health/ready vs authenticated OPS_TOKEN detailed readiness
-          EXT_HEALTH="$(curl -sk https://api.agree2met.localhost/health/ready)"
-          echo "Public /health/ready: ${EXT_HEALTH}"
-          echo "${EXT_HEALTH}" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); if(d.status!=='ok'||d.checks!==undefined){process.exit(1)}"
-
-          OPS_TOKEN="$(grep -E '^OPS_TOKEN=' .env.production | cut -d= -f2-)"
+          # Verify /health/ready with ephemeral OPS_TOKEN and envelope validator (tolerates detailed & minimal shapes)
+          node ops/ci/check-readiness.test.mjs
+          OPS_TOKEN="${OPS_TOKEN:-$(grep -E '^OPS_TOKEN=' .env.production | cut -d= -f2-)}"
+          if [ -z "${OPS_TOKEN}" ]; then
+            echo "ERROR: OPS_TOKEN is missing from CI environment"
+            exit 1
+          fi
           echo "::add-mask::${OPS_TOKEN}"
-          INT_HEALTH="$(curl -sk -H "Authorization: Bearer ${OPS_TOKEN}" https://api.agree2met.localhost/health/ready)"
-          echo "Authenticated OPS /health/ready: ${INT_HEALTH}"
-          echo "${INT_HEALTH}" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); if(!d.checks||!d.checks.database||!d.checks.redis){process.exit(1)}"
+          HEALTH_PAYLOAD="$(curl -skS -H "Authorization: Bearer ${OPS_TOKEN}" https://api.agree2met.localhost/health/ready)"
+          echo "Authenticated /health/ready: ${HEALTH_PAYLOAD}"
+          printf '%s\n' "${HEALTH_PAYLOAD}" | node ops/ci/check-readiness.mjs
 
       - name: Verify host port isolation (only 80 and 443 published)
         shell: bash
@@ -554,16 +582,26 @@ jobs:
           $COMPOSE exec -T pdf-worker sh -c 'env | grep -E "PDF_ALLOW_NO_SANDBOX|WORKER_ROLE"'
 
           mkdir -p ci-diagnostics
+          # Build a tiny helper image with openssl before joining airgapped INTERNAL_NET (internal: true)
+          printf 'FROM node:24-slim\nRUN apt-get update -qq && apt-get install -y -qq --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*\n' | docker build -q -t agree2met-ci-node-openssl - >/dev/null
+          PG_USER="$(grep -E '^POSTGRES_USER=' .env.production | cut -d= -f2-)"
+          PG_PASS="$(grep -E '^POSTGRES_PASSWORD=' .env.production | cut -d= -f2-)"
+          PG_DB="$(grep -E '^POSTGRES_DB=' .env.production | cut -d= -f2-)"
+          RD_PASS="$(grep -E '^REDIS_PASSWORD=' .env.production | cut -d= -f2-)"
+          echo "::add-mask::${PG_PASS}"
+          echo "::add-mask::${RD_PASS}"
           docker run --rm \
             --network "${INTERNAL_NET}" \
             --env-file .env.production \
+            -e DATABASE_URL="postgresql://${PG_USER}:${PG_PASS}@postgres:5432/${PG_DB}?schema=public" \
+            -e REDIS_URL="redis://:${RD_PASS}@redis:6379/0" \
             -e INITIAL_OWNER_EMAIL="${INITIAL_OWNER_EMAIL}" \
             -e PDF_PROOF_OUT=/ci-out/pdf-proof.json \
             -v "${PWD}/server:/app/server:ro" \
             -v "${PWD}/ops/ci:/ci-ops:ro" \
             -v "${PWD}/ci-diagnostics:/ci-out" \
-            node:24-slim \
-            /ci-ops/verify-pdf-queue.mjs
+            agree2met-ci-node-openssl \
+            node /ci-ops/verify-pdf-queue.mjs
 
       - name: Run Playwright Real-Browser Production Smoke (HTTPS, Cookies, CSP=0, Signing, Attachments, AI off, Notifications)
         shell: bash

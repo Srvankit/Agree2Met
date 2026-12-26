@@ -90,6 +90,7 @@ export class AuthController {
     try {
       const rawRefreshToken = req.cookies?.['refresh_token'];
       if (!rawRefreshToken) {
+        clearAuthCookies(res);
         sendError(res, 'UNAUTHORIZED', 'No refresh token provided in cookies.', 401);
         return;
       }
@@ -105,7 +106,7 @@ export class AuthController {
       sendSuccess(res, { message: 'Tokens refreshed successfully.' }, 'Tokens refreshed successfully.');
     } catch (error: any) {
       if (error.code && error.statusCode) {
-        if (error.code === 'REFRESH_TOKEN_REUSE_DETECTED') {
+        if (error.code === 'REFRESH_TOKEN_REUSE_DETECTED' || error.statusCode === 401) {
           clearAuthCookies(res);
         }
         sendError(res, error.code, error.message, error.statusCode);

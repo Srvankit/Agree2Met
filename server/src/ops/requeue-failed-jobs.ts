@@ -1,14 +1,10 @@
 import readline from 'node:readline';
-import { Queue } from 'bullmq';
-import { env } from '../config/env.js';
 import {
   CRON_SCHEDULER_QUEUE,
   INTEGRITY_CHECK_QUEUE,
   PDF_GENERATION_QUEUE,
   TRANSACTIONAL_EMAIL_QUEUE,
-  getBullmqPrefixOption,
-} from '../queues/index.js';
-import { redis } from '../config/redis.js';
+} from '../queues/names.js';
 
 export const ALL_QUEUE_NAMES = [
   PDF_GENERATION_QUEUE,
@@ -146,7 +142,10 @@ export async function requeueFailedJobs(
   return { requeued };
 }
 
-function createRuntimeQueues(): Record<string, QueueLike> {
+async function createRuntimeQueues() {
+  const { Queue } = await import('bullmq');
+  const { redis } = await import('../config/redis.js');
+  const { getBullmqPrefixOption } = await import('../queues/index.js');
   const prefixOpt = getBullmqPrefixOption();
   const map: Record<string, QueueLike> = {};
   for (const queueName of ALL_QUEUE_NAMES) {
@@ -155,7 +154,7 @@ function createRuntimeQueues(): Record<string, QueueLike> {
       ...prefixOpt,
     }) as unknown as QueueLike;
   }
-  return map;
+  return { queues: map, redis };
 }
 
 async function promptInteractiveConfirmation(message: string): Promise<boolean> {
@@ -249,11 +248,26 @@ function parseCliArgs(argv: string[]) {
 
 if (typeof require !== 'undefined' && require.main === module) {
   (async () => {
-    const cli = parseCliArgs(process.argv.slice(2));
+    const argv = process.argv.slice(2);
+    if (argv.includes('--help') || argv.includes('-h')) {
+      console.log(
+        [
+          'Usage: node ops/requeue-failed-jobs.mjs [options]',
+          '  --list [--limit <count>]            List failed jobs (default)',
+          '  --queue <name> --requeue <jobId>    Retry one failed job',
+          '  --requeue-all [--queue <name>]      Retry failed jobs',
+          '  --confirm, --yes                    Confirm retries without prompting',
+          '  --json                              Print JSON results',
+        ].join('\n'),
+      );
+      return;
+    }
+    const cli = parseCliArgs(argv);
+    const { env } = await import('../config/env.js');
     if (!env.REDIS_URL) {
       throw new Error('REDIS_URL is required.');
     }
-    const queues = createRuntimeQueues();
+    const { queues, redis } = await createRuntimeQueues();
     try {
       if (cli.counts) {
         const summary = await getQueueDepthSummary(queues, { queue: cli.queue });

@@ -18,7 +18,9 @@ FROM deps AS build
 COPY server/tsconfig.json server/tsconfig.build.json ./
 COPY server/prisma/schema.prisma ./prisma/schema.prisma
 COPY server/src ./src
-RUN npx prisma generate \
+COPY ops/sanitize-runtime-package-json.mjs /tmp/sanitize-runtime-package-json.mjs
+RUN node /tmp/sanitize-runtime-package-json.mjs package.json /tmp/package.runtime.json \
+ && npx prisma generate \
  && npm run build \
  && mkdir -p dist-bundled/ops \
  && npx esbuild dist/server.js --bundle --platform=node --target=node24 --format=cjs --minify --outfile=dist-bundled/server.js \
@@ -44,9 +46,13 @@ RUN --mount=type=cache,target=/root/.npm,sharing=locked \
     npm ci --omit=dev \
  && npm install --no-save prisma@5.22.0 \
  && npx prisma generate \
- && node -e 'const fs=require("fs"),path=require("path");const keep=new Set([".bin",".prisma","@prisma","prisma","argon2","@phc","sharp","@img","detect-libc","node-gyp-build","semver","color","color-convert","color-name","color-string","simple-swizzle","is-arrayish","pino","pino-http","pino-std-serializers","pino-abstract-transport","thread-stream","sonic-boom","atomic-sleep","fast-redact","fast-safe-stringify","on-exit-leak-free","process-warning","quick-format-unescaped","real-require","safe-stable-stringify","split2"]);for(const e of fs.readdirSync("node_modules")){if(!keep.has(e))fs.rmSync(path.join("node_modules",e),{recursive:true,force:true});}fs.rmSync("node_modules/prisma/prisma-client",{recursive:true,force:true});' \
+ && node -e 'const fs=require("fs"),path=require("path");const keep=new Set([".bin",".prisma","@prisma","prisma","argon2","@phc","sharp","@img","detect-libc","node-gyp-build","semver","color","color-convert","color-name","color-string","simple-swizzle","is-arrayish","pino","@pinojs","pino-http","pino-std-serializers","pino-abstract-transport","thread-stream","sonic-boom","atomic-sleep","fast-redact","fast-safe-stringify","get-caller-file","on-exit-leak-free","process-warning","quick-format-unescaped","real-require","safe-stable-stringify","split2"]);for(const e of fs.readdirSync("node_modules")){if(!keep.has(e))fs.rmSync(path.join("node_modules",e),{recursive:true,force:true});}fs.rmSync("node_modules/prisma/prisma-client",{recursive:true,force:true});' \
  && rm -rf \
-      node_modules/argon2/prebuilds node_modules/argon2/src node_modules/argon2/argon2 \
+      node_modules/argon2/prebuilds/darwin-* node_modules/argon2/prebuilds/freebsd-* \
+      node_modules/argon2/prebuilds/win32-* node_modules/argon2/prebuilds/linux-arm \
+      node_modules/argon2/prebuilds/linux-x64/*.musl.node \
+      node_modules/argon2/prebuilds/linux-arm64/*.musl.node \
+      node_modules/argon2/src node_modules/argon2/argon2 \
       node_modules/argon2/build/Release/obj.target \
       node_modules/@prisma/client/generator-build node_modules/@prisma/client/scripts \
       node_modules/@img/sharp-libvips-linux-x64/include \
@@ -76,7 +82,7 @@ COPY --chown=node:node --from=prod-deps /app/server/node_modules ./node_modules
 COPY --chown=node:node --from=build /app/server/dist-bundled ./dist
 COPY --chown=node:node ops/create-initial-owner.mjs ./ops/create-initial-owner.mjs
 COPY --chown=node:node ops/requeue-failed-jobs.mjs ./ops/requeue-failed-jobs.mjs
-COPY --chown=node:node server/package.json ./package.json
+COPY --chown=node:node --from=build /tmp/package.runtime.json ./package.json
 COPY --chown=node:node server/prisma/schema.prisma ./prisma/schema.prisma
 COPY --chown=node:node server/prisma/migrations ./prisma/migrations
 USER node

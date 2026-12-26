@@ -1,8 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import nodemailer from 'nodemailer';
-import { parseTrustProxy } from '../config/env.js';
-import { logger } from '../utils/logger.js';
 
 export type PreflightStatus = 'PASS' | 'FAIL';
 
@@ -142,6 +140,7 @@ export async function evaluateProductionPreflight(
   rawEnv: Record<string, string | undefined> = process.env,
   deps?: PreflightDependencies,
 ): Promise<PreflightReport> {
+  const { parseTrustProxy } = await import('../config/env.js');
   const resolvedDeps = deps ?? (await createDefaultDependencies());
   const checks: PreflightCheckResult[] = [];
 
@@ -405,6 +404,7 @@ export async function runProductionPreflight(
   const report = await evaluateProductionPreflight(rawEnv, deps);
   const formatted = formatPreflightChecklist(report.checks);
   if (options.logOutput !== false) {
+    const { logger } = await import('../utils/logger.js');
     if (report.passed) {
       logger.info({ checks: report.checks }, 'Production preflight checks passed');
     } else {
@@ -438,6 +438,14 @@ if (typeof require !== 'undefined' && require.main === module) {
       process.exit(0);
     })
     .catch(async (err) => {
+      if (err instanceof Error && err.message.startsWith('Environment validation failed:')) {
+        console.error(
+          formatPreflightChecklist([
+            { name: 'configuration', status: 'FAIL', detail: 'Invalid environment configuration' },
+          ]),
+        );
+        process.exit(1);
+      }
       console.error(err instanceof Error ? err.message : String(err));
       try {
         const [{ prisma }, { redis }] = await Promise.all([

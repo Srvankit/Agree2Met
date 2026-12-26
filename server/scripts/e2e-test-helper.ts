@@ -244,7 +244,7 @@ async function main() {
           orderBy: { createdAt: 'desc' },
           take: 20,
         }),
-        cronSchedulerQueue.getRepeatableJobs(),
+        cronSchedulerQueue.getJobSchedulers(),
         cronSchedulerQueue.getJobCounts('waiting', 'active', 'delayed', 'failed'),
         transactionalEmailQueue.getJobCounts('waiting', 'active', 'delayed', 'failed'),
       ]);

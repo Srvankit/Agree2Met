@@ -151,7 +151,9 @@ describe('Section 11.5 — AuthService & SigningService Close-Out Branch Coverag
     orgIds.push(tenant.organization.id);
     userIds.push(tenant.user.id);
 
-    const cat = await prisma.agreementCategory.findFirstOrThrow();
+    const cat = await prisma.agreementCategory.findFirstOrThrow({
+      where: { organizationId: null, isSystemDefault: true },
+    });
 
     // Empty-token defensive 404 INVALID_LINK checks across all public portal methods
     await expect(signingService.openSigningSession({ token: '' })).rejects.toMatchObject({ statusCode: 404, code: 'INVALID_LINK' });

@@ -48,23 +48,57 @@ export class ApiError extends Error {
   }
 }
 
-function getCsrfToken(): string | null {
+function readCookie(name: string): string | null {
   if (typeof document === 'undefined') return null;
-  const match = document.cookie.match(/(?:^|;\s*)(?:csrf_token|XSRF-TOKEN)=([^;]+)/);
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${escaped}=([^;]+)`));
   return match?.[1] ? decodeURIComponent(match[1]) : null;
 }
 
+function getCsrfToken(): string | null {
+  return readCookie('csrf_token') || readCookie('XSRF-TOKEN');
+}
+
+/**
+ * Returns true when the readable `csrf_token` cookie is present.
+ * Verified backend invariant (server/src/utils/cookie.util.ts + auth.controller.ts):
+ * `csrf_token` (HttpOnly: false, Path: /, Max-Age: 14d) is always issued on login,
+ * rotated on refresh-token, and cleared alongside `access_token` and `refresh_token`
+ * on logout and failed/revoked refresh responses.
+ */
+export function hasSessionCookieHint(): boolean {
+  return readCookie('csrf_token') !== null;
+}
+
+function isNoRefreshEndpoint(endpoint: string): boolean {
+  return (
+    endpoint.includes('/auth/login') ||
+    endpoint.includes('/auth/register') ||
+    endpoint.includes('/auth/refresh-token') ||
+    endpoint.includes('/auth/logout') ||
+    endpoint.includes('/auth/verify-email') ||
+    endpoint.includes('/auth/resend-verification') ||
+    endpoint.includes('/auth/forgot-password') ||
+    endpoint.includes('/auth/reset-password') ||
+    endpoint.includes('/auth/registration-mode') ||
+    endpoint.includes('/auth/registration-config') ||
+    endpoint.includes('/signing/')
+  );
+}
+
+type RefreshOutcome = 'ok' | 'unauthorized' | 'network_error';
+
 // Single-flight refresh state
 let isRefreshing = false;
-let refreshPromise: Promise<boolean> | null = null;
+let refreshPromise: Promise<RefreshOutcome> | null = null;
 
-async function executeSingleFlightRefresh(): Promise<boolean> {
+async function executeSingleFlightRefresh(): Promise<RefreshOutcome> {
   if (isRefreshing && refreshPromise) {
     return refreshPromise;
   }
 
   isRefreshing = true;
-  refreshPromise = (async () => {
+  refreshPromise = (async (): Promise<RefreshOutcome> => {
     try {
       const csrfToken = getCsrfToken();
       const headers: Record<string, string> = {
@@ -81,9 +115,10 @@ async function executeSingleFlightRefresh(): Promise<boolean> {
         headers,
       });
 
-      return res.ok;
+      if (res.ok) return 'ok';
+      return 'unauthorized';
     } catch {
-      return false;
+      return 'network_error';
     } finally {
       isRefreshing = false;
       refreshPromise = null;
@@ -140,20 +175,16 @@ export async function request<T = any>(
     const data = await response.json().catch(() => null);
 
     if (!response.ok) {
-      // Automatic single-flight refresh on 401 (excluding auth initiation & public signing endpoints)
-      const isAuthEndpoint =
-        endpoint.includes('/auth/login') ||
-        endpoint.includes('/auth/register') ||
-        endpoint.includes('/auth/refresh-token') ||
-        endpoint.includes('/signing/');
-
-      if (response.status === 401 && !isRetry && !isAuthEndpoint) {
-        const refreshed = await executeSingleFlightRefresh();
-        if (refreshed) {
+      // Automatic single-flight refresh on 401 (excluding auth initiation, logout, public signing, and anonymous /auth/me)
+      const isAnonymousMeCheck = endpoint.includes('/auth/me') && !hasSessionCookieHint();
+      if (response.status === 401 && !isRetry && !isNoRefreshEndpoint(endpoint) && !isAnonymousMeCheck) {
+        const refreshOutcome = await executeSingleFlightRefresh();
+        if (refreshOutcome === 'ok') {
           sessionExpiredDispatched = false;
           return request<T>(endpoint, options, true);
         }
         if (
+          refreshOutcome === 'unauthorized' &&
           typeof window !== 'undefined' &&
           !endpoint.includes('/auth/me') &&
           !sessionExpiredDispatched
@@ -225,10 +256,16 @@ export async function getWithEtag<T = any>(
       };
     }
 
-    if (response.status === 401 && !isRetry && !endpoint.includes('/signing/')) {
-      const refreshed = await executeSingleFlightRefresh();
-      if (refreshed) {
+    if (response.status === 401 && !isRetry && !isNoRefreshEndpoint(endpoint)) {
+      const refreshOutcome = await executeSingleFlightRefresh();
+      if (refreshOutcome === 'ok') {
         return getWithEtag<T>(endpoint, headers, etag, true);
+      }
+      if (refreshOutcome === 'unauthorized' && typeof window !== 'undefined' && !sessionExpiredDispatched) {
+        sessionExpiredDispatched = true;
+        window.dispatchEvent(
+          new CustomEvent('agree2met:session-expired', { detail: { endpoint } }),
+        );
       }
     }
 

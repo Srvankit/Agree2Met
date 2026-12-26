@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link } from '@tanstack/react-router';
-import { apiClient } from '../services/api';
 import {
   CheckCircle2,
   XCircle,
@@ -13,8 +12,12 @@ import {
   ArrowLeft,
   AlertTriangle,
 } from 'lucide-react';
-import { Button } from '../components/demo/ui';
-import s from './pages.module.css';
+import { apiClient } from '@/services/api';
+import { useWorkspace } from '@/context/Workspace';
+import { Button } from '@/components/ui/button';
+import { MarketingHeader } from '@/components/marketing/MarketingHeader';
+import { MarketingFooter } from '@/components/marketing/MarketingFooter';
+import type { ThemePreference } from '@/lib/theme';
 
 interface HealthData {
   status: string;
@@ -25,6 +28,11 @@ interface HealthData {
 }
 
 export function StatusPage() {
+  const ws = useWorkspace() as any;
+  const user = ws?.user;
+  const theme = (ws?.theme || 'system') as ThemePreference;
+  const setTheme = (next: ThemePreference) => ws?.setTheme?.(next);
+
   const [healthData, setHealthData] = useState<HealthData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
@@ -39,7 +47,7 @@ export function StatusPage() {
       setHealthData(response.data);
     } catch (err: any) {
       setError(err);
-      if (err.details && err.details[0]) {
+      if (err?.details && err.details[0]) {
         setHealthData(err.details[0]);
       }
     } finally {
@@ -48,7 +56,7 @@ export function StatusPage() {
   }, []);
 
   useEffect(() => {
-    fetchHealth();
+    void fetchHealth();
   }, [fetchHealth]);
 
   const handleSendTestEmail = async () => {
@@ -58,16 +66,16 @@ export function StatusPage() {
     try {
       const res = await apiClient.post('/dev' + '/test-email', {
         to: 'dev.verification@agree2met.local',
-        subject: 'Phase 1 Queue Verification',
+        subject: 'Queue Verification',
       });
       setEmailStatus({
         success: true,
-        message: `Test email enqueued! Job ID: ${res.data?.jobId || 'dev-job'}. Check Mailpit at http://localhost:8025`,
+        message: `Test email enqueued. Job ID: ${res.data?.jobId || 'dev-job'}.`,
       });
     } catch (err: any) {
       setEmailStatus({
         success: false,
-        message: err.message || 'Failed to enqueue test email',
+        message: err?.message || 'Failed to enqueue test email',
       });
     } finally {
       setSendingEmail(false);
@@ -79,157 +87,160 @@ export function StatusPage() {
   const getServiceIcon = (name: string) => {
     switch (name.toLowerCase()) {
       case 'database':
-        return <Database size={20} />;
+        return <Database className="h-4 w-4 text-muted-foreground" aria-hidden="true" />;
       case 'redis':
-        return <Layers size={20} />;
+        return <Layers className="h-4 w-4 text-muted-foreground" aria-hidden="true" />;
       case 'storage':
-        return <HardDrive size={20} />;
+        return <HardDrive className="h-4 w-4 text-muted-foreground" aria-hidden="true" />;
       case 'smtp':
-        return <Mail size={20} />;
+        return <Mail className="h-4 w-4 text-muted-foreground" aria-hidden="true" />;
       default:
-        return <Server size={20} />;
+        return <Server className="h-4 w-4 text-muted-foreground" aria-hidden="true" />;
     }
   };
 
   return (
-    <main className={s['page']} style={{ maxWidth: '960px', margin: '0 auto', padding: '32px 16px' }}>
-      <div style={{ marginBottom: '24px' }}>
-        <Link to="/" className={s['textLink']} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-          <ArrowLeft size={16} /> Return to Workspace
+    <div className="min-h-dvh bg-background text-foreground flex flex-col">
+      <MarketingHeader
+        isAuthenticated={Boolean(user)}
+        registrationMode="open"
+        theme={theme}
+        onSelectTheme={setTheme}
+      />
+
+      <main className="flex-1 mx-auto w-full max-w-4xl px-4 py-12 sm:px-6 sm:py-16 space-y-6">
+        <Link
+          to={user ? '/app' : '/'}
+          className="inline-flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground hover:text-foreground transition-colors"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          {user ? 'Return to dashboard' : 'Back to Agree2Met'}
         </Link>
-      </div>
 
-      <div className={s['heading']} style={{ marginBottom: '24px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '16px' }}>
-        <div>
-          <h1 style={{ fontSize: '28px', fontWeight: 700, margin: '0 0 6px 0' }}>System Status Diagnostics</h1>
-          <p style={{ color: 'var(--muted)', margin: 0 }}>Agree2Met Phase 1 Infrastructure Verification</p>
-        </div>
-        <Button onClick={fetchHealth} disabled={loading} icon={RefreshCw}>
-          {loading ? 'Checking…' : 'Refresh Status'}
-        </Button>
-      </div>
-
-      {error && !healthData && (
-        <div role="alert" className={s['error']} style={{ padding: '16px', borderRadius: '8px', marginBottom: '24px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600 }}>
-            <AlertTriangle size={18} /> Connection Error: {error.message}
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-1">
+            <h1 className="text-2xl sm:text-3xl font-semibold tracking-[-0.025em] text-foreground">
+              System status
+            </h1>
+            <p className="text-[14px] text-muted-foreground">
+              Live service health for the Agree2Met API and core dependencies.
+            </p>
           </div>
-          <p style={{ marginTop: '6px', fontSize: '13px' }}>
-            Ensure backend server is running on http://localhost:5000 (run <code>npm run dev:server</code>).
-          </p>
+          <Button variant="outline" size="sm" loading={loading} onClick={() => void fetchHealth()} className="bg-surface">
+            {!loading && <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
+            {loading ? 'Checking…' : 'Refresh status'}
+          </Button>
         </div>
-      )}
 
-      {loading && !healthData && (
-        <div className={s['panel']} style={{ textAlign: 'center', padding: '48px 16px' }}>
-          <p style={{ color: 'var(--muted)' }}>Probing infrastructure dependencies (Database, Redis, S3, SMTP)…</p>
-        </div>
-      )}
+        {error && !healthData && (
+          <div
+            role="alert"
+            className="rounded-xl border border-[color-mix(in_oklch,var(--danger),transparent_75%)] bg-[var(--danger-bg)] p-5 space-y-1.5"
+          >
+            <div className="flex items-center gap-2 text-sm font-semibold text-[var(--danger)]">
+              <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              Unable to reach the status endpoint
+            </div>
+            <p className="text-[13px] text-[var(--danger)]/90">
+              {error.message || 'The API health check did not respond. Please try again shortly.'}
+            </p>
+          </div>
+        )}
 
-      {healthData && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-          {/* Overall Health Card */}
-          <section className={s['panel']} style={{ padding: '24px', borderRadius: '12px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
-              <div>
-                <span style={{ fontSize: '18px', fontWeight: 600 }}>Overall System State</span>
-                {healthData.uptimeSeconds !== undefined && (
-                  <p style={{ fontSize: '13px', color: 'var(--muted)', margin: '4px 0 0 0' }}>
-                    Uptime: {healthData.uptimeSeconds}s · Server version: {healthData.version || '1.0.0'}
-                  </p>
-                )}
+        {loading && !healthData && (
+          <div className="rounded-xl border border-border bg-surface p-12 text-center text-sm text-muted-foreground">
+            Checking core service dependencies…
+          </div>
+        )}
+
+        {healthData && (
+          <div className="space-y-6">
+            <section className="rounded-xl border border-border bg-surface p-6 shadow-[var(--shadow-xs)] space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-semibold text-foreground">Overall system state</h2>
+                  {healthData.uptimeSeconds !== undefined && (
+                    <p className="mt-0.5 font-mono text-xs text-muted-foreground tabular-nums">
+                      Uptime: {healthData.uptimeSeconds}s · Version: {healthData.version || '1.0.0'}
+                    </p>
+                  )}
+                </div>
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold capitalize ${
+                    isHealthy
+                      ? 'bg-[var(--success-bg)] text-[var(--success)]'
+                      : 'bg-[var(--danger-bg)] text-[var(--danger)]'
+                  }`}
+                >
+                  {isHealthy ? (
+                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  {healthData.status}
+                </span>
               </div>
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '6px 14px',
-                  borderRadius: '9999px',
-                  fontWeight: 600,
-                  fontSize: '13px',
-                  background: isHealthy ? 'var(--success-bg)' : 'var(--danger-bg)',
-                  color: isHealthy ? 'var(--success)' : 'var(--danger)',
-                }}
-              >
-                {isHealthy ? <CheckCircle2 size={16} /> : <XCircle size={16} />}
-                {healthData.status}
-              </span>
-            </div>
 
-            {/* Services Grid */}
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-                gap: '16px',
-                marginTop: '16px',
-              }}
-            >
-              {Object.entries(healthData.services || {}).map(([service, status]) => (
-                <div
-                  key={service}
-                  style={{
-                    padding: '16px',
-                    borderRadius: '8px',
-                    border: '1px solid var(--border)',
-                    background: 'var(--surface)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '8px',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--foreground)' }}>
-                    {getServiceIcon(service)}
-                    <span style={{ fontWeight: 600, textTransform: 'capitalize' }}>{service}</span>
-                  </div>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {Object.entries(healthData.services || {}).map(([service, status]) => (
                   <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                      fontSize: '13px',
-                      color: status ? 'var(--success)' : 'var(--danger)',
-                    }}
+                    key={service}
+                    className="rounded-lg border border-border bg-background/60 p-4 space-y-2"
                   >
-                    {status ? <CheckCircle2 size={14} /> : <XCircle size={14} />}
-                    {status ? '✓ Connected' : '✗ Disconnected'}
+                    <div className="flex items-center gap-2 text-sm font-medium capitalize text-foreground">
+                      {getServiceIcon(service)}
+                      <span>{service}</span>
+                    </div>
+                    <div
+                      className={`inline-flex items-center gap-1.5 text-xs font-medium ${
+                        status ? 'text-[var(--success)]' : 'text-[var(--danger)]'
+                      }`}
+                    >
+                      {status ? (
+                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      ) : (
+                        <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      {status ? 'Connected' : 'Unavailable'}
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {/* Test Queue Section (dev builds only) */}
-          {import.meta.env.DEV && (
-            <section className={s['panel']} style={{ padding: '24px', borderRadius: '12px' }}>
-              <h2 style={{ fontSize: '18px', fontWeight: 600, margin: '0 0 8px 0' }}>Background Queue & Email Test</h2>
-              <p style={{ color: 'var(--muted)', fontSize: '13px', margin: '0 0 16px 0' }}>
-                Enqueue a verification email job through BullMQ and SMTP to confirm asynchronous processing.
-              </p>
-
-              <Button onClick={handleSendTestEmail} disabled={sendingEmail} icon={Mail} variant="primary">
-                {sendingEmail ? 'Enqueuing Job…' : 'Send Test Verification Email'}
-              </Button>
-
-              {emailStatus && (
-                <div
-                  style={{
-                    marginTop: '16px',
-                    padding: '12px 16px',
-                    borderRadius: '6px',
-                    fontSize: '13px',
-                    background: emailStatus.success ? 'var(--success-bg)' : 'var(--danger-bg)',
-                    color: emailStatus.success ? 'var(--success)' : 'var(--danger)',
-                  }}
-                >
-                  {emailStatus.message}
-                </div>
-              )}
+                ))}
+              </div>
             </section>
-          )}
-        </div>
-      )}
-    </main>
+
+            {import.meta.env.DEV && (
+              <section className="rounded-xl border border-dashed border-border-strong bg-subtle/40 p-5 space-y-3">
+                <div>
+                  <h2 className="text-sm font-semibold text-foreground">
+                    Development queue &amp; email check
+                  </h2>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Visible in local development builds only.
+                  </p>
+                </div>
+                <Button size="sm" variant="outline" loading={sendingEmail} onClick={handleSendTestEmail} className="bg-surface">
+                  {!sendingEmail && <Mail className="h-3.5 w-3.5" aria-hidden="true" />}
+                  {sendingEmail ? 'Enqueuing…' : 'Send test verification email'}
+                </Button>
+                {emailStatus && (
+                  <div
+                    role="status"
+                    className={`rounded-md px-3 py-2 text-xs ${
+                      emailStatus.success
+                        ? 'bg-[var(--success-bg)] text-[var(--success)]'
+                        : 'bg-[var(--danger-bg)] text-[var(--danger)]'
+                    }`}
+                  >
+                    {emailStatus.message}
+                  </div>
+                )}
+              </section>
+            )}
+          </div>
+        )}
+      </main>
+
+      <MarketingFooter isAuthenticated={Boolean(user)} registrationMode="open" />
+    </div>
   );
 }

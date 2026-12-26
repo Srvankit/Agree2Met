@@ -81,6 +81,7 @@ test.describe('Landing-First Auth Flow & Real-Mode Session Isolation', () => {
 
     // Log back in using malicious external redirect param; must stay on same origin (/app)
     await page.goto('/login?redirect=https%3A%2F%2Fevil.example%2Fphish');
+    await page.waitForLoadState('networkidle');
     await page.getByLabel('Email address').fill('alex@agree2met.com');
     await page.getByLabel('Password', { exact: true }).fill('Demo@1234');
     await page.getByRole('button', { name: 'Sign in' }).click();

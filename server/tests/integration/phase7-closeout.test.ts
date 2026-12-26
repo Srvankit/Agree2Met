@@ -133,7 +133,9 @@ describe('Sub-Phase 8.0 — Phase 7 Close-Out Hardening & Evidence Suite (2a-2k)
     const alex = await prisma.user.findUnique({ where: { email: 'alex@agree2met.com' } });
     acmeOwnerId = alex!.id;
 
-    const cat = await prisma.agreementCategory.findFirst();
+    const cat = await prisma.agreementCategory.findFirst({
+      where: { organizationId: null, isSystemDefault: true },
+    });
     defaultCategoryId = cat!.id;
 
     // Create temporary ADMIN, MEMBER, and VIEWER users inside acme-corp for role-matrix tests (2g)
@@ -882,8 +884,8 @@ describe('Sub-Phase 8.0 — Phase 7 Close-Out Hardening & Evidence Suite (2a-2k)
 
   it('2i: registers repeatable BullMQ cron schedules for expiry sweep and executed-PDF recovery', async () => {
     await registerCronSchedules();
-    const repeatables = await cronSchedulerQueue.getRepeatableJobs();
-    const idsOrNames = repeatables.map((j) => `${j.name}:${j.pattern}`);
+    const schedulers = await cronSchedulerQueue.getJobSchedulers();
+    const idsOrNames = schedulers.map((j) => `${j.name}:${j.pattern}`);
     expect(idsOrNames).toEqual(
       expect.arrayContaining([
         expect.stringContaining('sweep-expired-invitations:0 * * * *'),

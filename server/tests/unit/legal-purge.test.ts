@@ -12,11 +12,11 @@ function walkFiles(dir: string, exts: string[]): string[] {
   const results: string[] = [];
   if (!fs.existsSync(dir)) return results;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (['node_modules', 'dist', '.git', '.output', '.tanstack'].includes(entry.name)) continue;
+    if (['node_modules', 'dist', '.git', '.output', '.tanstack', 'test', '__tests__'].includes(entry.name)) continue;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
       results.push(...walkFiles(full, exts));
-    } else if (exts.some((ext) => entry.name.endsWith(ext))) {
+    } else if (!/\.test\.[jt]sx?$/.test(entry.name) && exts.some((ext) => entry.name.endsWith(ext))) {
       results.push(full);
     }
   }

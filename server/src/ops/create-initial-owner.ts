@@ -1,9 +1,6 @@
 import crypto from 'node:crypto';
 import readline from 'node:readline';
 import { Writable } from 'node:stream';
-import { prisma } from '../config/db.js';
-import { logger } from '../utils/logger.js';
-import { hashPassword, validatePassword } from '../utils/password.util.js';
 
 export interface CreateInitialOwnerInput {
   email: string;
@@ -30,6 +27,9 @@ export interface CreateInitialOwnerResult {
 export async function createInitialOwner(
   input: CreateInitialOwnerInput,
 ): Promise<CreateInitialOwnerResult> {
+  const { prisma } = await import('../config/db.js');
+  const { logger } = await import('../utils/logger.js');
+  const { hashPassword, validatePassword } = await import('../utils/password.util.js');
   const email = input.email.trim().toLowerCase();
   if (!email || !email.includes('@')) {
     throw new Error('A valid owner email address is required.');
@@ -207,6 +207,7 @@ function parseArgs(argv: string[]) {
 }
 
 if (typeof require !== 'undefined' && require.main === module) {
+  let db: typeof import('../config/db.js') | undefined;
   (async () => {
     const args = parseArgs(process.argv.slice(2));
     if (args.help) {
@@ -225,6 +226,7 @@ if (typeof require !== 'undefined' && require.main === module) {
       );
       process.exit(0);
     }
+    db = await import('../config/db.js');
     const email =
       (typeof args.email === 'string' && args.email) ||
       process.env.INITIAL_OWNER_EMAIL ||
@@ -263,11 +265,13 @@ if (typeof require !== 'undefined' && require.main === module) {
     } else {
       console.log(`[create-initial-owner] Skipped (${res.reason}) userId=${res.userId}`);
     }
-    await prisma.$disconnect();
+    await db.prisma.$disconnect();
     process.exit(0);
   })().catch(async (err) => {
-    console.error(`[create-initial-owner] Error: ${err instanceof Error ? err.message : String(err)}`);
-    await prisma.$disconnect().catch(() => {});
+    console.error(
+      `[create-initial-owner] Error: ${err instanceof Error ? err.message : String(err)}`,
+    );
+    await db?.prisma.$disconnect().catch(() => {});
     process.exit(1);
   });
 }

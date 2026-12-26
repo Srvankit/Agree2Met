@@ -59,6 +59,8 @@ export default defineConfig({
         AI_PROVIDER: 'fake',
         AI_MODEL: 'fake-e2e-model',
         RATE_LIMIT_MAX: '2000',
+        REGISTRATION_MODE: process.env.REGISTRATION_MODE || 'open',
+        OPS_TOKEN: process.env.OPS_TOKEN || 'agree2met_e2e_test_only_ops_token_min_32_chars',
       },
     },
     {
