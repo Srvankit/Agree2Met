@@ -218,7 +218,7 @@ test.describe('Production Stack HTTPS Smoke, Cookies, CSP & Full E2E Flow', () =
     // 1. Invite-only registration mode + anti-enumeration parity check
     const modeRes = await page.request.get(`${API_URL}/api/v1/auth/registration-mode`);
     expect(modeRes.status()).toBe(200);
-    expect(await modeRes.json()).toMatchObject({ mode: 'invite-only' });
+    expect(await modeRes.json()).toMatchObject({ success: true, data: { mode: 'invite-only' } });
 
     await page.goto(`${APP_URL}/register`);
     await page.waitForLoadState('networkidle');
@@ -356,7 +356,10 @@ test.describe('Production Stack HTTPS Smoke, Cookies, CSP & Full E2E Flow', () =
     await expect(page.getByText(pngAttName)).toBeVisible({ timeout: 25_000 });
 
     // Preview PDF via /pdf.worker.min.mjs
-    await page.locator('li', { hasText: pdfAttName }).getByRole('button', { name: 'Preview' }).click();
+    await page
+      .locator('[class*="notification"]', { hasText: pdfAttName })
+      .getByRole('button', { name: 'Preview' })
+      .click();
     const pdfCanvas = page.locator('dialog[open] canvas, [role="dialog"] canvas').first();
     await expect(pdfCanvas).toBeVisible({ timeout: 20_000 });
     const canvasBox = await pdfCanvas.boundingBox();
@@ -364,7 +367,10 @@ test.describe('Production Stack HTTPS Smoke, Cookies, CSP & Full E2E Flow', () =
     await page.keyboard.press('Escape');
 
     // Preview PNG via storage-origin presigned HTTPS URL (CSP img-src & S3 CORS)
-    await page.locator('li', { hasText: pngAttName }).getByRole('button', { name: 'Preview' }).click();
+    await page
+      .locator('[class*="notification"]', { hasText: pngAttName })
+      .getByRole('button', { name: 'Preview' })
+      .click();
     const imgPreview = page.locator('dialog[open] img, [role="dialog"] img').first();
     await expect(imgPreview).toBeVisible({ timeout: 20_000 });
     await expect
@@ -502,15 +508,15 @@ test.describe('Production Stack HTTPS Smoke, Cookies, CSP & Full E2E Flow', () =
     await page.waitForLoadState('networkidle');
     await page.getByRole('button', { name: 'Open notifications' }).click();
     await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
-    const markReadBtns = page.getByRole('button', { name: 'Mark read' });
+    const markReadBtns = page.getByRole('button', { name: /^Mark .* as read$/ });
     const countBefore = await markReadBtns.count();
     expect(countBefore).toBeGreaterThanOrEqual(1);
     await markReadBtns.first().click();
     await expect(markReadBtns).toHaveCount(countBefore - 1);
 
     // Logout -> returns to / Landing and blocks /app again
-    await page.locator('aside details summary').click();
-    await page.locator('aside').getByRole('button', { name: 'Sign out' }).click();
+    await page.locator('aside').getByRole('button', { name: new RegExp(OWNER_EMAIL, 'i') }).click();
+    await page.getByRole('menuitem', { name: 'Sign out' }).click();
     await page.waitForURL((url) => url.origin === APP_URL && url.pathname === '/');
     await expect(page.getByRole('link', { name: 'Log in' }).first()).toBeVisible();
     await page.goto(`${APP_URL}/app`);
