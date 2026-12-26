@@ -36,6 +36,9 @@ jobs:
     services:
       postgres:
         image: postgres:16-alpine
+        credentials:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
         env:
           POSTGRES_USER: agree2met
           POSTGRES_PASSWORD: agree2met_drill_pass
@@ -50,6 +53,9 @@ jobs:
 
       storage:
         image: zenko/cloudserver:latest
+        credentials:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
         env:
           SCALITY_ACCESS_KEY_ID: minioadmin
           SCALITY_SECRET_ACCESS_KEY: minioadmin

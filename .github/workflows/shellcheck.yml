@@ -4,12 +4,14 @@ on:
   pull_request:
     paths:
       - 'ops/**/*.sh'
-      - '.github/workflows/shellcheck.yml'
+      - 'ops/**/*.mjs'
+      - '.github/workflows/*.yml'
   push:
     branches: [main]
     paths:
       - 'ops/**/*.sh'
-      - '.github/workflows/shellcheck.yml'
+      - 'ops/**/*.mjs'
+      - '.github/workflows/*.yml'
 
 concurrency:
   group: shellcheck-${{ github.ref }}
@@ -52,3 +54,21 @@ jobs:
             shellcheck -S warning "${script}"
           done
           echo "All ${#scripts[@]} ops/*.sh script(s) passed bash -n and shellcheck."
+
+      - name: Validate workflow YAML & ops Node.js syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -c '
+          import glob, sys, yaml
+          files = sorted(glob.glob(".github/workflows/*.yml"))
+          for f in files:
+              with open(f, "r", encoding="utf-8") as fh:
+                  yaml.safe_load(fh)
+              print(f"YAML OK: {f}")
+          '
+          mapfile -t mjs_files < <(find ops -type f -name '*.mjs' | sort)
+          for f in "${mjs_files[@]}"; do
+            node --check "${f}"
+            echo "NODE SYNTAX OK: ${f}"
+          done

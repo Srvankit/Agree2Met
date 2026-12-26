@@ -103,12 +103,16 @@ DB_NAME="${TARGET_DB:-${PGDATABASE:-agree2met_db}}"
 
 if [[ -n "${PG_CONTAINER:-}" ]]; then
   docker cp "${DUMP_FILE}" "${PG_CONTAINER}:/tmp/agree2met-restore.dump"
+  restore_rc=0
   docker exec "${PG_CONTAINER}" pg_restore \
     -U "${PGUSER:-agree2met}" \
     -d "${DB_NAME}" \
     --clean --if-exists --no-owner --no-privileges \
-    /tmp/agree2met-restore.dump
-  docker exec "${PG_CONTAINER}" rm -f /tmp/agree2met-restore.dump
+    /tmp/agree2met-restore.dump || restore_rc=$?
+  docker exec "${PG_CONTAINER}" rm -f /tmp/agree2met-restore.dump >/dev/null 2>&1 || true
+  if [[ "${restore_rc}" -ne 0 ]]; then
+    exit "${restore_rc}"
+  fi
 else
   pg_restore \
     --dbname="${DB_NAME}" \

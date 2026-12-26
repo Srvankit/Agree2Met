@@ -254,6 +254,7 @@ if (typeof require !== 'undefined' && require.main === module) {
         [
           'Usage: node ops/requeue-failed-jobs.mjs [options]',
           '  --list [--limit <count>]            List failed jobs (default)',
+          '  --counts [--queue <name>]           Show queue depth & failed counts',
           '  --queue <name> --requeue <jobId>    Retry one failed job',
           '  --requeue-all [--queue <name>]      Retry failed jobs',
           '  --confirm, --yes                    Confirm retries without prompting',

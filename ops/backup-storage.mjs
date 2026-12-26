@@ -191,13 +191,14 @@ async function runRestore(opts) {
       if (entry.sha256 && actualSha !== entry.sha256) {
         throw new Error(`Restored object SHA-256 mismatch for ${entry.key}: expected ${entry.sha256}, got ${actualSha}`);
       }
+      const sendAcl = (process.env.PRIMARY_STORAGE_SEND_ACL ?? process.env.STORAGE_SEND_ACL ?? 'true') !== 'false';
       await client.send(
         new PutObjectCommand({
           Bucket: bucket,
           Key: entry.key,
           Body: buf,
           ContentType: entry.contentType || 'application/octet-stream',
-          ACL: 'private',
+          ...(sendAcl ? { ACL: 'private' } : {}),
         }),
       );
       restored += 1;

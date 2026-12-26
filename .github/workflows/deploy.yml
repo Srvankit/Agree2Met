@@ -39,25 +39,30 @@ jobs:
       run_production: ${{ steps.resolve.outputs.run_production }}
     steps:
       - id: resolve
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          COMMIT_SHA: ${{ github.sha }}
+          INPUT_ENVIRONMENT: ${{ inputs.environment }}
+          INPUT_IMAGE_SHA: ${{ inputs.image_sha }}
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "${{ github.event_name }}" == "push" ]]; then
-            REF_NAME="${{ github.ref_name }}"
+          if [[ "${EVENT_NAME}" == "push" ]]; then
             if [[ ! "${REF_NAME}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
               echo "ERROR: Tag '${REF_NAME}' is not a valid semver v*.*.* tag; refusing deploy."
               exit 1
             fi
-            TARGET_SHA="${{ github.sha }}"
+            TARGET_SHA="${COMMIT_SHA}"
             echo "run_staging=true" >> "$GITHUB_OUTPUT"
             echo "run_production=true" >> "$GITHUB_OUTPUT"
           else
-            TARGET_SHA="${{ inputs.image_sha }}"
+            TARGET_SHA="${INPUT_IMAGE_SHA}"
             if [[ ! "${TARGET_SHA}" =~ ^[0-9a-f]{40}$ ]]; then
-              echo "ERROR: image_sha must be an exact 40-character lowercase git commit SHA (got '${TARGET_SHA}')."
+              echo "ERROR: image_sha must be an exact 40-character lowercase git commit SHA."
               exit 1
             fi
-            if [[ "${{ inputs.environment }}" == "staging" ]]; then
+            if [[ "${INPUT_ENVIRONMENT}" == "staging" ]]; then
               echo "run_staging=true" >> "$GITHUB_OUTPUT"
               echo "run_production=false" >> "$GITHUB_OUTPUT"
             else
@@ -129,24 +134,31 @@ jobs:
           set -euo pipefail
           trap 'rm -f ~/.ssh/deploy_key' EXIT
           OWNER_LC="$(printf '%s' "${OWNER_LOWER}" | tr '[:upper:]' '[:lower:]')"
-          B64_PASS="$(printf '%s' "${SMOKE_OWNER_PASSWORD}" | base64 -w0)"
-          ssh -i ~/.ssh/deploy_key \
+          B64_APP_DIR="$(printf '%s' "${DEPLOY_APP_DIR}" | base64 -w0)"
+          B64_GHCR_USER="$(printf '%s' "${GHCR_USER}" | base64 -w0)"
+          B64_GHCR_TOKEN="$(printf '%s' "${GHCR_TOKEN}" | base64 -w0)"
+          B64_OPS_TOKEN="$(printf '%s' "${OPS_TOKEN}" | base64 -w0)"
+          B64_SMOKE_EMAIL="$(printf '%s' "${SMOKE_OWNER_EMAIL}" | base64 -w0)"
+          B64_SMOKE_PASS="$(printf '%s' "${SMOKE_OWNER_PASSWORD}" | base64 -w0)"
+          {
+            printf 'set -euo pipefail\n'
+            printf 'APP_DIR="$(printf %%s "%s" | base64 -d)"\n' "${B64_APP_DIR}"
+            printf 'GHCR_USER="$(printf %%s "%s" | base64 -d)"\n' "${B64_GHCR_USER}"
+            printf 'GHCR_TOKEN="$(printf %%s "%s" | base64 -d)"\n' "${B64_GHCR_TOKEN}"
+            printf 'OPS_TOKEN="$(printf %%s "%s" | base64 -d)"\n' "${B64_OPS_TOKEN}"
+            printf 'SMOKE_OWNER_EMAIL="$(printf %%s "%s" | base64 -d)"\n' "${B64_SMOKE_EMAIL}"
+            printf 'SMOKE_OWNER_PASSWORD="$(printf %%s "%s" | base64 -d)"\n' "${B64_SMOKE_PASS}"
+            printf 'export GHCR_USER GHCR_TOKEN OPS_TOKEN SMOKE_OWNER_EMAIL SMOKE_OWNER_PASSWORD\n'
+            printf 'export GHCR_OWNER="%s"\n' "${OWNER_LC}"
+            printf 'exec "${APP_DIR}/ops/deploy.sh" --env staging --sha "%s" --app-dir "${APP_DIR}"\n' "${IMAGE_SHA}"
+          } | ssh -i ~/.ssh/deploy_key \
             -p "${DEPLOY_PORT}" \
             -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile=~/.ssh/known_hosts \
             -o IdentitiesOnly=yes \
             -o BatchMode=yes \
             "${DEPLOY_USER}@${DEPLOY_HOST}" \
-            "DEPLOY_ENV=staging APP_DIR='${DEPLOY_APP_DIR}' IMAGE_TAG='${IMAGE_SHA}' GHCR_OWNER='${OWNER_LC}' bash -s" <<EOF_REMOTE
-          set -euo pipefail
-          export GHCR_USER='${GHCR_USER}'
-          export GHCR_TOKEN='${GHCR_TOKEN}'
-          export OPS_TOKEN='${OPS_TOKEN}'
-          export SMOKE_OWNER_EMAIL='${SMOKE_OWNER_EMAIL}'
-          SMOKE_OWNER_PASSWORD="\$(printf '%s' '${B64_PASS}' | base64 -d)"
-          export SMOKE_OWNER_PASSWORD
-          exec "\${APP_DIR}/ops/deploy.sh" --env "\${DEPLOY_ENV}" --sha "\${IMAGE_TAG}" --app-dir "\${APP_DIR}"
-          EOF_REMOTE
+            "bash -s"
 
   zap-baseline-staging:
     name: OWASP ZAP Baseline (Staging Post-Deploy)
@@ -157,15 +169,19 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Verify STAGING_APP_URL is configured
+        env:
+          STAGING_APP_URL: ${{ vars.STAGING_APP_URL }}
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -z "${{ vars.STAGING_APP_URL }}" ]]; then
+          if [[ -z "${STAGING_APP_URL}" ]]; then
             echo "ERROR: vars.STAGING_APP_URL is required for ZAP staging baseline."
             exit 1
           fi
 
       - name: Run OWASP ZAP baseline scan against staging URL
+        env:
+          STAGING_APP_URL: ${{ vars.STAGING_APP_URL }}
         shell: bash
         run: |
           set -euo pipefail
@@ -174,7 +190,7 @@ jobs:
             -v "${PWD}/zap-report:/zap/wrk:rw" \
             ghcr.io/zaproxy/zaproxy:stable \
             zap-baseline.py \
-            -t "${{ vars.STAGING_APP_URL }}" \
+            -t "${STAGING_APP_URL}" \
             -m 5 \
             -r zap-baseline.html \
             -J zap-baseline.json \
@@ -251,21 +267,28 @@ jobs:
           set -euo pipefail
           trap 'rm -f ~/.ssh/deploy_key' EXIT
           OWNER_LC="$(printf '%s' "${OWNER_LOWER}" | tr '[:upper:]' '[:lower:]')"
-          B64_PASS="$(printf '%s' "${SMOKE_OWNER_PASSWORD}" | base64 -w0)"
-          ssh -i ~/.ssh/deploy_key \
+          B64_APP_DIR="$(printf '%s' "${DEPLOY_APP_DIR}" | base64 -w0)"
+          B64_GHCR_USER="$(printf '%s' "${GHCR_USER}" | base64 -w0)"
+          B64_GHCR_TOKEN="$(printf '%s' "${GHCR_TOKEN}" | base64 -w0)"
+          B64_OPS_TOKEN="$(printf '%s' "${OPS_TOKEN}" | base64 -w0)"
+          B64_SMOKE_EMAIL="$(printf '%s' "${SMOKE_OWNER_EMAIL}" | base64 -w0)"
+          B64_SMOKE_PASS="$(printf '%s' "${SMOKE_OWNER_PASSWORD}" | base64 -w0)"
+          {
+            printf 'set -euo pipefail\n'
+            printf 'APP_DIR="$(printf %%s "%s" | base64 -d)"\n' "${B64_APP_DIR}"
+            printf 'GHCR_USER="$(printf %%s "%s" | base64 -d)"\n' "${B64_GHCR_USER}"
+            printf 'GHCR_TOKEN="$(printf %%s "%s" | base64 -d)"\n' "${B64_GHCR_TOKEN}"
+            printf 'OPS_TOKEN="$(printf %%s "%s" | base64 -d)"\n' "${B64_OPS_TOKEN}"
+            printf 'SMOKE_OWNER_EMAIL="$(printf %%s "%s" | base64 -d)"\n' "${B64_SMOKE_EMAIL}"
+            printf 'SMOKE_OWNER_PASSWORD="$(printf %%s "%s" | base64 -d)"\n' "${B64_SMOKE_PASS}"
+            printf 'export GHCR_USER GHCR_TOKEN OPS_TOKEN SMOKE_OWNER_EMAIL SMOKE_OWNER_PASSWORD\n'
+            printf 'export GHCR_OWNER="%s"\n' "${OWNER_LC}"
+            printf 'exec "${APP_DIR}/ops/deploy.sh" --env production --sha "%s" --app-dir "${APP_DIR}"\n' "${IMAGE_SHA}"
+          } | ssh -i ~/.ssh/deploy_key \
             -p "${DEPLOY_PORT}" \
             -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile=~/.ssh/known_hosts \
             -o IdentitiesOnly=yes \
             -o BatchMode=yes \
             "${DEPLOY_USER}@${DEPLOY_HOST}" \
-            "DEPLOY_ENV=production APP_DIR='${DEPLOY_APP_DIR}' IMAGE_TAG='${IMAGE_SHA}' GHCR_OWNER='${OWNER_LC}' bash -s" <<EOF_REMOTE
-          set -euo pipefail
-          export GHCR_USER='${GHCR_USER}'
-          export GHCR_TOKEN='${GHCR_TOKEN}'
-          export OPS_TOKEN='${OPS_TOKEN}'
-          export SMOKE_OWNER_EMAIL='${SMOKE_OWNER_EMAIL}'
-          SMOKE_OWNER_PASSWORD="\$(printf '%s' '${B64_PASS}' | base64 -d)"
-          export SMOKE_OWNER_PASSWORD
-          exec "\${APP_DIR}/ops/deploy.sh" --env "\${DEPLOY_ENV}" --sha "\${IMAGE_TAG}" --app-dir "\${APP_DIR}"
-          EOF_REMOTE
+            "bash -s"

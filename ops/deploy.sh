@@ -163,14 +163,16 @@ wait_for_ready() {
     public_code="$(curl -s -o /dev/null -w '%{http_code}' "https://${API_DOMAIN}/health/ready" || echo "000")"
     if [[ "${public_code}" == "200" ]]; then
       if [[ -n "${LOCAL_OPS_TOKEN}" ]]; then
-        ops_code="$(curl -s -o /tmp/a2m-ops-ready.json -w '%{http_code}' \
+        local ops_body
+        ops_body="$(mktemp /tmp/a2m-ops-ready.XXXXXX)"
+        ops_code="$(curl -s -o "${ops_body}" -w '%{http_code}' \
           -H "Authorization: Bearer ${LOCAL_OPS_TOKEN}" \
           "https://${API_DOMAIN}/health/ready" || echo "000")"
-        if [[ "${ops_code}" == "200" ]] && grep -q '"database":true' /tmp/a2m-ops-ready.json && grep -q '"redis":true' /tmp/a2m-ops-ready.json; then
-          rm -f /tmp/a2m-ops-ready.json
+        if [[ "${ops_code}" == "200" ]] && grep -q '"database":true' "${ops_body}" && grep -q '"redis":true' "${ops_body}"; then
+          rm -f "${ops_body}"
           return 0
         fi
-        rm -f /tmp/a2m-ops-ready.json
+        rm -f "${ops_body}"
       else
         return 0
       fi
@@ -240,7 +242,7 @@ rollback() {
     return 1
   fi
 
-  echo "ROLLBACK TRIGGERED: Reverting ${DEPLOY_ENV} to previous SHA ${PREV_SHA}..." >&2
+  echo "ROLLBACK TRIGGERED: Reverting ${DEPLOY_ENV} containers to previous SHA ${PREV_SHA} (note: forward-only Prisma migrations are NOT automatically reversed; use forward-fix or ops/restore.sh if schema is incompatible)..." >&2
   set_images_for_sha "${PREV_SHA}"
   docker compose "${COMPOSE_ARGS[@]}" up -d --no-build --remove-orphans api pdf-worker email-worker cron-worker client caddy
   if wait_for_ready; then

@@ -108,4 +108,37 @@ describe('12E.1 — Public vs OPS_TOKEN-authenticated /health/ready diagnostics'
     expect(mockHeader.getBody().error.details[0].status).toBe('not_ready');
     expect(mockHeader.getBody().error.details[0].services.database).toBe(false);
   });
+
+  it('fails closed when OPS_TOKEN is empty or whitespace even if caller sends an auth header', async () => {
+    process.env.OPS_TOKEN = '';
+    const mockEmpty = createMockRes();
+    await readinessController(
+      { headers: { authorization: 'Bearer ', 'x-ops-token': 'anything' } } as unknown as Request,
+      mockEmpty.res,
+    );
+    expect(mockEmpty.getStatus()).toBe(200);
+    expect(mockEmpty.getBody().data).toEqual({ status: 'ready' });
+    expect(mockEmpty.getBody().data.services).toBeUndefined();
+
+    process.env.OPS_TOKEN = '   ';
+    const mockWhitespace = createMockRes();
+    await readinessController(
+      { headers: { 'x-ops-token': '   ' } } as unknown as Request,
+      mockWhitespace.res,
+    );
+    expect(mockWhitespace.getStatus()).toBe(200);
+    expect(mockWhitespace.getBody().data).toEqual({ status: 'ready' });
+    expect(mockWhitespace.getBody().data.services).toBeUndefined();
+  });
+
+  it('rejects mismatched-length and invalid X-Ops-Token headers without leaking diagnostics', async () => {
+    const mockShort = createMockRes();
+    await readinessController(
+      { headers: { 'x-ops-token': 'short' } } as unknown as Request,
+      mockShort.res,
+    );
+    expect(mockShort.getStatus()).toBe(200);
+    expect(mockShort.getBody().data).toEqual({ status: 'ready' });
+    expect(mockShort.getBody().data.services).toBeUndefined();
+  });
 });

@@ -1,6 +1,17 @@
 name: Build, Scan & Push Production Images (GHCR)
 
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/ghcr-release.yml'
+      - 'docker/**'
+      - 'docker-compose.prod.yml'
+      - 'ops/**'
+      - 'client/**'
+      - 'server/**'
+      - '.gitleaksignore'
+      - 'osv-scanner.toml'
   push:
     branches: [main]
   workflow_dispatch: {}
@@ -43,21 +54,27 @@ jobs:
           npm ci --prefix server
           npm --prefix server run prisma:generate
 
-      - name: Lint, typecheck & test client; verify VITE_APP_MODE=real production bundle
-        env:
-          NODE_ENV: production
-          VITE_APP_MODE: real
+      - name: Lint, typecheck, build (VITE_APP_MODE=real), check budgets & test client
         shell: bash
         run: |
           set -euo pipefail
           npm --prefix client run lint
           npm --prefix client run typecheck
-          npm --prefix client test
-          npm --prefix client run build
+          NODE_ENV=production VITE_APP_MODE=real npm --prefix client run build
           node ops/verify-client-prod-bundle.mjs client/dist
-          npm --prefix client test -- src/test/server-prod-csp.test.ts src/test/vite-security.test.ts
+          node client/scripts/check-perf-budgets.mjs
+          npm --prefix client test -- --maxWorkers=1
 
       - name: Lint, typecheck & run standalone server unit security checks
+        env:
+          NODE_ENV: test
+          DATABASE_URL: postgresql://agree2met:agree2met_ci_test_pass@127.0.0.1:5433/agree2met_test?schema=public
+          REDIS_URL: redis://127.0.0.1:6379/1
+          REDIS_KEY_PREFIX: agree2met_test
+          STORAGE_BUCKET: agree2met-test
+          JWT_ACCESS_SECRET: agree2met_ci_test_only_access_secret_minimum_32_characters
+          JWT_REFRESH_SECRET: agree2met_ci_test_only_refresh_secret_minimum_32_characters
+          OPS_TOKEN: agree2met_ci_test_only_ops_token_minimum_32_characters
         shell: bash
         run: |
           set -euo pipefail
@@ -75,7 +92,8 @@ jobs:
             tests/unit/worker-roles.test.ts \
             tests/unit/pdf-sandbox-guard.test.ts \
             tests/unit/generate-secrets.test.ts \
-            tests/unit/requeue-failed-jobs.test.ts
+            tests/unit/requeue-failed-jobs.test.ts \
+            tests/unit/auth-cookie-clearing.test.ts
 
       - name: Gitleaks full-history secret scan
         shell: bash
@@ -89,7 +107,13 @@ jobs:
             -v "${PWD}:/code:ro" \
             -v "${PWD}/ci-reports:/out" \
             ghcr.io/gitleaks/gitleaks:v8.24.2 \
-            git /code --redact --exit-code 1 --report-format sarif --report-path /out/gitleaks.sarif
+            git /code --gitleaks-ignore-path /code/.gitleaksignore --redact --exit-code 1 --report-format sarif --report-path /out/gitleaks.sarif
+
+      - name: Verify OSV-Scanner exception expiry dates
+        shell: bash
+        run: |
+          set -euo pipefail
+          node ops/ci/check-osv-expiry.mjs
 
       - name: OSV-Scanner lockfile vulnerability scan
         shell: bash
@@ -100,26 +124,55 @@ jobs:
             -v "${PWD}:/src:ro" \
             -v "${PWD}/ci-reports:/out" \
             ghcr.io/google/osv-scanner:v1.9.2 \
+            --config=/src/osv-scanner.toml \
             --lockfile=/src/package-lock.json \
             --lockfile=/src/server/package-lock.json \
             --lockfile=/src/client/package-lock.json \
             --format=sarif \
             --output=/out/osv-scanner.sarif
 
+      - name: Upload GHCR pre-release scan SARIF reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ghcr-prerelease-sarif-reports
+          path: ci-reports/
+          if-no-files-found: warn
+
   build-and-push-ghcr:
     name: Build, Trivy Scan & Push Private GHCR SHA Images
     needs: ci-gates
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
       packages: write
       security-events: write
+    env:
+      MAX_SLIM_IMAGE_BYTES: '450000000'
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Verify Docker Hub credentials are configured
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${DOCKERHUB_USERNAME}" || -z "${DOCKERHUB_TOKEN}" ]]; then
+            echo "ERROR: DOCKERHUB_USERNAME and DOCKERHUB_TOKEN secrets must be configured."
+            exit 1
+          fi
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v3.7.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Resolve immutable GHCR image names (lowercase owner, commit SHA tag only)
         shell: bash
@@ -176,6 +229,28 @@ jobs:
             NODE_IMAGE=node:24-slim
             VITE_APP_MODE=real
 
+      - name: Enforce image layer structure & size gates (<= 450 MB for api/client)
+        shell: bash
+        run: |
+          set -euo pipefail
+          check_img() {
+            local img="$1" enforce_max="$2" bytes layers
+            bytes="$(docker image inspect --format '{{.Size}}' "${img}")"
+            layers="$(docker image inspect --format '{{len .RootFS.Layers}}' "${img}")"
+            echo "${img}: ${bytes} bytes, ${layers} layers"
+            if [[ "${layers}" -lt 3 ]]; then
+              echo "ERROR: ${img} has only ${layers} layer(s)"
+              exit 1
+            fi
+            if [[ "${enforce_max}" == "true" && "${bytes}" -gt "${MAX_SLIM_IMAGE_BYTES}" ]]; then
+              echo "ERROR: ${img} (${bytes} bytes) exceeds ${MAX_SLIM_IMAGE_BYTES} byte limit"
+              exit 1
+            fi
+          }
+          check_img "${API_IMAGE}" true
+          check_img "${WORKER_IMAGE}" false
+          check_img "${CLIENT_IMAGE}" true
+
       - name: Verify in-image hardening & zero mock/test code before publishing
         shell: bash
         run: bash ops/ci/verify-images.sh
@@ -209,6 +284,14 @@ jobs:
           ignore-unfixed: true
           severity: CRITICAL,HIGH
           exit-code: '1'
+
+      - name: Upload Trivy SARIF reports artifact
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ghcr-trivy-sarif-reports
+          path: trivy-*.sarif
+          if-no-files-found: warn
 
       - name: Log in to GitHub Container Registry (private package)
         shell: bash
