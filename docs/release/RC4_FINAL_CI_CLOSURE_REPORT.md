@@ -2,39 +2,41 @@
 
 **Repository:** `Srvankit/Agree2Met`  
 **Branch / PR:** `release/rc4-acceptance` → PR [#57](https://github.com/Srvankit/Agree2Met/pull/57) (base `main` `8790c01`)  
-**Closure Head SHA (code/tests):** `f41406ebc69d73701d05ee740d3c8bf04b9d915e`  
+**Latest Code Head SHA:** `2da1cdb826b765ec46de5f0c264bc865a78e0a36`  
 **Date:** 2026-12-26
 
 ---
 
-## 1. Closure Work Completed
+## 1. Completed Closure Milestones
 
-1. **Nondeterministic visual baselines resolved (`aae28a4`, `f41406e`):**
-   - Tightened `dateMask` in `e2e/a11y-responsive.spec.ts` to mask only `small`, `tbody tr td:nth-child(7)` (`DEADLINE`), and `tbody tr td:nth-child(8)` (`CREATED`), keeping `ACM-2026-*` reference numbers visible.
-   - Identified the exact root cause of persistent `"Signed in to Agree2Met"` toasts: `client/src/context/Workspace.jsx` renders a custom status toast (`role="status"` with `button[aria-label="Dismiss"]`) separate from Sonner. Updated `dismissTransientToasts(page)` to dismiss **both** systems and assert count `0` without fixed sleeps or CSS hiding.
-   - Regenerated all `10` Linux PNG candidates in run [`51840309072`](https://github.com/Srvankit/Agree2Met/actions/runs/51840309072) (`2m35s`, verified on a second pass without `--update-snapshots`). Visually confirmed `03`–`05` are toast-free and `06` displays `ACM-2026-062`..`057`. Zero PNGs auto-committed.
+1. **OSV Dependency Security Remediation (Option A — COMPLETE, `8dddff9` + `55c944b`):**
+   - Upgraded `server` `vitest` & `@vitest/coverage-v8` (`→ ^4.1.12`), `@typescript-eslint/parser` & `@typescript-eslint/eslint-plugin` (`→ ^8.77.0`); `client` `jsdom` (`→ ^28.1.0`), `typescript-eslint` (`→ ^8.77.0`).
+   - **`21/21` original dev-only findings eliminated (`0` unapproved findings, `0` new exceptions).**
+   - **`SERVER_PROD_DIFFS: 0`, `CLIENT_PROD_DIFFS: 0`**, byte-identical client bundle hashes (`index-Bi1omxY8.js`, `Shell-CHg8e1T2.js`, `styles-CyIU9cYO.css`), clean `npm ci` on both workspaces, `bullmq@^6.9.0` preserved.
+   - Local regression: Server **`52/52` (`342/342`)**, Client **`35/35` (`280/280`, `--maxWorkers=1`)**, `osv-scanner:v1.9.2` **`OSV_RC=0`**.
+   - Remote CI (`51896789841` on `94dba1a`): **Build, Size Gate, `verify-images.sh`, Trivy `0/0/0`, Gitleaks, OSV expiry, and OSV-Scanner `v1.9.2` ALL PASS (`2m31s`).**
 
-2. **Gitleaks full-history scan resolved (`59fdbcf`):**
-   - Verified every one of the `14` historical `generic-api-key` findings individually (`0` real secrets).
-   - Added `.gitleaksignore` listing only those exact `14` fingerprints and passed `--gitleaks-ignore-path /code/.gitleaksignore` in `.github/workflows/prod-images.yml`.
-   - Verified locally: full-history scan (`343` commits) exited `0`; synthetic non-stopword canary in an isolated temporary repo exited `1` (`leaks found: 1`).
-   - Verified remotely: **Gitleaks PASS** in run [`51839059906`](https://github.com/Srvankit/Agree2Met/actions/runs/51839059906).
+2. **Real Production Image & Smoke Fixes (`6239124`, `561a9b2`, `534bfc7`, `03a63d8`, `81c6b3f`, `6ebd26e`, `94dba1a`, `2da1cdb`):**
+   - Fixed missing `@pinojs` & `get-caller-file` in `docker/Dockerfile.api` (`preflight.js` `13/13` PASS).
+   - Fixed deleted `argon2/prebuilds` in `Dockerfile.api` & `Dockerfile.worker` (`create-initial-owner` PASS).
+   - Fixed airgapped `verify-pdf-queue` helper (`DATABASE_URL`/`REDIS_URL` + `agree2met-ci-node-openssl`; live SSRF trap block confirmed: `http://net-trap:8765/xss-img`).
+   - Fixed CJS `ops/ci/playwright.prod.config.ts` (`__dirname`) and updated stale pre-redesign assertions in `e2e/prod-smoke.spec.ts`.
 
-3. **OSV-Scanner failure diagnosed completely (`51839059906`):**
-   - Expiry check **PASS** (`GHSA-mrhx-c7xc-m3w5` per ADR-028, expires `2027-02-14`).
-   - Lockfile scan **FAIL (exit `1`)** with **`21` findings**, **all** verified `"dev": true` in `server/package-lock.json` (`19`) and `client/package-lock.json` (`2`).
-   - Verified **0** production runtime vulnerabilities (`npm ls --omit=dev --all` has zero matches for `vitest`, `vite@5.4.21`, `esbuild@0.21.5`, `glob`, `minimatch`, or `parse5`).
-   - **`Production Stack Smoke`** was **SKIPPED** solely due to OSV-Scanner exit `1`. No broad ignores or unapproved major dependency upgrades were applied.
+3. **Post-Upgrade Linux Lighthouse Parity (`51846646850` on `561a9b2`, PASS):**
+   - Exact same JS kB & API request counts across all 8 routes (`Desktop 98–100`, `6/8 Mobile >= 90`, `CLS 0.0000–0.0079`). Four temporary integration exceptions retained in [RC4_PERFORMANCE_EXCEPTION_REGISTER.md](./RC4_PERFORMANCE_EXCEPTION_REGISTER.md).
 
-4. **Temporary performance exceptions registered (`e45a340`):**
-   - Recorded `64/64` verified Linux Lighthouse measurements (`51835530407`) and the `4` temporary mobile LCP/score exceptions in [RC4_PERFORMANCE_EXCEPTION_REGISTER.md](./RC4_PERFORMANCE_EXCEPTION_REGISTER.md) without weakening release targets or starting Wave 5.
+4. **Visual Baselines & Contact Sheet (`f41406e`, run `51840309072`):**
+   - Built labeled 10-image contact sheet (`contact-sheet-rc4-51840309072.png`). Visually verified toast-free `03`–`05` and unmasked `ACM-2026-*` refs in `06`. Zero PNGs auto-committed.
+
+5. **Standard CI (`51896789844` on `94dba1a`):**
+   - **6/7 jobs GREEN** (`Lint/Typecheck/Security`, `Client Unit/Coverage/Build`, `Server Unit/Int/AuthZ/Security`, `Core Flows`, `Workflows`, `Cross-Browser`) + `60/60` a11y/responsive checks PASS.
 
 ---
 
-## 2. Outstanding Owner Decisions to Complete PR #57
+## 2. Remaining External / Owner Items Before Merging PR #57
 
-1. **OSV-Scanner dev-only advisories:** Choose Option A (upgrade devDeps), Option B (split blocking prod vs advisory dev scan), or Option C (expiring ADR entries) to unblock and run `Production Stack Smoke`.
-2. **Visual baselines:** Approve the `10` refreshed Linux candidate PNGs (`51840309072`, `e2e-linux-snapshots`) so they can be committed to `e2e/a11y-responsive.spec.ts-snapshots/` (turning `Accessibility & Responsive` GREEN).
-3. **Temporary performance exceptions & PR review:** Confirm temporary exceptions and provide the required `1` approving review on PR #57 before merging.
+1. **Docker Hub `429 Too Many Requests` window reset:** Rerun `51898077220` (`Production Images & Stack Smoke` on `2da1cdb`) for the final full green smoke pass (plus `51898077222` & `51898077351` if desired on `2da1cdb`).
+2. **Owner visual approval of `10` Linux candidate PNGs** (`contact-sheet-rc4-51840309072.png` / run `51840309072`) → commit to `e2e/a11y-responsive.spec.ts-snapshots/` to turn `Accessibility & Responsive` **GREEN**.
+3. **GitHub ruleset:** `1` approving review required on PR #57.
 
-*(No PR merged, no `main` modified, PR #55 and PR #56 untouched, `bullmq@^6.9.0` preserved, Phase 12C excluded, no production deployment performed.)*
+*(Zero PRs merged, `main` untouched, PR #55 & #56 untouched, Phase 12C excluded, `bullmq@^6.9.0` preserved, zero paid AI calls, zero deployment.)*
