@@ -243,7 +243,9 @@ test.describe('Production Stack HTTPS Smoke, Cookies, CSP & Full E2E Flow', () =
     });
     expect(probeRegRes.status()).toBe(201);
     const probeRegJson = await probeRegRes.json();
-    expect(String(probeRegJson?.message || '')).toMatch(/If this email is eligible/i);
+    expect(String(probeRegJson?.message || '')).toMatch(
+      /If this email is not already registered, a verification link has been sent/i,
+    );
     await collectCspViolations(page, telemetry);
 
     // 2. Login via HTTPS UI -> verify /app landing, cross-subdomain cookies & persistence across reload
