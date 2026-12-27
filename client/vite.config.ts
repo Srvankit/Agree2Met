@@ -15,6 +15,7 @@ export default defineConfig(({ command, mode }) => {
     nodeEnv: process.env["NODE_ENV"],
     allowDockerHostEnv: process.env["VITE_ALLOW_DOCKER_HOST"],
     appModeEnv: process.env["VITE_APP_MODE"],
+    publicDemoBuildEnv: process.env["VITE_PUBLIC_DEMO_BUILD"],
   };
   const isProd = isProductionBuildContext(ctx);
   const resolvedAppMode = resolveProductionAppModeGuard(ctx);
@@ -39,6 +40,7 @@ export default defineConfig(({ command, mode }) => {
           define: {
             "import.meta.env.VITE_ALLOW_DOCKER_HOST": JSON.stringify("false"),
             "import.meta.env.VITE_APP_MODE": JSON.stringify(resolvedAppMode),
+            "import.meta.env.VITE_PUBLIC_DEMO_BUILD": JSON.stringify("false"),
           },
           build: {
             rolldownOptions: {

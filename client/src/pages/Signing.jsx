@@ -376,6 +376,16 @@ export function Signing({ token: propToken = null }) {
     >
       <SigningProgress currentStep={step} role={session.role} />
 
+      {import.meta.env.VITE_PUBLIC_DEMO_BUILD === 'true' && (
+        <div
+          role="status"
+          data-testid="signing-demo-notice"
+          className="mb-5 rounded-lg border border-[color-mix(in_oklch,var(--warning),transparent_65%)] bg-[var(--warning-bg)] px-4 py-2.5 text-xs font-medium text-[var(--warning)]"
+        >
+          Simulated signing demonstration only — no real document is executed, no cryptographic certificate is issued, and no data leaves your browser.
+        </div>
+      )}
+
       {error && (
         <div
           role="alert"

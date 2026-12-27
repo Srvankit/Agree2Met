@@ -14,6 +14,15 @@ import '../styles.css';
 import { WorkspaceProvider, isPublicSigningPathname } from '../context/Workspace';
 import { BrandLogo } from '../components/brand/BrandLogo';
 
+const LazyPublicDemoBanner =
+  import.meta.env.VITE_PUBLIC_DEMO_BUILD === 'true'
+    ? lazy(() =>
+        import('../components/shared/PublicDemoBanner').then((m) => ({
+          default: m.PublicDemoBanner,
+        })),
+      )
+    : null;
+
 const LazyShell = lazy(() =>
   import('../components/demo/Shell').then((m) => ({ default: m.Shell })),
 );
@@ -134,12 +143,21 @@ function RootComponent() {
     path === '/app' ||
     path.startsWith('/app/') ||
     path === '/account';
+  const renderWorkspaceShell =
+    import.meta.env.VITE_PUBLIC_DEMO_BUILD === 'true'
+      ? hydrated && workspace
+      : workspace;
   const skipSessionBootstrap = isPublicSigningPathname(path);
 
   return (
     <QueryClientProvider client={queryClient}>
+      {LazyPublicDemoBanner && hydrated ? (
+        <Suspense fallback={null}>
+          <LazyPublicDemoBanner />
+        </Suspense>
+      ) : null}
       <WorkspaceProvider skipSessionBootstrap={skipSessionBootstrap}>
-        {workspace ? (
+        {renderWorkspaceShell ? (
           hydrated ? (
             <Suspense fallback={<div className="min-h-dvh bg-background" role="status" aria-label="Loading workspace" />}>
               <LazyShell>

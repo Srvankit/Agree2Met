@@ -6,7 +6,12 @@ import { isRealMode } from '../serviceMode';
 import { clearDemoStorage, createEmptyRealWorkspace } from '../sessionHygiene';
 
 export const MOCK_STORE_VERSION = 4;
-export const MOCK_STORAGE_KEY = import.meta.env.PROD ? '' : 'agree2met-demo-v4';
+export const MOCK_STORAGE_KEY =
+  import.meta.env.VITE_PUBLIC_DEMO_BUILD === 'true'
+    ? 'agree2met-public-demo-v4'
+    : import.meta.env.PROD
+      ? ''
+      : 'agree2met-demo-v4';
 
 export const categories = [
   'Service Agreement',
@@ -79,7 +84,7 @@ export function normalizeAgreement(a: any) {
 }
 
 export function seed() {
-  if (import.meta.env.PROD) {
+  if (import.meta.env.PROD && import.meta.env.VITE_PUBLIC_DEMO_BUILD !== 'true') {
     return createEmptyRealWorkspace();
   }
   const pattern = [
@@ -157,7 +162,7 @@ export function seed() {
 }
 
 export function load() {
-  if (import.meta.env.PROD || isRealMode()) {
+  if ((import.meta.env.PROD && import.meta.env.VITE_PUBLIC_DEMO_BUILD !== 'true') || isRealMode()) {
     clearDemoStorage();
     return createEmptyRealWorkspace();
   }
@@ -196,7 +201,7 @@ export function load() {
 }
 
 export function persist(data: any) {
-  if (import.meta.env.PROD || isRealMode()) {
+  if ((import.meta.env.PROD && import.meta.env.VITE_PUBLIC_DEMO_BUILD !== 'true') || isRealMode()) {
     clearDemoStorage();
     return;
   }

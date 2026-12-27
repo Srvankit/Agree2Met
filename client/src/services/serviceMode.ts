@@ -43,10 +43,23 @@ function readRuntimeEnv(): AppModeEnvInput {
   };
 }
 
+export function isPublicDemoBuild(): boolean {
+  return import.meta.env.VITE_PUBLIC_DEMO_BUILD === 'true';
+}
+
 export function resolveAppModeState(
   envInput: AppModeEnvInput = readRuntimeEnv(),
   warnFn: (message: string) => void = (msg) => console.warn(msg),
 ): AppModeState {
+  if (isPublicDemoBuild()) {
+    return {
+      mode: 'demo',
+      isProduction: false,
+      isMixedMode: false,
+      overrideServices: [],
+    };
+  }
+
   const isProduction =
     Boolean(envInput.PROD) ||
     String(envInput.MODE ?? '').trim().toLowerCase() === 'production' ||
@@ -100,6 +113,9 @@ function defaultWarnOnce(message: string): void {
 }
 
 export function getAppMode(): AppMode {
+  if (isPublicDemoBuild()) {
+    return 'demo';
+  }
   if (import.meta.env.PROD && import.meta.env.VITE_APP_MODE === 'real') {
     return 'real';
   }
@@ -107,6 +123,9 @@ export function getAppMode(): AppMode {
 }
 
 export function isRealMode(): boolean {
+  if (isPublicDemoBuild()) {
+    return false;
+  }
   if (import.meta.env.PROD && import.meta.env.VITE_APP_MODE === 'real') {
     return true;
   }
@@ -114,6 +133,9 @@ export function isRealMode(): boolean {
 }
 
 export function isServiceReal(serviceName: string): boolean {
+  if (isPublicDemoBuild()) {
+    return false;
+  }
   if (import.meta.env.PROD && import.meta.env.VITE_APP_MODE === 'real') {
     return true;
   }
@@ -128,6 +150,9 @@ export function isServiceReal(serviceName: string): boolean {
 }
 
 export function isFullDemoMode(): boolean {
+  if (isPublicDemoBuild()) {
+    return true;
+  }
   if (import.meta.env.PROD && import.meta.env.VITE_APP_MODE === 'real') {
     return false;
   }

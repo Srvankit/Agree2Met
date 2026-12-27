@@ -359,7 +359,11 @@ export function Auth({ mode = 'login' }: AuthProps) {
             className="flex items-start gap-2.5 rounded-lg border border-[color-mix(in_oklch,var(--primary),transparent_80%)] bg-[var(--accent)]/60 px-3.5 py-2.5 text-xs text-[var(--primary)]"
           >
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Demo mode · Sample accounts and data stay local to this browser.</span>
+            <span>
+              {import.meta.env.VITE_PUBLIC_DEMO_BUILD === 'true'
+                ? 'Public demo · No account is created and no credentials leave your browser. Use the preset buttons below instead of a real password.'
+                : 'Demo mode · Sample accounts and data stay local to this browser.'}
+            </span>
           </div>
         )}
 
