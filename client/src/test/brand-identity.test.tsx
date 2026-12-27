@@ -117,14 +117,16 @@ describe('Agree2Met Brand Identity Integration', () => {
     expect(priv.meta.some((m) => m['property'] === 'og:image')).toBe(false);
   });
 
-  it('declares favicon.svg, favicon.ico, apple-touch-icon, theme-color, and BrandLogo on root route', () => {
+  it('declares favicon.svg, favicon.ico, apple-touch-icon, theme-color, and BrandLogo on root route without leaking OG tags onto noindex routes', () => {
     const rootSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/routes/__root.tsx'), 'utf8');
+    const pageHeadSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/lib/page-head.ts'), 'utf8');
     expect(rootSrc).toContain('/favicon.svg');
     expect(rootSrc).toContain('/favicon.ico');
     expect(rootSrc).toContain('/apple-touch-icon.png');
     expect(rootSrc).toContain("name: 'theme-color', content: '#F4F8FB'");
     expect(rootSrc).toContain("name: 'theme-color', content: '#091A32'");
-    expect(rootSrc).toContain('/og-image.png');
+    expect(rootSrc).not.toContain('/og-image.png');
+    expect(pageHeadSrc).toContain('/og-image.png');
     expect(rootSrc).toContain('<BrandLogo');
   });
 });
