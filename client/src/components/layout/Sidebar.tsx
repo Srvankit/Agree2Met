@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import { HelpCircle, ArrowUpRight } from 'lucide-react';
-import { Logo } from '@/components/brand/Logo';
+import { BrandLogo } from '@/components/brand/BrandLogo';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import type { ThemePreference } from '@/lib/theme';
@@ -154,7 +154,11 @@ export function SidebarContent({
           aria-label="Agree2Met dashboard"
           className="inline-flex items-center focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring rounded-md"
         >
-          <Logo size="md" showWordmark={!collapsed} />
+          <BrandLogo
+            variant={collapsed ? 'icon' : 'horizontal'}
+            size="md"
+            decorative
+          />
         </Link>
       </div>
 
@@ -178,7 +182,7 @@ export function SidebarContent({
         {NAV_GROUPS.map((group, groupIdx) => (
           <div key={group.id} className="space-y-0.5">
             {!collapsed ? (
-              <p className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.09em] text-muted-foreground/80">
+              <p className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.09em] text-muted-foreground">
                 {group.label}
               </p>
             ) : groupIdx > 0 ? (

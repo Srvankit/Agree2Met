@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Sun, Moon, ShieldCheck, Lock, Link2, ArrowLeft } from 'lucide-react';
-import { Logo } from '@/components/brand/Logo';
+import { BrandLogo } from '@/components/brand/BrandLogo';
 import { Button } from '@/components/ui/button';
 import { useWorkspace } from '@/context/Workspace';
 import { getNextToggledTheme, resolveTheme, type ThemePreference } from '@/lib/theme';
@@ -51,7 +51,7 @@ export function AuthLayout({
             aria-label="Agree2Met home"
             className="inline-flex items-center rounded-md focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <Logo size="md" showWordmark />
+            <BrandLogo variant="horizontal" size="md" decorative />
           </Link>
 
           <div className="flex items-center gap-2">

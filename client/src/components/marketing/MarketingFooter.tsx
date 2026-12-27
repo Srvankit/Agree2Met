@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import { Logo } from '@/components/brand/Logo';
+import { BrandLogo } from '@/components/brand/BrandLogo';
 
 export interface MarketingFooterProps {
   isAuthenticated: boolean;
@@ -15,14 +15,14 @@ export function MarketingFooter({ isAuthenticated, registrationMode }: Marketing
         <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-5">
           {/* Brand column */}
           <div className="lg:col-span-2 space-y-4">
-            <Link to="/" className="inline-flex items-center">
-              <Logo size="md" showWordmark />
+            <Link to="/" aria-label="Agree2Met home" className="inline-flex items-center rounded-md focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+              <BrandLogo variant="horizontal" size="md" decorative />
             </Link>
             <p className="max-w-sm text-[13px] leading-relaxed text-muted-foreground">
               Agree2Met · Beta — structured digital agreement workflows with consent-first signing,
               version history, private document storage, and SHA-256 tamper-evident audit trails.
             </p>
-            <p className="max-w-sm text-xs leading-relaxed text-muted-foreground/85">
+            <p className="max-w-sm text-xs leading-relaxed text-muted-foreground">
               Basic electronic signature workflows only. Legal validity depends on jurisdiction and
               document type; consult qualified counsel for formal legal advice.
             </p>
@@ -140,7 +140,7 @@ export function MarketingFooter({ isAuthenticated, registrationMode }: Marketing
 
         <div className="mt-12 flex flex-col gap-3 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-between text-xs text-muted-foreground">
           <p>© {year} Agree2Met. All rights reserved.</p>
-          <p className="font-mono text-[11px]">Precision Legal Workspace · Beta</p>
+          <p className="font-mono text-[11px]">Agree2Met · Beta</p>
         </div>
       </div>
     </footer>

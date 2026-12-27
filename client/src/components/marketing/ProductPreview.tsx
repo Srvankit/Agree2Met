@@ -9,7 +9,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { StatusBadge } from '@/components/shared/StatusBadge';
-import { Logo } from '@/components/brand/Logo';
+import { BrandLogo } from '@/components/brand/BrandLogo';
 import { cn } from '@/lib/utils';
 
 type PreviewTab = 'workspace' | 'document' | 'audit';
@@ -147,7 +147,7 @@ export function ProductPreview() {
           {/* Mini Sidebar */}
           <aside className="hidden md:flex flex-col border-r border-border bg-surface p-3.5">
             <div className="mb-4 px-1">
-              <Logo size="sm" showWordmark />
+              <BrandLogo variant="horizontal" size="sm" decorative />
             </div>
             <div className="space-y-0.5 text-xs">
               {[

@@ -82,7 +82,7 @@ export function UpcomingDeadlinesPanel({
                         : 'border-border bg-subtle text-foreground',
                   )}
                 >
-                  <span className="font-mono text-[10px] uppercase opacity-80">
+                  <span className="font-mono text-[10px] uppercase">
                     {overdue ? 'Late' : 'In'}
                   </span>
                   <span className="mt-0.5 text-sm font-semibold">

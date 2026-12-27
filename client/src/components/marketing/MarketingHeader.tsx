@@ -14,7 +14,7 @@ import {
   ShieldCheck,
   FileText,
 } from 'lucide-react';
-import { Logo } from '@/components/brand/Logo';
+import { BrandLogo } from '@/components/brand/BrandLogo';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -114,7 +114,7 @@ export function MarketingHeader({
           className="inline-flex shrink-0 items-center rounded-md focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
           aria-label="Agree2Met home"
         >
-          <Logo size="md" showWordmark />
+          <BrandLogo variant="horizontal" size="md" decorative />
         </Link>
 
         {/* Desktop Navigation */}
@@ -245,7 +245,7 @@ export function MarketingHeader({
             <SheetContent side="right" className="w-[300px] bg-surface border-l border-border p-0 flex flex-col">
               <SheetHeader className="border-b border-border px-5 py-4 text-left">
                 <SheetTitle>
-                  <Logo size="sm" showWordmark />
+                  <BrandLogo variant="horizontal" size="sm" alt="Agree2Met" />
                 </SheetTitle>
               </SheetHeader>
               <nav aria-label="Mobile navigation" className="flex-1 overflow-y-auto px-4 py-4 space-y-5">

@@ -1,0 +1,173 @@
+{
+  "agreementDetail": {
+    "path": "/app/agreements/ea4e398a-b040-4690-8378-3bd9d23559f9",
+    "title": "Agreement | Agree2Met",
+    "robots": "noindex, nofollow",
+    "ogImageCount": 1,
+    "uuidInTitle": false,
+    "lightOverflow": false,
+    "darkOverflow": false,
+    "mobileOverflow": false,
+    "logos": [
+      {
+        "src": "/brand/agree2met-horizontal-light.svg",
+        "complete": true,
+        "naturalWidth": 720
+      },
+      {
+        "src": "/brand/agree2met-horizontal-dark.svg",
+        "complete": true,
+        "naturalWidth": 720
+      }
+    ]
+  },
+  "baselineCandidates": [
+    "01-landing.png",
+    "02-login.png",
+    "10-signing-portal.png",
+    "03-dashboard-light.png",
+    "04-dashboard-dark.png",
+    "05-dashboard-mobile-375.png",
+    "08-wizard.png",
+    "06-agreements-desktop.png",
+    "07-agreements-mobile-375.png",
+    "09-agreement-detail.png"
+  ],
+  "faviconChecks": [
+    {
+      "path": "/favicon.svg",
+      "status": 200,
+      "contentType": "image/svg+xml"
+    },
+    {
+      "path": "/favicon.ico",
+      "status": 200,
+      "contentType": "image/x-icon"
+    },
+    {
+      "path": "/apple-touch-icon.png",
+      "status": 200,
+      "contentType": "image/png"
+    },
+    {
+      "path": "/icon-192x192.png",
+      "status": 200,
+      "contentType": "image/png"
+    },
+    {
+      "path": "/icon-512x512.png",
+      "status": 200,
+      "contentType": "image/png"
+    },
+    {
+      "path": "/og-image.png",
+      "status": 200,
+      "contentType": "image/png"
+    },
+    {
+      "path": "/brand/agree2met-horizontal-light.svg",
+      "status": 200,
+      "contentType": "image/svg+xml"
+    },
+    {
+      "path": "/brand/agree2met-horizontal-dark.svg",
+      "status": 200,
+      "contentType": "image/svg+xml"
+    },
+    {
+      "path": "/brand/agree2met-icon-light.svg",
+      "status": 200,
+      "contentType": "image/svg+xml"
+    },
+    {
+      "path": "/brand/agree2met-icon-dark.svg",
+      "status": 200,
+      "contentType": "image/svg+xml"
+    }
+  ],
+  "themePrecedence": {},
+  "consoleErrors": [],
+  "pageErrors": [],
+  "baselinePairs": [
+    {
+      "candidate": "01-landing.png",
+      "linuxBaselineExists": true,
+      "winBaselineExists": true,
+      "linuxBytes": 99582,
+      "winBytes": 59259,
+      "candidateBytes": 113871
+    },
+    {
+      "candidate": "02-login.png",
+      "linuxBaselineExists": true,
+      "winBaselineExists": true,
+      "linuxBytes": 98209,
+      "winBytes": 22742,
+      "candidateBytes": 106196
+    },
+    {
+      "candidate": "10-signing-portal.png",
+      "linuxBaselineExists": true,
+      "winBaselineExists": true,
+      "linuxBytes": 21274,
+      "winBytes": 14355,
+      "candidateBytes": 30913
+    },
+    {
+      "candidate": "03-dashboard-light.png",
+      "linuxBaselineExists": true,
+      "winBaselineExists": true,
+      "linuxBytes": 122658,
+      "winBytes": 85583,
+      "candidateBytes": 132478
+    },
+    {
+      "candidate": "04-dashboard-dark.png",
+      "linuxBaselineExists": true,
+      "winBaselineExists": true,
+      "linuxBytes": 124129,
+      "winBytes": 85718,
+      "candidateBytes": 134674
+    },
+    {
+      "candidate": "05-dashboard-mobile-375.png",
+      "linuxBaselineExists": true,
+      "winBaselineExists": true,
+      "linuxBytes": 41578,
+      "winBytes": 36341,
+      "candidateBytes": 44647
+    },
+    {
+      "candidate": "08-wizard.png",
+      "linuxBaselineExists": true,
+      "winBaselineExists": true,
+      "linuxBytes": 127337,
+      "winBytes": 91800,
+      "candidateBytes": 137184
+    },
+    {
+      "candidate": "06-agreements-desktop.png",
+      "linuxBaselineExists": true,
+      "winBaselineExists": true,
+      "linuxBytes": 151681,
+      "winBytes": 73407,
+      "candidateBytes": 168873
+    },
+    {
+      "candidate": "07-agreements-mobile-375.png",
+      "linuxBaselineExists": true,
+      "winBaselineExists": true,
+      "linuxBytes": 53410,
+      "winBytes": 35645,
+      "candidateBytes": 60568
+    },
+    {
+      "candidate": "09-agreement-detail.png",
+      "linuxBaselineExists": true,
+      "winBaselineExists": true,
+      "linuxBytes": 129206,
+      "winBytes": 86992,
+      "candidateBytes": 143036
+    }
+  ]
+}

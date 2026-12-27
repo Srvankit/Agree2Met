@@ -36,6 +36,15 @@ function parseColor(raw: string): Rgb {
   const v = raw.trim().toLowerCase();
   if (v === '#fff' || v === '#ffffff') return [1, 1, 1];
   if (v === '#000' || v === '#000000') return [0, 0, 0];
+  const hexMatch = v.match(/^#([0-9a-f]{6})$/);
+  if (hexMatch && hexMatch[1]) {
+    const h = hexMatch[1];
+    return [
+      parseInt(h.slice(0, 2), 16) / 255,
+      parseInt(h.slice(2, 4), 16) / 255,
+      parseInt(h.slice(4, 6), 16) / 255,
+    ];
+  }
   const m = v.match(/^oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*\)$/);
   if (!m) {
     throw new Error(`Unsupported CSS color format in contrast test: "${raw}"`);

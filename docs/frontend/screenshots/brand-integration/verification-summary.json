@@ -1,0 +1,345 @@
+{
+  "assets": [
+    {
+      "path": "/brand/agree2met-horizontal-light.svg",
+      "status": 200,
+      "contentType": "image/svg+xml",
+      "ok": true
+    },
+    {
+      "path": "/brand/agree2met-horizontal-dark.svg",
+      "status": 200,
+      "contentType": "image/svg+xml",
+      "ok": true
+    },
+    {
+      "path": "/brand/agree2met-horizontal-mono-black.svg",
+      "status": 200,
+      "contentType": "image/svg+xml",
+      "ok": true
+    },
+    {
+      "path": "/brand/agree2met-horizontal-mono-white.svg",
+      "status": 200,
+      "contentType": "image/svg+xml",
+      "ok": true
+    },
+    {
+      "path": "/brand/agree2met-stacked-light.svg",
+      "status": 200,
+      "contentType": "image/svg+xml",
+      "ok": true
+    },
+    {
+      "path": "/brand/agree2met-stacked-dark.svg",
+      "status": 200,
+      "contentType": "image/svg+xml",
+      "ok": true
+    },
+    {
+      "path": "/brand/agree2met-icon-light.svg",
+      "status": 200,
+      "contentType": "image/svg+xml",
+      "ok": true
+    },
+    {
+      "path": "/brand/agree2met-icon-dark.svg",
+      "status": 200,
+      "contentType": "image/svg+xml",
+      "ok": true
+    },
+    {
+      "path": "/brand/agree2met-icon-mono-black.svg",
+      "status": 200,
+      "contentType": "image/svg+xml",
+      "ok": true
+    },
+    {
+      "path": "/brand/agree2met-icon-mono-white.svg",
+      "status": 200,
+      "contentType": "image/svg+xml",
+      "ok": true
+    },
+    {
+      "path": "/favicon.svg",
+      "status": 200,
+      "contentType": "image/svg+xml",
+      "ok": true
+    },
+    {
+      "path": "/favicon.ico",
+      "status": 200,
+      "contentType": "image/x-icon",
+      "ok": true
+    },
+    {
+      "path": "/apple-touch-icon.png",
+      "status": 200,
+      "contentType": "image/png",
+      "ok": true
+    },
+    {
+      "path": "/icon-192x192.png",
+      "status": 200,
+      "contentType": "image/png",
+      "ok": true
+    },
+    {
+      "path": "/icon-512x512.png",
+      "status": 200,
+      "contentType": "image/png",
+      "ok": true
+    },
+    {
+      "path": "/icon-maskable-512x512.png",
+      "status": 200,
+      "contentType": "image/png",
+      "ok": true
+    },
+    {
+      "path": "/og-image.png",
+      "status": 200,
+      "contentType": "image/png",
+      "ok": true
+    }
+  ],
+  "viewports": [
+    {
+      "width": 320,
+      "height": 844,
+      "scrollWidth": 320,
+      "clientWidth": 320,
+      "overflow": false
+    },
+    {
+      "width": 375,
+      "height": 844,
+      "scrollWidth": 375,
+      "clientWidth": 375,
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "overflow": false
+    },
+    {
+      "width": 768,
+      "height": 900,
+      "scrollWidth": 768,
+      "clientWidth": 768,
+      "overflow": false
+    },
+    {
+      "width": 1024,
+      "height": 900,
+      "scrollWidth": 1024,
+      "clientWidth": 1024,
+      "overflow": false
+    },
+    {
+      "width": 1280,
+      "height": 900,
+      "scrollWidth": 1280,
+      "clientWidth": 1280,
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "scrollWidth": 1440,
+      "clientWidth": 1440,
+      "overflow": false
+    },
+    {
+      "width": 1920,
+      "height": 900,
+      "scrollWidth": 1920,
+      "clientWidth": 1920,
+      "overflow": false
+    }
+  ],
+  "logos": [
+    {
+      "page": "landing-light",
+      "brandCount": 3,
+      "brandSrcs": [
+        "/brand/agree2met-horizontal-light.svg",
+        "/brand/agree2met-horizontal-light.svg",
+        "/brand/agree2met-horizontal-light.svg"
+      ],
+      "issues": []
+    },
+    {
+      "page": "landing-dark",
+      "brandCount": 3,
+      "brandSrcs": [
+        "/brand/agree2met-horizontal-dark.svg",
+        "/brand/agree2met-horizontal-dark.svg",
+        "/brand/agree2met-horizontal-dark.svg"
+      ],
+      "issues": []
+    },
+    {
+      "page": "login-light",
+      "brandCount": 1,
+      "brandSrcs": [
+        "/brand/agree2met-horizontal-light.svg"
+      ],
+      "issues": []
+    },
+    {
+      "page": "login-dark",
+      "brandCount": 1,
+      "brandSrcs": [
+        "/brand/agree2met-horizontal-dark.svg"
+      ],
+      "issues": []
+    },
+    {
+      "page": "dashboard-light",
+      "brandCount": 1,
+      "brandSrcs": [
+        "/brand/agree2met-horizontal-light.svg"
+      ],
+      "issues": []
+    },
+    {
+      "page": "dashboard-dark",
+      "brandCount": 1,
+      "brandSrcs": [
+        "/brand/agree2met-horizontal-dark.svg"
+      ],
+      "issues": []
+    },
+    {
+      "page": "dashboard-collapsed",
+      "brandCount": 1,
+      "brandSrcs": [
+        "/brand/agree2met-icon-light.svg"
+      ],
+      "issues": []
+    },
+    {
+      "page": "signing-light",
+      "brandCount": 1,
+      "brandSrcs": [
+        "/brand/agree2met-horizontal-light.svg"
+      ],
+      "issues": []
+    },
+    {
+      "page": "not-found",
+      "brandCount": 1,
+      "brandSrcs": [
+        "/brand/agree2met-horizontal-light.svg"
+      ],
+      "issues": []
+    }
+  ],
+  "titles": {
+    "/": "Digital agreements & signing workflows | Agree2Met",
+    "/login": "Sign in | Agree2Met",
+    "/register": "Create an account | Agree2Met",
+    "/app": "Dashboard | Agree2Met",
+    "/app/agreements": "Agreements | Agree2Met",
+    "/app/new": "Create Agreement | Agree2Met",
+    "/app/ai": "AI Assistant | Agree2Met",
+    "/app/settings": "Settings | Agree2Met",
+    "/sign": "Electronic signing | Agree2Met"
+  },
+  "axe": [
+    {
+      "label": "landing-light",
+      "violations": []
+    },
+    {
+      "label": "landing-dark",
+      "violations": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "nodes": 28,
+          "help": "Elements must meet minimum color contrast ratio thresholds"
+        }
+      ]
+    },
+    {
+      "label": "login-light",
+      "violations": []
+    },
+    {
+      "label": "login-dark",
+      "violations": []
+    },
+    {
+      "label": "dashboard-light",
+      "violations": []
+    },
+    {
+      "label": "dashboard-dark",
+      "violations": []
+    },
+    {
+      "label": "signing-light",
+      "violations": []
+    },
+    {
+      "label": "not-found",
+      "violations": []
+    }
+  ],
+  "consoleErrors": [
+    {
+      "url": "http://127.0.0.1:5174/",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5174/login",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5174/login",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5174/register",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5174/register",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5174/login",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    },
+    {
+      "url": "http://127.0.0.1:5174/login",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+    }
+  ],
+  "pageErrors": [],
+  "favicon404s": [],
+  "screenshots": [
+    "01-landing-desktop-light.png",
+    "02-landing-desktop-dark.png",
+    "03-landing-mobile.png",
+    "04-login-light.png",
+    "05-login-dark.png",
+    "06-register.png",
+    "07-dashboard-light.png",
+    "08-dashboard-dark.png",
+    "09-dashboard-collapsed-sidebar.png",
+    "10-dashboard-mobile.png",
+    "11-agreements-repository.png",
+    "12-agreement-wizard.png",
+    "15-ai-assistant.png",
+    "16-settings.png",
+    "14-signing-portal.png",
+    "17-not-found.png",
+    "18-favicon-browser-evidence.png"
+  ]
+}

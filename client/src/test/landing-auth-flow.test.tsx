@@ -250,7 +250,12 @@ describe('Landing-First Auth Flow & Unified App Mode (Items 1–6)', () => {
       vi.spyOn(authService, 'getSession').mockResolvedValue(null);
 
       // (a) invite-only
-      vi.spyOn(authService, 'getRegistrationMode').mockResolvedValue('invite-only');
+      const modeSpy = vi.spyOn(authService, 'getRegistrationMode').mockResolvedValue('invite-only');
+      const configSpy = vi.spyOn(authService, 'getRegistrationConfig').mockResolvedValue({
+        mode: 'invite-only',
+        signupEnabled: true,
+        inviteRequired: true,
+      });
       const landingInvite = renderWithRouter('/');
       await waitFor(() => {
         expect(screen.getByTestId('landing-invite-only-note')).toHaveTextContent(
@@ -272,7 +277,12 @@ describe('Landing-First Auth Flow & Unified App Mode (Items 1–6)', () => {
       regInvite.unmount();
 
       // (b) closed
-      vi.spyOn(authService, 'getRegistrationMode').mockResolvedValue('closed');
+      modeSpy.mockResolvedValue('closed');
+      configSpy.mockResolvedValue({
+        mode: 'closed',
+        signupEnabled: false,
+        inviteRequired: false,
+      });
       const landingClosed = renderWithRouter('/');
       await waitFor(() => {
         expect(screen.queryByRole('link', { name: /Create account|Have an invitation|Get started/i })).not.toBeInTheDocument();
@@ -289,7 +299,12 @@ describe('Landing-First Auth Flow & Unified App Mode (Items 1–6)', () => {
       regClosed.unmount();
 
       // (c) open
-      vi.spyOn(authService, 'getRegistrationMode').mockResolvedValue('open');
+      modeSpy.mockResolvedValue('open');
+      configSpy.mockResolvedValue({
+        mode: 'open',
+        signupEnabled: true,
+        inviteRequired: false,
+      });
       const landingOpen = renderWithRouter('/');
       await waitFor(() => {
         expect(screen.getAllByRole('link', { name: /Create account/i }).length).toBeGreaterThanOrEqual(1);
@@ -358,6 +373,11 @@ describe('Landing-First Auth Flow & Unified App Mode (Items 1–6)', () => {
       vi.stubEnv('VITE_APP_MODE', 'real');
       vi.spyOn(authService, 'getSession').mockResolvedValue(null);
       vi.spyOn(authService, 'getRegistrationMode').mockResolvedValue('open');
+      vi.spyOn(authService, 'getRegistrationConfig').mockResolvedValue({
+        mode: 'open',
+        signupEnabled: true,
+        inviteRequired: false,
+      });
       const realLogin = renderWithRouter('/login');
       await waitFor(() => {
         expect(screen.getByRole('heading', { level: 1, name: 'Welcome back' })).toBeInTheDocument();
@@ -377,6 +397,11 @@ describe('Landing-First Auth Flow & Unified App Mode (Items 1–6)', () => {
         role: 'OWNER',
       });
       vi.spyOn(authService, 'getRegistrationMode').mockResolvedValue('open');
+      vi.spyOn(authService, 'getRegistrationConfig').mockResolvedValue({
+        mode: 'open',
+        signupEnabled: true,
+        inviteRequired: false,
+      });
 
       const viewLogin = renderWithRouter('/login');
       await waitFor(() => {

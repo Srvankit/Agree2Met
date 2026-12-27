@@ -1,7 +1,7 @@
 import { useState, useEffect, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { LockKeyhole, Moon, Sun } from 'lucide-react';
-import { Logo } from '@/components/brand/Logo';
+import { BrandLogo } from '@/components/brand/BrandLogo';
 import { Button } from '@/components/ui/button';
 import {
   applyThemeToDocument,
@@ -66,7 +66,7 @@ export function SigningPortalLayout({
             className="inline-flex items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             aria-label="Agree2Met home"
           >
-            <Logo size="sm" showWordmark />
+            <BrandLogo variant="horizontal" size="sm" decorative />
           </Link>
 
           <div className="flex items-center gap-2.5 sm:gap-3">

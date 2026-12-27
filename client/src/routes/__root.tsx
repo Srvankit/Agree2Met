@@ -12,6 +12,7 @@ import {
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import '../styles.css';
 import { WorkspaceProvider, isPublicSigningPathname } from '../context/Workspace';
+import { BrandLogo } from '../components/brand/BrandLogo';
 
 const LazyShell = lazy(() =>
   import('../components/demo/Shell').then((m) => ({ default: m.Shell })),
@@ -21,6 +22,9 @@ function NotFoundComponent() {
   return (
     <main className="flex min-h-dvh items-center justify-center bg-[var(--bg)] px-4 py-12">
       <div className="w-full max-w-md rounded-xl border border-border bg-surface p-8 text-center shadow-[var(--shadow-sm)]">
+        <div className="mb-6 flex justify-center">
+          <BrandLogo variant="horizontal" size="md" alt="Agree2Met" />
+        </div>
         <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--primary)]">
           404
         </p>
@@ -52,6 +56,9 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
         role="alert"
         className="w-full max-w-md rounded-xl border border-border bg-surface p-8 text-center shadow-[var(--shadow-sm)]"
       >
+        <div className="mb-6 flex justify-center">
+          <BrandLogo variant="horizontal" size="md" alt="Agree2Met" />
+        </div>
         <h1 className="text-xl font-semibold tracking-[-0.02em] text-foreground">
           This page didn’t load
         </h1>
@@ -83,15 +90,17 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { title: 'Agree2Met · Digital agreements' },
-      { name: 'description', content: 'A considered home for every agreement.' },
-      { property: 'og:title', content: 'Agree2Met · Digital agreements' },
-      { property: 'og:description', content: 'A considered home for every agreement.' },
-      { property: 'og:type', content: 'website' },
-      { name: 'twitter:card', content: 'summary_large_image' },
+      { title: 'Agree2Met | Digital agreements' },
+      { name: 'description', content: 'Agreements. Made clearer. Create, manage, and sign agreements in one workspace.' },
+      { name: 'theme-color', content: '#F4F8FB', media: '(prefers-color-scheme: light)' },
+      { name: 'theme-color', content: '#091A32', media: '(prefers-color-scheme: dark)' },
     ],
     links: [
-      { rel: 'icon', href: '/favicon.ico', type: 'image/x-icon' },
+      { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' },
+      { rel: 'alternate icon', href: '/favicon.ico', sizes: '16x16 32x32 48x48 64x64', type: 'image/x-icon' },
+      { rel: 'apple-touch-icon', href: '/apple-touch-icon.png', sizes: '180x180' },
+      { rel: 'icon', href: '/icon-192x192.png', sizes: '192x192', type: 'image/png' },
+      { rel: 'icon', href: '/icon-512x512.png', sizes: '512x512', type: 'image/png' },
     ],
   }),
   shellComponent: RootShell,

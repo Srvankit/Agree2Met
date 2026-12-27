@@ -410,6 +410,9 @@ test.describe('Section 11E — Accessibility & Responsive Audit', () => {
 
       await test.step('03-dashboard-light', async () => {
         await expect(page.getByText('Total agreements').first()).toBeVisible({ timeout: 20_000 });
+        await expect(page.getByText('View status data table').first()).toBeVisible({ timeout: 20_000 });
+        await expect(page.locator('.recharts-wrapper svg').first()).toBeVisible({ timeout: 20_000 });
+        await expect(page.locator('.recharts-wrapper svg').nth(1)).toBeVisible({ timeout: 20_000 });
         await page.waitForLoadState('networkidle');
         await dismissTransientToasts(page);
         await expect(page).toHaveScreenshot('03-dashboard-light.png', { ...snapOpts, mask: maskDates });
