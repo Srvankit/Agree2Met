@@ -115,7 +115,7 @@ jobs:
           npx playwright test e2e/a11y-responsive.spec.ts
           -g "Visual regression baselines"
           --project=chromium
-          --update-snapshots
+          --update-snapshots=all
 
       - name: Verify visual baseline tests pass without --update-snapshots
         run: >-
