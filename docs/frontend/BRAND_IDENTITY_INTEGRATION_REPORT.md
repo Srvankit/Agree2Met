@@ -10,9 +10,9 @@ The official **Agree2Met Brand Kit v1.0** (`80/80` SHA-256 checksums verified) h
 - **Strict Scope & Safety:** Zero backend logic, API contracts, database schema, email/PDF hashes, security controls, CI workflows, lockfiles, or `IMPLEMENTATION_ROADMAP.md` modified. **Not pushed, merged, or deployed.**
 
 ## 2. Branch & Baseline Commit
-- **Branch:** `feat/brand-identity-integration` (worktree: `C:\Users\AnkitAccess\Agree2Met-brand-wt`)
+- **Branch:** `feat/brand-identity-integration` (isolated git worktree)
 - **Baseline (`origin/main`):** `30b96d490e123845355006ce920a2c2993444053` (post-merge PR #56)
-- **Original repository (`C:\Users\AnkitAccess\Agree2Met`):** Untouched (`release/rc4-acceptance`, `M IMPLEMENTATION_ROADMAP.md` preserved)
+- **Original repository checkout:** Untouched (unrelated local `IMPLEMENTATION_ROADMAP.md` modification preserved)
 - **Baseline checks:** `typecheck` PASS (0 errors), `lint` PASS (0 errors, 6 pre-existing `react-refresh/only-export-components` warnings in `components/ui/*`).
 
 ## 3. Brand Kit Inventory & Checksum Validation
@@ -147,10 +147,10 @@ The official **Agree2Met Brand Kit v1.0** (`80/80` SHA-256 checksums verified) h
 ## 16. Remaining Blockers / Follow-Ups & Live Preview
 - **Visual Baselines (10 Pairs Affected — Pending Owner Approval):** Both `-chromium-linux.png` and `-chromium-win32.png` snapshots under `e2e/a11y-responsive.spec.ts-snapshots/` remain **untouched** (`01-landing` through `10-signing-portal`). Review the fresh candidates in `docs/frontend/screenshots/brand-integration/baseline-candidates/` before authorizing replacement.
 - **Email & PDF Template Branding:** Left strictly untouched per scope (`server/src/services/email.service.ts` and `server/src/templates/agreement-pdf.template.ts`) pending separate explicit owner approval.
-- **Live Local Preview Running (From `C:\Users\AnkitAccess\Agree2Met-brand-wt`):**
+- **Live Local Preview (Isolated Test Environment):**
   - Frontend: `http://localhost:5173` (`VITE_APP_MODE=real`, `VITE_API_BASE_URL=http://localhost:5000/api/v1`)
   - API: `http://localhost:5000` (isolated `agree2met_test`, `redis /1`, `agree2met-test`, `REGISTRATION_MODE=invite-only`, `AI_PROVIDER=off`)
-  - Seeded login for preview inspection: `alex@agree2met.com` / `Demo@1234` (62 realistic agreements in `agree2met_test`; owner dev DB untouched).
+  - Seeded login for preview inspection: uses the disposable local test fixture account (`62` sample agreements in `agree2met_test`; dev DB untouched).
 
 ## 17. Security & Scope Verification
 - Zero modifications to `server/`, `docker/`, `ops/`, `.github/workflows/`, `package*.json`, lockfiles, `e2e/` baselines, or `IMPLEMENTATION_ROADMAP.md`.
