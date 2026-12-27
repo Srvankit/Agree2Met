@@ -4,6 +4,7 @@ export interface ViteModeContext {
   nodeEnv?: string | undefined;
   allowDockerHostEnv?: string | undefined;
   appModeEnv?: string | undefined;
+  publicDemoBuildEnv?: string | undefined;
 }
 
 export function isProductionBuildContext(ctx: ViteModeContext): boolean {
@@ -12,7 +13,13 @@ export function isProductionBuildContext(ctx: ViteModeContext): boolean {
 
 export function resolveProductionAppModeGuard(ctx: ViteModeContext): 'demo' | 'real' {
   const normalized = (ctx.appModeEnv ?? '').trim().toLowerCase();
+  const publicDemoFlag = (ctx.publicDemoBuildEnv ?? '').trim().toLowerCase();
   if (isProductionBuildContext(ctx)) {
+    if (publicDemoFlag === 'true' || publicDemoFlag === '1') {
+      throw new Error(
+        '[vite-security] Production builds must not enable VITE_PUBLIC_DEMO_BUILD (use vite.demo.config.ts for the isolated public demo).',
+      );
+    }
     if (normalized === 'demo') {
       throw new Error(
         '[vite-security] Production builds must use real mode (VITE_APP_MODE=demo is forbidden in production).',

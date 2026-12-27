@@ -120,6 +120,22 @@ describe('Phase 12.0.5 — Production build guard for VITE_ALLOW_DOCKER_HOST & c
     delete process.env['VITE_APP_MODE'];
     const prodConfig = await (viteConfigFn as any)({ command: 'build', mode: 'production' });
     expect(prodConfig.define?.['import.meta.env.VITE_APP_MODE']).toBe(JSON.stringify('real'));
+    expect(prodConfig.define?.['import.meta.env.VITE_PUBLIC_DEMO_BUILD']).toBe(JSON.stringify('false'));
+
+    expect(() =>
+      resolveProductionAppModeGuard({
+        command: 'build',
+        mode: 'production',
+        nodeEnv: 'production',
+        publicDemoBuildEnv: 'true',
+      }),
+    ).toThrow(/VITE_PUBLIC_DEMO_BUILD/);
+
+    process.env['VITE_PUBLIC_DEMO_BUILD'] = 'true';
+    expect(() => (viteConfigFn as any)({ command: 'build', mode: 'production' })).toThrow(
+      /VITE_PUBLIC_DEMO_BUILD/,
+    );
+    delete process.env['VITE_PUBLIC_DEMO_BUILD'];
   });
 
   it('verifies built production bundle helper rejects mock-store keys and demo mode and passes clean dist', async () => {
