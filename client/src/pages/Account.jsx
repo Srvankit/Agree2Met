@@ -208,24 +208,32 @@ export function Account() {
             <div className="flex items-center gap-4">
               <UserAvatar name={name || user?.email || 'User'} src={avatar} size="lg" />
               <div className="space-y-1.5">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  className="hidden"
-                  onChange={handleAvatarUpload}
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={uploadingAvatar}
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  <Camera className="h-3.5 w-3.5" aria-hidden="true" />
-                  {uploadingAvatar ? 'Uploading…' : 'Upload photo'}
-                </Button>
-                <p className="text-[11px] text-muted-foreground">PNG, JPEG, or WebP · Max 2 MB</p>
+                {import.meta.env.VITE_PUBLIC_DEMO_BUILD === 'true' ? (
+                  <p className="text-xs text-muted-foreground">
+                    Avatar uploads are disabled in the public demonstration.
+                  </p>
+                ) : (
+                  <>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      className="hidden"
+                      onChange={handleAvatarUpload}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={uploadingAvatar}
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                      {uploadingAvatar ? 'Uploading…' : 'Upload photo'}
+                    </Button>
+                    <p className="text-[11px] text-muted-foreground">PNG, JPEG, or WebP · Max 2 MB</p>
+                  </>
+                )}
               </div>
             </div>
 

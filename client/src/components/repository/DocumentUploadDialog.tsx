@@ -180,52 +180,63 @@ export function DocumentUploadDialog({
             )}
           </div>
 
-          <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              if (!uploading) setDragActive(true);
-            }}
-            onDragLeave={() => setDragActive(false)}
-            onDrop={handleDrop}
-            onClick={() => !uploading && inputRef.current?.click()}
-            role="button"
-            tabIndex={0}
-            aria-label="Select file to upload"
-            onKeyDown={(e) => {
-              if ((e.key === 'Enter' || e.key === ' ') && !uploading) {
-                e.preventDefault();
-                inputRef.current?.click();
-              }
-            }}
-            className={cn(
-              'flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-6 py-8 text-center transition-colors cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
-              dragActive
-                ? 'border-[var(--primary-solid)] bg-[var(--accent)]/60'
-                : 'border-border-strong bg-subtle/40 hover:bg-subtle/70',
-              uploading && 'pointer-events-none opacity-60',
-            )}
-          >
-            <input
-              ref={inputRef}
-              type="file"
-              accept={ALLOWED_EXTENSIONS}
-              onChange={handleFileInput}
-              className="sr-only"
-              tabIndex={-1}
-              aria-hidden="true"
-            />
-            <span className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-surface text-[var(--primary)] shadow-[var(--shadow-xs)]">
-              <UploadCloud className="h-5 w-5" aria-hidden="true" />
-            </span>
-            <div>
-              <p className="text-[13px] font-medium text-foreground">
-                Drop a file here, or click to browse
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {ALLOWED_MIME_LABELS} · Max {formatFileSize(maxUploadBytes)}
-              </p>
+          {import.meta.env.VITE_PUBLIC_DEMO_BUILD === 'true' ? (
+            <div
+              role="status"
+              data-testid="demo-upload-disabled"
+              className="rounded-xl border border-dashed border-border-strong bg-subtle/40 px-6 py-8 text-center text-xs text-muted-foreground"
+            >
+              File uploads are disabled in the public demonstration. Do not select real or
+              sensitive documents.
             </div>
-          </div>
+          ) : (
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (!uploading) setDragActive(true);
+              }}
+              onDragLeave={() => setDragActive(false)}
+              onDrop={handleDrop}
+              onClick={() => !uploading && inputRef.current?.click()}
+              role="button"
+              tabIndex={0}
+              aria-label="Select file to upload"
+              onKeyDown={(e) => {
+                if ((e.key === 'Enter' || e.key === ' ') && !uploading) {
+                  e.preventDefault();
+                  inputRef.current?.click();
+                }
+              }}
+              className={cn(
+                'flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-6 py-8 text-center transition-colors cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
+                dragActive
+                  ? 'border-[var(--primary-solid)] bg-[var(--accent)]/60'
+                  : 'border-border-strong bg-subtle/40 hover:bg-subtle/70',
+                uploading && 'pointer-events-none opacity-60',
+              )}
+            >
+              <input
+                ref={inputRef}
+                type="file"
+                accept={ALLOWED_EXTENSIONS}
+                onChange={handleFileInput}
+                className="sr-only"
+                tabIndex={-1}
+                aria-hidden="true"
+              />
+              <span className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-surface text-[var(--primary)] shadow-[var(--shadow-xs)]">
+                <UploadCloud className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <div>
+                <p className="text-[13px] font-medium text-foreground">
+                  Drop a file here, or click to browse
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {ALLOWED_MIME_LABELS} · Max {formatFileSize(maxUploadBytes)}
+                </p>
+              </div>
+            </div>
+          )}
 
           {selectedFile && (
             <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-background/70 px-3 py-2.5">

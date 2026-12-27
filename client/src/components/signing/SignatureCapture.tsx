@@ -193,18 +193,29 @@ export function SignatureCapture({
         </TabsContent>
 
         <TabsContent value="Upload" className="space-y-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="upload-signature-input">
-              Upload signature image (PNG/JPEG, max 300 KB)
-            </Label>
-            <Input
-              id="upload-signature-input"
-              type="file"
-              accept="image/png,image/jpeg"
-              onChange={handleUpload}
-              className="bg-surface"
-            />
-          </div>
+          {import.meta.env.VITE_PUBLIC_DEMO_BUILD === 'true' ? (
+            <div
+              role="status"
+              data-testid="demo-signature-upload-disabled"
+              className="rounded-lg border border-dashed border-border-strong bg-subtle/40 px-4 py-6 text-center text-xs text-muted-foreground"
+            >
+              Signature image upload is disabled in the public demonstration. Use Draw or Type to
+              preview the simulated workflow.
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              <Label htmlFor="upload-signature-input">
+                Upload signature image (PNG/JPEG, max 300 KB)
+              </Label>
+              <Input
+                id="upload-signature-input"
+                type="file"
+                accept="image/png,image/jpeg"
+                onChange={handleUpload}
+                className="bg-surface"
+              />
+            </div>
+          )}
           {signature && (
             <div className="space-y-2">
               <div className="flex min-h-[110px] items-center justify-center rounded-lg border border-border bg-white p-4">

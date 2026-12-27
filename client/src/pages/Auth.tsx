@@ -439,7 +439,31 @@ export function Auth({ mode = 'login' }: AuthProps) {
           </div>
         )}
 
-        {register && registrationMode === 'closed' ? (
+        {import.meta.env.VITE_PUBLIC_DEMO_BUILD === 'true' ? (
+          <div
+            role="status"
+            data-testid="public-demo-auth-card"
+            className="space-y-3 rounded-xl border border-dashed border-border-strong bg-subtle/40 p-5 text-[13px] text-muted-foreground"
+          >
+            <p className="font-medium text-foreground">
+              Interactive demo only — no real accounts or passwords are accepted.
+            </p>
+            <p className="leading-relaxed">
+              Do not enter real credentials, email addresses, or personal details. Launch a
+              synthetic workspace stored strictly in your browser instead.
+            </p>
+            <Button
+              type="button"
+              size="lg"
+              className="w-full"
+              onClick={() => handleDemoPresetLogin('Owner')}
+              disabled={busy}
+            >
+              Explore Demo Workspace
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          </div>
+        ) : register && registrationMode === 'closed' ? (
           <div className="space-y-4" data-testid="registration-closed-notice">
             <div
               role="status"
@@ -605,63 +629,69 @@ export function Auth({ mode = 'login' }: AuthProps) {
           </form>
         )}
 
-        <div className="space-y-2.5 text-[13px] text-muted-foreground">
-          {!register && !forgot && !reset && !verify && (
-            <p>
-              <Link to="/forgot-password" className="font-medium text-primary hover:underline">
-                Forgot password?
-              </Link>
-            </p>
-          )}
+        {import.meta.env.VITE_PUBLIC_DEMO_BUILD !== 'true' && (
+          <div className="space-y-2.5 text-[13px] text-muted-foreground">
+            {!register && !forgot && !reset && !verify && (
+              <p>
+                <Link to="/forgot-password" className="font-medium text-primary hover:underline">
+                  Forgot password?
+                </Link>
+              </p>
+            )}
 
-          {!(register && registrationMode === 'closed') && (
-            <p>
-              {register ? (
-                <>
-                  Already have an account?{' '}
-                  <Link to="/login" className="font-medium text-primary hover:underline">
-                    Sign in
-                  </Link>
-                </>
-              ) : registrationMode === 'invite-only' ? (
-                <>
-                  Registration is by invitation during the beta.{' '}
-                  <Link to="/register" className="font-medium text-primary hover:underline">
-                    Have an invitation? Sign up
-                  </Link>
-                </>
-              ) : (
-                <>
-                  New to Agree2Met?{' '}
-                  <Link to="/register" className="font-medium text-primary hover:underline">
-                    Create account
-                  </Link>
-                </>
-              )}
-            </p>
-          )}
-        </div>
+            {!(register && registrationMode === 'closed') && (
+              <p>
+                {register ? (
+                  <>
+                    Already have an account?{' '}
+                    <Link to="/login" className="font-medium text-primary hover:underline">
+                      Sign in
+                    </Link>
+                  </>
+                ) : registrationMode === 'invite-only' ? (
+                  <>
+                    Registration is by invitation during the beta.{' '}
+                    <Link to="/register" className="font-medium text-primary hover:underline">
+                      Have an invitation? Sign up
+                    </Link>
+                  </>
+                ) : (
+                  <>
+                    New to Agree2Met?{' '}
+                    <Link to="/register" className="font-medium text-primary hover:underline">
+                      Create account
+                    </Link>
+                  </>
+                )}
+              </p>
+            )}
+          </div>
+        )}
 
         {demoAuthEnabled && (
           <div
             className="space-y-3 rounded-xl border border-dashed border-border-strong bg-subtle/40 p-4"
             data-testid="auth-demo-presets"
           >
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="w-full bg-surface"
-              onClick={() => handleDemoPresetLogin('Owner')}
-              disabled={busy}
-            >
-              Explore the demo workspace
-            </Button>
+            {import.meta.env.VITE_PUBLIC_DEMO_BUILD !== 'true' && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="w-full bg-surface"
+                onClick={() => handleDemoPresetLogin('Owner')}
+                disabled={busy}
+              >
+                Explore the demo workspace
+              </Button>
+            )}
             {!forgot && !reset && (
               <>
-                <p className="font-mono text-[11px] text-muted-foreground text-center">
-                  Demo login: alex@agree2met.com / Demo@1234
-                </p>
+                {import.meta.env.VITE_PUBLIC_DEMO_BUILD !== 'true' && (
+                  <p className="font-mono text-[11px] text-muted-foreground text-center">
+                    Demo login: alex@agree2met.com / Demo@1234
+                  </p>
+                )}
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   {(['Owner', 'Admin', 'Member', 'Viewer'] as const).map((presetRole) => (
                     <Button

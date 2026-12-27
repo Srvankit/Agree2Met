@@ -31,7 +31,14 @@ export function FinalCTA({ isAuthenticated, registrationMode }: FinalCTAProps) {
               records from the very first clause.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-              {isAuthenticated ? (
+              {import.meta.env.VITE_PUBLIC_DEMO_BUILD === 'true' ? (
+                <Button asChild size="lg">
+                  <Link to="/app">
+                    Explore Demo
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                </Button>
+              ) : isAuthenticated ? (
                 <Button asChild size="lg">
                   <Link to="/app">
                     Go to dashboard

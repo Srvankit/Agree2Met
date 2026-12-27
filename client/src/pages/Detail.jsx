@@ -1748,7 +1748,18 @@ export function Detail({ id }) {
               ) : (
                 <>
                   {writable && (
-                    <Input label="Upload files (demo, up to 5 MB)" type="file" onChange={upload} />
+                    import.meta.env.VITE_PUBLIC_DEMO_BUILD === 'true' ? (
+                      <div
+                        role="status"
+                        data-testid="demo-detail-upload-disabled"
+                        className="rounded-lg border border-dashed border-border-strong bg-subtle/40 px-4 py-3 text-xs text-muted-foreground"
+                      >
+                        File uploads are disabled in the public demonstration. Do not select real
+                        or sensitive documents.
+                      </div>
+                    ) : (
+                      <Input label="Upload files (demo, up to 5 MB)" type="file" onChange={upload} />
+                    )
                   )}
                   <div className={s.stack}>
                     {a.files?.length ? (

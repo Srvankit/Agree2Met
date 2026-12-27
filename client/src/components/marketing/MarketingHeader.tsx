@@ -97,7 +97,11 @@ export function MarketingHeader({
   };
 
   const signupLabel =
-    registrationMode === 'invite-only' ? 'Have an invitation? Sign up' : 'Get started';
+    import.meta.env.VITE_PUBLIC_DEMO_BUILD === 'true'
+      ? 'Explore Demo'
+      : registrationMode === 'invite-only'
+        ? 'Have an invitation? Sign up'
+        : 'Get started';
 
   return (
     <header
@@ -206,7 +210,14 @@ export function MarketingHeader({
           </Button>
 
           <div className="hidden sm:flex items-center gap-2">
-            {isAuthenticated ? (
+            {import.meta.env.VITE_PUBLIC_DEMO_BUILD === 'true' ? (
+              <Button asChild size="sm">
+                <Link to="/app">
+                  Explore Demo
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              </Button>
+            ) : isAuthenticated ? (
               <Button asChild size="sm">
                 <Link to="/app">
                   Go to dashboard
@@ -301,7 +312,14 @@ export function MarketingHeader({
               </nav>
 
               <div className="border-t border-border p-4 space-y-2">
-                {isAuthenticated ? (
+                {import.meta.env.VITE_PUBLIC_DEMO_BUILD === 'true' ? (
+                  <Button asChild className="w-full" onClick={() => setMobileOpen(false)}>
+                    <Link to="/app">
+                      Explore Demo
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </Link>
+                  </Button>
+                ) : isAuthenticated ? (
                   <Button asChild className="w-full" onClick={() => setMobileOpen(false)}>
                     <Link to="/app">
                       Go to dashboard

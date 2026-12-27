@@ -112,7 +112,13 @@ export function MarketingFooter({ isAuthenticated, registrationMode }: Marketing
                   Privacy (Placeholder)
                 </Link>
               </li>
-              {isAuthenticated ? (
+              {import.meta.env.VITE_PUBLIC_DEMO_BUILD === 'true' ? (
+                <li>
+                  <Link to="/app" className="font-medium text-primary hover:underline">
+                    Explore Demo
+                  </Link>
+                </li>
+              ) : isAuthenticated ? (
                 <li>
                   <Link to="/app" className="font-medium text-primary hover:underline">
                     Go to dashboard
