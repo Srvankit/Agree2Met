@@ -260,7 +260,7 @@ jobs:
 
       - name: Upload SARIF reports artifact
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: security-sarif-reports
           path: |
@@ -283,7 +283,7 @@ jobs:
           ls -lh agree2met-prod-images.tar.zst
 
       - name: Upload built images tarball
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: prod-images-tarball
           path: agree2met-prod-images.tar.zst
@@ -649,7 +649,7 @@ jobs:
 
       - name: Upload failure diagnostics and Playwright traces
         if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: prod-stack-smoke-failure-diagnostics
           path: |
