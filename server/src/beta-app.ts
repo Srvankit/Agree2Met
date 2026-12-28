@@ -1,0 +1,133 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import express, { type Express } from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import cookieParser from 'cookie-parser';
+import pinoHttp from 'pino-http';
+import { env, parseTrustProxy } from './config/env.js';
+import { logger } from './utils/logger.js';
+import { requestIdMiddleware } from './api/middlewares/request-id.middleware.js';
+import { globalRateLimiter } from './api/middlewares/rate-limiter.middleware.js';
+import { csrfMiddleware } from './api/middlewares/csrf.middleware.js';
+import { notFoundMiddleware } from './api/middlewares/not-found.middleware.js';
+import { errorHandlerMiddleware } from './api/middlewares/error.middleware.js';
+import { livenessController, readinessController } from './api/controllers/health.controller.js';
+import { betaAuthRouter } from './api/routes/beta-auth.routes.js';
+import { betaAuthController } from './api/controllers/beta-auth.controller.js';
+import { authenticate } from './api/middlewares/auth.middleware.js';
+import { userRouter } from './api/routes/user.routes.js';
+import { vaultRouter } from './api/routes/vault.routes.js';
+import { betaOpsRouter } from './api/routes/beta-ops.routes.js';
+
+/**
+ * Isolated Public Beta v1.0 Express application.
+ *
+ * Mounts ONLY:
+ *   - /health/live, /health/ready
+ *   - /api/v1/auth/* (beta auth + Google OAuth 2.0/OIDC + account linking)
+ *   - /api/v1/users/* (profile management)
+ *   - /api/v1/vault/* (private Tigris quarantine document vault)
+ *   - /api/v1/ops/vault/* & /api/v1/ops/email-outbox/drain (token-authenticated)
+ *   - Optional same-origin built real-mode SPA static files
+ *
+ * Explicitly EXCLUDES signing, execution, PDF generation, reminders, AI, and team invites.
+ */
+export function createBetaApp(options?: { clientDistDir?: string }): Express {
+  const app = express();
+  app.set('trust proxy', parseTrustProxy(env.TRUST_PROXY));
+
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'"],
+          styleSrc: ["'self'", "'unsafe-inline'"],
+          imgSrc: ["'self'", 'data:', 'blob:', 'https://*.t3.storage.dev'],
+          fontSrc: ["'self'", 'data:'],
+          connectSrc: ["'self'", 'https://*.t3.storage.dev'],
+          frameSrc: ["'self'", 'blob:'],
+          objectSrc: ["'self'", 'blob:'],
+          workerSrc: ["'self'", 'blob:'],
+          baseUri: ["'self'"],
+          formAction: ["'self'", 'https://accounts.google.com'],
+          frameAncestors: ["'none'"],
+        },
+      },
+    }),
+  );
+
+  app.use((_req, res, next) => {
+    res.setHeader('X-API-Version', '1.0.0-beta');
+    res.setHeader('X-Agree2Met-Profile', 'public-beta-v1');
+    next();
+  });
+
+  app.use(
+    cors({
+      origin: env.CLIENT_URL,
+      credentials: true,
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: [
+        'Content-Type',
+        'Authorization',
+        'X-Requested-With',
+        'X-CSRF-Token',
+        'X-Request-Id',
+      ],
+    }),
+  );
+
+  app.use(express.json({ limit: '256kb' }));
+  app.use(express.urlencoded({ extended: true, limit: '256kb' }));
+  app.use(cookieParser());
+  app.use(requestIdMiddleware);
+  app.use(
+    pinoHttp({
+      logger,
+      autoLogging: {
+        ignore: (req) => req.url === '/health/live' || req.url === '/health/ready',
+      },
+    }),
+  );
+  app.use(globalRateLimiter);
+  app.use(csrfMiddleware);
+
+  // Health endpoints
+  app.get('/health/live', livenessController);
+  app.get('/health/ready', readinessController);
+  app.get('/api/v1/health/live', livenessController);
+  app.get('/api/v1/health/ready', readinessController);
+
+  // Beta API endpoints ONLY (no signing, execution, PDF, AI, reminders, or team invites)
+  app.use('/api/v1/auth', betaAuthRouter);
+  app.delete('/api/v1/users/account', authenticate, betaAuthController.deleteAccountWithCleanup);
+  app.use('/api/v1/users', userRouter);
+  app.use('/api/v1/vault', vaultRouter);
+  app.use('/api/v1/ops', betaOpsRouter);
+
+  // Optional same-origin real-mode frontend static serving
+  const clientDistDir = (options?.clientDistDir || env.CLIENT_DIST_DIR || '').trim();
+  if (clientDistDir && fs.existsSync(clientDistDir)) {
+    const resolvedDist = path.resolve(clientDistDir);
+    const indexHtml = path.join(resolvedDist, 'index.html');
+    app.use(express.static(resolvedDist, { index: false, maxAge: '1d' }));
+    app.get('*', (req, res, next) => {
+      if (req.path.startsWith('/api/') || req.path.startsWith('/health/')) {
+        next();
+        return;
+      }
+      if (fs.existsSync(indexHtml)) {
+        res.sendFile(indexHtml);
+        return;
+      }
+      next();
+    });
+  }
+
+  app.use(notFoundMiddleware);
+  app.use(errorHandlerMiddleware);
+
+  return app;
+}

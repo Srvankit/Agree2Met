@@ -100,6 +100,41 @@ const envSchema = z.object({
   AI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(45000),
   AI_MAX_INPUT_CHARS: z.coerce.number().int().min(1000).max(200000).default(60000),
 
+  // Public Beta v1.0 Isolated Profile & Bounded Enrollment (defaults preserve full prod invite-only)
+  BETA_PROFILE: z
+    .string()
+    .transform((val) => val === 'true')
+    .default('false'),
+  BETA_ENROLLMENT_ENABLED: z
+    .string()
+    .transform((val) => val === 'true')
+    .default('false'),
+  BETA_MAX_USERS: z.coerce.number().int().min(1).max(10000).default(50),
+  BETA_MAX_SIGNUPS_PER_HOUR: z.coerce.number().int().min(1).max(1000).default(5),
+  BETA_MAX_UPLOAD_BYTES: z.coerce.number().int().min(1024).max(52428800).default(10 * 1024 * 1024),
+  BETA_MAX_STORAGE_BYTES_PER_USER: z.coerce
+    .number()
+    .int()
+    .min(1024)
+    .max(1024 * 1024 * 1024)
+    .default(25 * 1024 * 1024),
+  BETA_GLOBAL_STORAGE_BYTES: z.coerce
+    .number()
+    .int()
+    .min(1024)
+    .max(100 * 1024 * 1024 * 1024)
+    .default(2684354560), // 2.5 GiB
+  EMAIL_DISPATCH_MODE: z.enum(['queue', 'outbox_inline']).default('queue'),
+  GOOGLE_OAUTH_ENABLED: z
+    .string()
+    .transform((val) => val === 'true')
+    .default('false'),
+  GOOGLE_CLIENT_ID: z.string().max(256).optional().default(''),
+  GOOGLE_CLIENT_SECRET: z.string().max(256).optional().default(''),
+  GOOGLE_REDIRECT_URI: z.string().max(512).optional().default(''),
+  SCANNER_WORKER_TOKEN: z.string().max(256).optional().default(''),
+  CLIENT_DIST_DIR: z.string().max(512).optional().default(''),
+
   // Attachment Malware Scanner (Phase 10)
   SCANNER_MODE: z.enum(['clamav', 'skipped']).default('skipped'),
   SCANNER_ALLOW_SKIPPED_IN_PROD: z
@@ -150,6 +185,42 @@ const envSchema = z.object({
         code: z.ZodIssueCode.custom,
         path: ['SMTP_FROM'],
         message: 'SMTP_FROM must contain a valid verified sender email address when EMAIL_PROVIDER=brevo',
+      });
+    }
+  }
+
+  if (cfg.GOOGLE_OAUTH_ENABLED) {
+    if (!cfg.GOOGLE_CLIENT_ID.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['GOOGLE_CLIENT_ID'],
+        message: 'GOOGLE_CLIENT_ID is required when GOOGLE_OAUTH_ENABLED=true',
+      });
+    }
+    if (!cfg.GOOGLE_CLIENT_SECRET.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['GOOGLE_CLIENT_SECRET'],
+        message: 'GOOGLE_CLIENT_SECRET is required when GOOGLE_OAUTH_ENABLED=true',
+      });
+    }
+    try {
+      const redirect = new URL(cfg.GOOGLE_REDIRECT_URI.trim());
+      if (
+        cfg.NODE_ENV === 'production' &&
+        redirect.protocol !== 'https:'
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['GOOGLE_REDIRECT_URI'],
+          message: 'GOOGLE_REDIRECT_URI must use https:// in production',
+        });
+      }
+    } catch {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['GOOGLE_REDIRECT_URI'],
+        message: 'GOOGLE_REDIRECT_URI must be a valid URL when GOOGLE_OAUTH_ENABLED=true',
       });
     }
   }

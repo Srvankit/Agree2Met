@@ -57,6 +57,7 @@ model Organization {
   attachments            AgreementAttachment[]
   integrityChecks        IntegrityCheck[]
   storageSettings        OrganizationStorageSetting?
+  vaultDocuments         VaultDocument[]
 
   @@index([slug], map: "idx_org_slug")
   @@map("organizations")
@@ -100,6 +101,9 @@ model User {
   uploadedAttachments     AgreementAttachment[]         @relation("AttachmentUploader")
   requestedIntegrity      IntegrityCheck[]              @relation("IntegrityRequester")
   updatedStorageSettings  OrganizationStorageSetting[]  @relation("OrgStorageUpdater")
+  authIdentities          UserAuthIdentity[]
+  securityEmailOutbox     SecurityEmailOutbox[]
+  vaultDocuments          VaultDocument[]
 
   @@index([email], map: "idx_users_email")
   @@map("users")
@@ -877,5 +881,100 @@ model OrganizationStorageSetting {
   updatedByUser User?        @relation("OrgStorageUpdater", fields: [updatedBy], references: [id], onDelete: SetNull)
 
   @@map("organization_storage_settings")
+}
+
+// ==========================================
+// Public Beta v1.0 Additive Tables
+// ==========================================
+
+model UserAuthIdentity {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId          String    @map("user_id") @db.Uuid
+  provider        String    @db.VarChar(32)
+  providerSubject String    @map("provider_subject") @db.VarChar(255)
+  providerEmail   String    @map("provider_email") @db.VarChar(255)
+  emailVerified   Boolean   @default(false) @map("email_verified")
+  linkedAt        DateTime  @default(now()) @map("linked_at") @db.Timestamptz
+  lastUsedAt      DateTime? @map("last_used_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerSubject], name: "uq_auth_identity_provider_subject")
+  @@unique([userId, provider], name: "uq_auth_identity_user_provider")
+  @@index([userId], map: "idx_auth_identities_user")
+  @@map("user_auth_identities")
+}
+
+model SecurityEmailOutbox {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId         String?   @map("user_id") @db.Uuid
+  purpose        String    @db.VarChar(40)
+  recipientEmail String    @map("recipient_email") @db.VarChar(255)
+  subject        String    @db.VarChar(300)
+  payloadJson    Json      @default("{}") @map("payload_json")
+  deliveryKey    String    @unique @map("delivery_key") @db.VarChar(220)
+  status         String    @default("PENDING") @db.VarChar(24)
+  attemptCount   Int       @default(0) @map("attempt_count")
+  nextRetryAt    DateTime? @map("next_retry_at") @db.Timestamptz
+  sentAt         DateTime? @map("sent_at") @db.Timestamptz
+  lastError      String?   @map("last_error") @db.VarChar(300)
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([status, nextRetryAt], map: "idx_security_email_outbox_status_retry")
+  @@index([recipientEmail, purpose, createdAt], map: "idx_security_email_outbox_recipient_purpose")
+  @@map("security_email_outbox")
+}
+
+model VaultDocument {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId    String    @map("organization_id") @db.Uuid
+  ownerUserId       String    @map("owner_user_id") @db.Uuid
+  originalFilename  String    @map("original_filename") @db.VarChar(255)
+  sanitizedFilename String    @map("sanitized_filename") @db.VarChar(255)
+  mimeType          String    @map("mime_type") @db.VarChar(150)
+  fileSizeBytes     BigInt    @map("file_size_bytes")
+  sha256            String    @db.VarChar(64)
+  storageKey        String    @map("storage_key") @db.VarChar(500)
+  quarantineKey     String?   @map("quarantine_key") @db.VarChar(500)
+  scanStatus        String    @default("PENDING_SCAN") @map("scan_status") @db.VarChar(32)
+  scanDetail        String?   @map("scan_detail") @db.VarChar(200)
+  scannedAt         DateTime? @map("scanned_at") @db.Timestamptz
+  deletedAt         DateTime? @map("deleted_at") @db.Timestamptz
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  owner        User         @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+
+  @@index([ownerUserId, deletedAt, createdAt], map: "idx_vault_docs_owner_deleted_created")
+  @@index([organizationId, deletedAt], map: "idx_vault_docs_org_deleted")
+  @@index([scanStatus, createdAt], map: "idx_vault_docs_scan_status_created")
+  @@map("vault_documents")
+}
+
+model StorageDeletionOutbox {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  storageKey    String    @map("storage_key") @db.VarChar(500)
+  fileSizeBytes BigInt    @default(0) @map("file_size_bytes")
+  reason        String    @db.VarChar(40)
+  attemptCount  Int       @default(0) @map("attempt_count")
+  status        String    @default("PENDING") @db.VarChar(20)
+  lastError     String?   @map("last_error") @db.VarChar(200)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  deletedAt     DateTime? @map("deleted_at") @db.Timestamptz
+
+  @@index([status, createdAt], map: "idx_storage_deletion_outbox_status_created")
+  @@map("storage_deletion_outbox")
+}
+
+model OauthConsumedTransaction {
+  txId       String   @id @map("tx_id") @db.Uuid
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz
+  consumedAt DateTime @default(now()) @map("consumed_at") @db.Timestamptz
+
+  @@index([expiresAt], map: "idx_oauth_consumed_tx_expires_at")
+  @@map("oauth_consumed_transactions")
 }
 
