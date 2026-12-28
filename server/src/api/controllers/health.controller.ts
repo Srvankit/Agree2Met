@@ -84,6 +84,7 @@ export async function readinessController(req: Request, res: Response): Promise<
   }
 
   const uptimeSeconds = Math.floor((Date.now() - START_TIME) / 1000);
+  const emailProvider = emailService.getProvider();
   const payload = {
     status: ready ? (smtpHealthy ? 'ready' : 'ready_degraded_smtp') : 'not_ready',
     version: '1.0.0',
@@ -95,6 +96,16 @@ export async function readinessController(req: Request, res: Response): Promise<
       storage: storageHealthy,
       smtp: smtpHealthy,
     },
+    ...(emailProvider === 'brevo'
+      ? {
+          email: {
+            provider: 'brevo',
+            checkMode: 'config_only',
+            configValid: smtpHealthy,
+            connectivityVerified: false,
+          },
+        }
+      : {}),
   };
 
   if (ready) {
@@ -120,6 +131,7 @@ export async function healthCheckController(_req: Request, res: Response): Promi
 
   const allHealthy = databaseHealthy && redisHealthy && storageHealthy && smtpHealthy;
   const uptimeSeconds = Math.floor((Date.now() - START_TIME) / 1000);
+  const emailProvider = emailService.getProvider();
 
   const payload = {
     status: allHealthy ? 'healthy' : 'degraded',
@@ -132,6 +144,16 @@ export async function healthCheckController(_req: Request, res: Response): Promi
       storage: storageHealthy,
       smtp: smtpHealthy,
     },
+    ...(emailProvider === 'brevo'
+      ? {
+          email: {
+            provider: 'brevo',
+            checkMode: 'config_only',
+            configValid: smtpHealthy,
+            connectivityVerified: false,
+          },
+        }
+      : {}),
   };
 
   if (allHealthy) {

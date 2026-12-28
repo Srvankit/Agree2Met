@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../config/db.js';
 import { env } from '../config/env.js';
 import { enqueueTransactionalEmail } from '../queues/index.js';
-import { emailService, EmailOptions } from './email.service.js';
+import { emailService, EmailOptions, EmailProviderError } from './email.service.js';
 import { auditService } from './audit.service.js';
 import { escapeHtml } from '../utils/html.js';
 import { logger } from '../utils/logger.js';
@@ -468,7 +468,11 @@ export class NotificationService {
     const now = this.clock.now();
     const delivery = await prisma.notificationDelivery.findUnique({ where: { id: deliveryId } });
     if (!delivery) return { delivered: false, skipped: true };
-    if (delivery.status === 'SENT' || delivery.status === 'SKIPPED') {
+    if (
+      delivery.status === 'SENT' ||
+      delivery.status === 'SKIPPED' ||
+      delivery.status === 'DUPLICATE_SUPPRESSED'
+    ) {
       return { delivered: false, skipped: true };
     }
     if (delivery.sendAfter.getTime() > now.getTime()) {
@@ -482,6 +486,7 @@ export class NotificationService {
         subject: delivery.subject,
         html: payload.html,
         text: payload.text,
+        deliveryId: delivery.id,
       });
 
       await prisma.notificationDelivery.update({
@@ -495,6 +500,23 @@ export class NotificationService {
       });
       return { delivered: true };
     } catch (err: any) {
+      if (err instanceof EmailProviderError && err.code === 'EMAIL_DUPLICATE_SUPPRESSED') {
+        await prisma.notificationDelivery.update({
+          where: { id: delivery.id },
+          data: {
+            status: 'DUPLICATE_SUPPRESSED',
+            attemptCount: { increment: 1 },
+            lastError:
+              'Duplicate retry suppressed by provider idempotencyKey (prior request accepted within 30m window)',
+          },
+        });
+        logger.warn(
+          { deliveryId: delivery.id, provider: err.provider, code: err.code },
+          'Outbox delivery duplicate retry suppressed by email provider',
+        );
+        return { delivered: false, skipped: true };
+      }
+
       const nextAttempts = delivery.attemptCount + 1;
       await prisma.notificationDelivery.update({
         where: { id: delivery.id },
@@ -663,7 +685,7 @@ export class NotificationService {
       prisma.notificationDelivery.deleteMany({
         where: {
           createdAt: { lt: cutoff },
-          status: { in: ['SENT', 'SKIPPED'] },
+          status: { in: ['SENT', 'SKIPPED', 'DUPLICATE_SUPPRESSED'] },
         },
       }),
     ]);

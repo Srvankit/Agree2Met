@@ -4,7 +4,7 @@ import { prisma } from '../config/db.js';
 import { env } from '../config/env.js';
 import { auditService } from './audit.service.js';
 import { Clock, systemClock, notificationService } from './notification.service.js';
-import { emailService } from './email.service.js';
+import { emailService, EmailProviderError } from './email.service.js';
 import { escapeHtml } from '../utils/html.js';
 import { logger } from '../utils/logger.js';
 import { BadRequestError, ForbiddenError, NotFoundError } from '../errors/app-error.js';
@@ -734,24 +734,49 @@ export class ReminderService {
         },
       });
 
-      if (delRow.status !== 'SENT') {
-        await emailService.sendEmail({
-          to: sigReq.party.email,
-          subject,
-          html,
-          text,
-        });
+      let duplicateSuppressed = delRow.status === 'DUPLICATE_SUPPRESSED';
+      if (delRow.status !== 'SENT' && delRow.status !== 'DUPLICATE_SUPPRESSED') {
+        try {
+          await emailService.sendEmail({
+            to: sigReq.party.email,
+            subject,
+            html,
+            text,
+            deliveryId: delRow.id,
+          });
+        } catch (sendErr) {
+          if (
+            sendErr instanceof EmailProviderError &&
+            sendErr.code === 'EMAIL_DUPLICATE_SUPPRESSED'
+          ) {
+            duplicateSuppressed = true;
+            logger.warn(
+              { reminderId: reminder.id, deliveryId: delRow.id, code: sendErr.code },
+              'Reminder email duplicate retry suppressed by provider idempotencyKey',
+            );
+          } else {
+            throw sendErr;
+          }
+        }
       }
 
       const remOutbox = await prisma.$transaction(async (tx) => {
-        await tx.signatureRequest.update({
-          where: { id: sigReq.id },
-          data: { invitationTokenHash: tokenHash, lastResentAt: now },
-        });
+        if (!duplicateSuppressed) {
+          await tx.signatureRequest.update({
+            where: { id: sigReq.id },
+            data: { invitationTokenHash: tokenHash, lastResentAt: now },
+          });
+        }
 
         await tx.notificationDelivery.update({
           where: { id: delRow.id },
-          data: { status: 'SENT', sentAt: now },
+          data: duplicateSuppressed
+            ? {
+                status: 'DUPLICATE_SUPPRESSED',
+                lastError:
+                  'Duplicate retry suppressed by provider idempotencyKey (prior request accepted within 30m window)',
+              }
+            : { status: 'SENT', sentAt: now, lastError: null },
         });
 
         await tx.reminder.update({
@@ -761,7 +786,9 @@ export class ReminderService {
             sentAt: now,
             attemptCount: nextAttempt,
             lockedAt: null,
-            lastError: null,
+            lastError: duplicateSuppressed
+              ? 'Duplicate retry suppressed by provider idempotencyKey'
+              : null,
           },
         });
 

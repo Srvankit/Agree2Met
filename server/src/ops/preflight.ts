@@ -349,35 +349,90 @@ export async function evaluateProductionPreflight(
     }
   }
 
-  // 12. Email SMTP configured & verified
-  const smtpHost = (rawEnv.SMTP_HOST ?? '').trim();
+  // 12. Email transport configured & verified (SMTP default, or Brevo HTTPS API)
+  const emailProvider = (rawEnv.EMAIL_PROVIDER ?? 'smtp').trim().toLowerCase();
   const smtpFrom = (rawEnv.SMTP_FROM ?? '').trim();
-  const smtpPlaceholder =
-    !smtpHost ||
-    smtpHost.toUpperCase().includes('REPLACE_WITH') ||
-    !smtpFrom ||
-    !smtpFrom.includes('@');
-  if (smtpPlaceholder) {
-    record(
-      'email_configured',
-      false,
-      `SMTP_HOST ("${smtpHost}") and SMTP_FROM ("${smtpFrom}") must be configured with valid values`,
-    );
-  } else {
+  if (emailProvider === 'brevo') {
+    const brevoKey = (rawEnv.BREVO_API_KEY ?? '').trim();
+    const brevoUrl = (rawEnv.BREVO_API_URL ?? 'https://api.brevo.com/v3/smtp/email').trim();
+    let brevoApprovedUrl = false;
     try {
-      const smtpOk = await resolvedDeps.verifySmtp(rawEnv);
-      record(
-        'email_configured',
-        smtpOk,
-        smtpOk ? `SMTP verified (${smtpHost})` : `SMTP verification returned false for ${smtpHost}`,
-      );
-    } catch (err: any) {
+      const parsed = new URL(brevoUrl);
+      brevoApprovedUrl =
+        parsed.protocol === 'https:' &&
+        parsed.hostname.toLowerCase() === 'api.brevo.com' &&
+        (parsed.port === '' || parsed.port === '443') &&
+        parsed.pathname === '/v3/smtp/email' &&
+        parsed.username === '' &&
+        parsed.password === '' &&
+        parsed.search === '' &&
+        parsed.hash === '';
+    } catch {
+      brevoApprovedUrl = false;
+    }
+
+    if (!brevoKey || brevoKey.toUpperCase().includes('REPLACE_WITH')) {
       record(
         'email_configured',
         false,
-        `SMTP verification failed for ${smtpHost}: ${err?.message ?? String(err)}`,
+        'BREVO_API_KEY must be configured with a valid non-placeholder value when EMAIL_PROVIDER=brevo',
+      );
+    } else if (!brevoApprovedUrl) {
+      record(
+        'email_configured',
+        false,
+        'BREVO_API_URL must match the approved endpoint https://api.brevo.com/v3/smtp/email',
+      );
+    } else if (!smtpFrom || !smtpFrom.includes('@')) {
+      record(
+        'email_configured',
+        false,
+        'SMTP_FROM must contain a verified sender email address when EMAIL_PROVIDER=brevo',
+      );
+    } else {
+      // Restricted transactional-only Brevo keys cannot always call /v3/account;
+      // validate allowlisted HTTPS configuration locally without claiming live connectivity.
+      record(
+        'email_configured',
+        true,
+        'Brevo HTTPS config valid (endpoint allowlisted, key present, sender formatted); live connectivity/delivery NOT probed',
       );
     }
+  } else if (emailProvider === 'smtp') {
+    const smtpHost = (rawEnv.SMTP_HOST ?? '').trim();
+    const smtpPlaceholder =
+      !smtpHost ||
+      smtpHost.toUpperCase().includes('REPLACE_WITH') ||
+      !smtpFrom ||
+      !smtpFrom.includes('@');
+    if (smtpPlaceholder) {
+      record(
+        'email_configured',
+        false,
+        `SMTP_HOST ("${smtpHost}") and SMTP_FROM ("${smtpFrom}") must be configured with valid values`,
+      );
+    } else {
+      try {
+        const smtpOk = await resolvedDeps.verifySmtp(rawEnv);
+        record(
+          'email_configured',
+          smtpOk,
+          smtpOk ? `SMTP verified (${smtpHost})` : `SMTP verification returned false for ${smtpHost}`,
+        );
+      } catch (err: any) {
+        record(
+          'email_configured',
+          false,
+          `SMTP verification failed for ${smtpHost}: ${err?.message ?? String(err)}`,
+        );
+      }
+    }
+  } else {
+    record(
+      'email_configured',
+      false,
+      `Unsupported EMAIL_PROVIDER "${emailProvider}" (expected "smtp" or "brevo")`,
+    );
   }
 
   return {

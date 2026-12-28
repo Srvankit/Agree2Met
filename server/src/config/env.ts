@@ -46,7 +46,8 @@ const envSchema = z.object({
   STORAGE_PUBLIC_ENDPOINT: z.string().optional().default(''),
   STORAGE_SEND_ACL: z.string().optional().default(''),
 
-  // SMTP Email
+  // Transactional Email (SMTP default, or Brevo HTTPS API)
+  EMAIL_PROVIDER: z.enum(['smtp', 'brevo']).default('smtp'),
   SMTP_HOST: z.string().default('localhost'),
   SMTP_PORT: z.coerce.number().default(1025),
   SMTP_SECURE: z
@@ -56,6 +57,9 @@ const envSchema = z.object({
   SMTP_USER: z.string().optional().default(''),
   SMTP_PASS: z.string().optional().default(''),
   SMTP_FROM: z.string().default('Agree2Met <no-reply@agree2met.local>'),
+  BREVO_API_KEY: z.string().max(512).optional().default(''),
+  BREVO_API_URL: z.string().max(512).optional().default('https://api.brevo.com/v3/smtp/email'),
+  BREVO_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(10000),
 
   // Rate Limiter
   RATE_LIMIT_MAX: z.coerce.number().default(100),
@@ -105,7 +109,53 @@ const envSchema = z.object({
   CLAMAV_HOST: z.string().max(255).optional().default('127.0.0.1'),
   CLAMAV_PORT: z.coerce.number().int().min(1).max(65535).default(3310),
   CLAMAV_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(15000),
+}).superRefine((cfg, ctx) => {
+  if (cfg.EMAIL_PROVIDER === 'brevo') {
+    const apiKey = (cfg.BREVO_API_KEY ?? '').trim();
+    if (!apiKey || apiKey.toUpperCase().includes('REPLACE_WITH')) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['BREVO_API_KEY'],
+        message: 'BREVO_API_KEY is required when EMAIL_PROVIDER=brevo',
+      });
+    }
+
+    const apiUrl = (cfg.BREVO_API_URL ?? '').trim();
+    let approvedBrevoUrl = false;
+    try {
+      const parsed = new URL(apiUrl);
+      approvedBrevoUrl =
+        parsed.protocol === 'https:' &&
+        parsed.hostname.toLowerCase() === 'api.brevo.com' &&
+        (parsed.port === '' || parsed.port === '443') &&
+        parsed.pathname === '/v3/smtp/email' &&
+        parsed.username === '' &&
+        parsed.password === '' &&
+        parsed.search === '' &&
+        parsed.hash === '';
+    } catch {
+      approvedBrevoUrl = false;
+    }
+    if (!approvedBrevoUrl) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['BREVO_API_URL'],
+        message: 'BREVO_API_URL must match the approved endpoint https://api.brevo.com/v3/smtp/email',
+      });
+    }
+
+    const fromRaw = (cfg.SMTP_FROM ?? '').trim();
+    if (!fromRaw || !fromRaw.includes('@')) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['SMTP_FROM'],
+        message: 'SMTP_FROM must contain a valid verified sender email address when EMAIL_PROVIDER=brevo',
+      });
+    }
+  }
 });
+
+export { envSchema };
 
 export function parseTrustProxy(val: string | boolean | number | undefined): boolean | number | string {
   if (typeof val === 'boolean' || typeof val === 'number') return val;
