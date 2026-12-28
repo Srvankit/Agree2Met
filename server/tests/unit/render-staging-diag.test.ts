@@ -2,12 +2,16 @@ import { describe, it, expect, afterEach } from 'vitest';
 import type { AddressInfo } from 'node:net';
 import {
   APPROVED_BREVO_API_URL,
+  APPROVED_TIGRIS_ENDPOINT,
   SERVICE_MODE,
   SERVICE_NAME,
   appendBoundedPoolParams,
+  classifyS3ProbeError,
   classifySafeErrorReason,
   createDiagServer,
   evaluateBrevoConfigStatus,
+  evaluateObjectStorageConfig,
+  isApprovedTigrisEndpoint,
   verifyOpsToken,
 } from '../../ops/render-staging-diag.mjs';
 
@@ -18,6 +22,7 @@ async function startTestServer(
   depsOverrides: Partial<{
     checkDatabase: (timeoutMs?: number) => Promise<any>;
     checkRedis: (timeoutMs?: number) => Promise<any>;
+    checkStorage: (timeoutMs?: number) => Promise<any>;
     close: () => Promise<void>;
   }> = {},
 ) {
@@ -137,7 +142,7 @@ describe('Render Free isolated staging connectivity diagnostic service', () => {
     expect(verifyOpsToken('Bearer wrong', VALID_OPS_TOKEN)).toEqual({ ok: false, reason: 'unauthorized' });
   });
 
-  it('returns bounded read-only diagnostics without requiring BREVO_API_KEY and marks storage pending', async () => {
+  it('returns bounded read-only diagnostics without requiring BREVO_API_KEY and marks unconfigured storage honestly', async () => {
     const { server, baseUrl } = await startTestServer({
       BREVO_API_KEY: '',
       DATABASE_URL: 'postgresql://agree2met_app:supersecret@db.internal:5432/postgres',
@@ -153,6 +158,7 @@ describe('Render Free isolated staging connectivity diagnostic service', () => {
 
     expect(res.status).toBe(200);
     expect(body.overall).toBe('diagnostics_ok');
+    expect(body.applicationReady).toBe(false);
     expect(body.mode).toBe(SERVICE_MODE);
     expect(body.checks.database).toEqual({
       ok: true,
@@ -161,8 +167,10 @@ describe('Render Free isolated staging connectivity diagnostic service', () => {
       appliedMigrations: 15,
     });
     expect(body.checks.redis).toEqual({ ok: true, tls: true });
-    expect(body.checks.storage.status).toBe('pending');
+    expect(body.checks.storage.status).toBe('not_yet_configured');
     expect(body.checks.storage.ready).toBe(false);
+    expect(body.checks.storage.privacyProvedByApi).toBe(false);
+    expect(body.checks.storage.frontendCorsReady).toBe(false);
     expect(body.checks.email).toEqual({
       provider: 'brevo',
       checkMode: 'config_only',
@@ -220,6 +228,101 @@ describe('Render Free isolated staging connectivity diagnostic service', () => {
     const limited = await fetch(`${baseUrl}/diag`, { headers });
     expect(limited.status).toBe(429);
     expect(Number(limited.headers.get('retry-after'))).toBeGreaterThanOrEqual(1);
+  });
+
+  it('handles Tigris read-only privacy verified, CORS configuration_absent, and 501/403 distinctions cleanly', async () => {
+    const tigrisEnv = {
+      STORAGE_ENDPOINT: APPROVED_TIGRIS_ENDPOINT,
+      STORAGE_REGION: 'auto',
+      STORAGE_FORCE_PATH_STYLE: 'false',
+      STORAGE_BUCKET: 'synthetic-staging-bucket',
+      STORAGE_ACCESS_KEY: 'synthetic-access-key',
+      STORAGE_SECRET_KEY: 'synthetic-secret-key-never-leak',
+    };
+
+    const okServer = await startTestServer(tigrisEnv, {
+      checkStorage: async () => ({
+        status: 'connected_private_verified',
+        provider: 'tigris',
+        addressing: 'virtual-hosted-style',
+        connectivityVerified: true,
+        privacyProvedByApi: true,
+        frontendCorsReady: false,
+        ready: false,
+        probes: {
+          policyStatus: { status: 'supported_ok', isPublic: false },
+          bucketAcl: { status: 'supported_ok', hasPublicGrant: false },
+          cors: { status: 'configuration_absent', http: 404 },
+          publicAccessBlock: { status: 'not_implemented', http: 501 },
+          encryption: { status: 'not_implemented', http: 501 },
+        },
+      }),
+    });
+    activeServers.push(okServer.server);
+
+    const resOk = await fetch(`${okServer.baseUrl}/diag`, {
+      headers: { authorization: `Bearer ${VALID_OPS_TOKEN}` },
+    });
+    const textOk = await resOk.text();
+    const bodyOk = JSON.parse(textOk);
+
+    expect(resOk.status).toBe(200);
+    expect(bodyOk.overall).toBe('diagnostics_ok');
+    expect(bodyOk.applicationReady).toBe(false);
+    expect(bodyOk.checks.storage.privacyProvedByApi).toBe(true);
+    expect(bodyOk.checks.storage.frontendCorsReady).toBe(false);
+    expect(bodyOk.checks.storage.ready).toBe(false);
+    expect(bodyOk.checks.storage.probes.cors.status).toBe('configuration_absent');
+    expect(bodyOk.checks.storage.probes.publicAccessBlock.status).toBe('not_implemented');
+    expect(textOk).not.toContain('synthetic-secret-key-never-leak');
+    expect(textOk).not.toContain('synthetic-access-key');
+    expect(textOk).not.toContain('synthetic-staging-bucket');
+
+    // When configured storage fails privacy proof, overall degrades to 503
+    const unverifiedServer = await startTestServer(tigrisEnv, {
+      checkStorage: async () => ({
+        status: 'connected_privacy_unverified',
+        connectivityVerified: true,
+        privacyProvedByApi: false,
+        frontendCorsReady: false,
+        ready: false,
+      }),
+    });
+    activeServers.push(unverifiedServer.server);
+    const resDeg = await fetch(`${unverifiedServer.baseUrl}/diag`, {
+      headers: { authorization: `Bearer ${VALID_OPS_TOKEN}` },
+    });
+    expect(resDeg.status).toBe(503);
+    expect(((await resDeg.json()) as any).overall).toBe('diagnostics_degraded');
+
+    // Strict Tigris endpoint / region / addressing validation
+    expect(isApprovedTigrisEndpoint(APPROVED_TIGRIS_ENDPOINT)).toBe(true);
+    expect(isApprovedTigrisEndpoint('http://t3.storage.dev')).toBe(false);
+    expect(isApprovedTigrisEndpoint('https://evil.example.com')).toBe(false);
+    expect(isApprovedTigrisEndpoint('https://t3.storage.dev/bucket')).toBe(false);
+    expect(
+      evaluateObjectStorageConfig({ ...tigrisEnv, STORAGE_ENDPOINT: 'https://evil.example.com' }).status,
+    ).toBe('invalid_config');
+    expect(
+      evaluateObjectStorageConfig({ ...tigrisEnv, STORAGE_FORCE_PATH_STYLE: 'true' }).reason,
+    ).toBe('virtual_hosted_style_required');
+    expect(
+      evaluateObjectStorageConfig({ ...tigrisEnv, STORAGE_REGION: 'us-east-1' }).reason,
+    ).toBe('expected_region_auto');
+
+    // Probe error classification distinguishes 404 absence, 403 denied, 501 unsupported
+    expect(classifyS3ProbeError({ name: 'NoSuchCORSConfiguration', $metadata: { httpStatusCode: 404 } })).toEqual({
+      status: 'configuration_absent',
+      http: 404,
+    });
+    expect(classifyS3ProbeError({ name: 'AccessDenied', $metadata: { httpStatusCode: 403 } })).toEqual({
+      status: 'restricted_permission_denied',
+      http: 403,
+    });
+    expect(classifyS3ProbeError({ name: 'NotImplemented', $metadata: { httpStatusCode: 501 } })).toEqual({
+      status: 'not_implemented',
+      http: 501,
+    });
   });
 
   it('evaluates Brevo config status honestly and appends bounded DB pool parameters', () => {

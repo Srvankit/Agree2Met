@@ -18,6 +18,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 
 export const APPROVED_BREVO_API_URL = 'https://api.brevo.com/v3/smtp/email';
+export const APPROVED_TIGRIS_ENDPOINT = 'https://t3.storage.dev';
 export const SERVICE_NAME = 'agree2met-staging-diagnostics';
 export const SERVICE_MODE = 'infrastructure-diagnostics-only';
 export const DEFAULT_TIMEOUT_MS = 4000;
@@ -68,7 +69,11 @@ export function verifyOpsToken(authHeader, configuredToken) {
  * Never returns raw error messages, credentials, hostnames, SQL, or URIs.
  */
 export function classifySafeErrorReason(err) {
+  const httpStatus = err?.$metadata?.httpStatusCode;
   const raw = [err?.code, err?.name, err?.message].filter(Boolean).join(' ').toLowerCase();
+  if (httpStatus === 404 || raw.includes('nosuchcorsconfiguration')) {
+    return 'configuration_absent';
+  }
   if (raw.includes('timeout') || raw.includes('timed out') || raw.includes('abort')) {
     return 'timeout';
   }
@@ -193,11 +198,73 @@ export function evaluateBrevoConfigStatus(rawEnv = process.env) {
   };
 }
 
+export function isApprovedTigrisEndpoint(rawUrl) {
+  try {
+    const parsed = new URL((rawUrl || '').trim());
+    return (
+      parsed.protocol === 'https:' &&
+      parsed.hostname.toLowerCase() === 't3.storage.dev' &&
+      (parsed.port === '' || parsed.port === '443') &&
+      (parsed.pathname === '' || parsed.pathname === '/') &&
+      parsed.username === '' &&
+      parsed.password === '' &&
+      parsed.search === '' &&
+      parsed.hash === ''
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function classifyS3ProbeError(err) {
+  const code = String(err?.name || err?.Code || '');
+  const http = err?.$metadata?.httpStatusCode ?? 0;
+  if (http === 404 || code === 'NoSuchCORSConfiguration') {
+    return { status: 'configuration_absent', http: http || 404 };
+  }
+  if (http === 403 || code === 'AccessDenied' || code === 'Forbidden') {
+    return { status: 'restricted_permission_denied', http: http || 403 };
+  }
+  if (http === 501 || code === 'NotImplemented') {
+    return { status: 'not_implemented', http: http || 501 };
+  }
+  return { status: 'unexpected_error', reason: classifySafeErrorReason(err), http: http || null };
+}
+
+export function evaluateObjectStorageConfig(rawEnv = process.env) {
+  const accessKey = (rawEnv.STORAGE_ACCESS_KEY ?? '').trim();
+  const secretKey = (rawEnv.STORAGE_SECRET_KEY ?? '').trim();
+  const bucket = (rawEnv.STORAGE_BUCKET ?? '').trim();
+  const endpoint = (rawEnv.STORAGE_ENDPOINT ?? '').trim();
+  const region = (rawEnv.STORAGE_REGION ?? 'auto').trim();
+  const forcePathStyle = String(rawEnv.STORAGE_FORCE_PATH_STYLE ?? 'false').trim().toLowerCase() === 'true';
+
+  if (!accessKey && !secretKey && !bucket && !endpoint) {
+    return { configured: false, status: 'not_yet_configured' };
+  }
+  if (!accessKey || !secretKey || !bucket || !endpoint) {
+    return { configured: false, status: 'invalid_config', reason: 'incomplete_configuration' };
+  }
+  if (!isApprovedTigrisEndpoint(endpoint)) {
+    return { configured: false, status: 'invalid_config', reason: 'unapproved_endpoint' };
+  }
+  if (region.toLowerCase() !== 'auto') {
+    return { configured: false, status: 'invalid_config', reason: 'expected_region_auto' };
+  }
+  if (forcePathStyle) {
+    return { configured: false, status: 'invalid_config', reason: 'virtual_hosted_style_required' };
+  }
+  return { configured: true, accessKey, secretKey, bucket, endpoint: APPROVED_TIGRIS_ENDPOINT, region: 'auto' };
+}
+
 export function evaluateObjectStorageStatus() {
   return {
-    status: 'pending',
+    status: 'not_yet_configured',
     ready: false,
-    note: 'Object storage provisioning postponed; not configured in staging.',
+    connectivityVerified: false,
+    privacyProvedByApi: false,
+    frontendCorsReady: false,
+    note: 'Optional Tigris read-only storage diagnostics not configured on this service.',
   };
 }
 
@@ -367,6 +434,151 @@ export function createDefaultDependencies(rawEnv = process.env) {
       }
     },
 
+    async checkStorage(timeoutMs = DEFAULT_TIMEOUT_MS) {
+      const cfg = evaluateObjectStorageConfig(rawEnv);
+      if (!cfg.configured) {
+        return {
+          status: cfg.status,
+          ready: false,
+          connectivityVerified: false,
+          privacyProvedByApi: false,
+          frontendCorsReady: false,
+          ...(cfg.reason ? { reason: cfg.reason } : {}),
+        };
+      }
+
+      if (process.env.NODE_TLS_REJECT_UNAUTHORIZED === '0') {
+        return {
+          status: 'misconfigured',
+          ready: false,
+          connectivityVerified: false,
+          privacyProvedByApi: false,
+          frontendCorsReady: false,
+          reason: 'tls_error',
+        };
+      }
+
+      const {
+        S3Client,
+        HeadBucketCommand,
+        GetBucketPolicyStatusCommand,
+        GetBucketAclCommand,
+        GetBucketCorsCommand,
+        GetPublicAccessBlockCommand,
+        GetBucketEncryptionCommand,
+      } = require('@aws-sdk/client-s3');
+
+      const client = new S3Client({
+        endpoint: cfg.endpoint,
+        region: cfg.region,
+        credentials: {
+          accessKeyId: cfg.accessKey,
+          secretAccessKey: cfg.secretKey,
+        },
+        forcePathStyle: false,
+        requestChecksumCalculation: 'WHEN_REQUIRED',
+        responseChecksumValidation: 'WHEN_REQUIRED',
+      });
+
+      const sendBounded = async (cmd) => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+        timer.unref?.();
+        try {
+          const res = await client.send(cmd, { abortSignal: controller.signal });
+          return { ok: true, http: res?.$metadata?.httpStatusCode ?? 200, res };
+        } catch (err) {
+          return { ok: false, ...classifyS3ProbeError(err) };
+        } finally {
+          clearTimeout(timer);
+        }
+      };
+
+      try {
+        const head = await sendBounded(new HeadBucketCommand({ Bucket: cfg.bucket }));
+        if (!head.ok) {
+          return {
+            status: head.status === 'restricted_permission_denied' ? 'permission_denied' : 'connectivity_failed',
+            ready: false,
+            connectivityVerified: false,
+            privacyProvedByApi: false,
+            frontendCorsReady: false,
+            reason: head.reason || head.status,
+          };
+        }
+
+        // Read-only metadata & privacy probes ONLY. Zero Put/Get/List/Delete object operations.
+        const [policyStatus, acl, cors, pab, encryption] = await Promise.all([
+          sendBounded(new GetBucketPolicyStatusCommand({ Bucket: cfg.bucket })),
+          sendBounded(new GetBucketAclCommand({ Bucket: cfg.bucket })),
+          sendBounded(new GetBucketCorsCommand({ Bucket: cfg.bucket })),
+          sendBounded(new GetPublicAccessBlockCommand({ Bucket: cfg.bucket })),
+          sendBounded(new GetBucketEncryptionCommand({ Bucket: cfg.bucket })),
+        ]);
+
+        const policyNonPublic =
+          policyStatus.ok && policyStatus.res?.PolicyStatus?.IsPublic === false;
+        const hasPublicGrant =
+          acl.ok &&
+          Boolean(
+            (acl.res?.Grants ?? []).some((g) => {
+              const uri = g?.Grantee?.URI || '';
+              return uri.includes('AllUsers') || uri.includes('AuthenticatedUsers');
+            }),
+          );
+        const aclNonPublic = acl.ok && !hasPublicGrant;
+        const privacyProvedByApi = policyNonPublic && aclNonPublic;
+
+        let corsSummary;
+        let frontendCorsReady = false;
+        if (cors.ok) {
+          const rules = cors.res?.CORSRules ?? [];
+          const hasWildcard = rules.some((r) =>
+            (r.AllowedOrigins ?? []).some((o) => String(o).trim() === '*'),
+          );
+          if (rules.length === 0) {
+            corsSummary = { status: 'configuration_absent', rulesCount: 0, hasWildcardOrigin: false };
+          } else if (hasWildcard) {
+            corsSummary = { status: 'wildcard_rejected', rulesCount: rules.length, hasWildcardOrigin: true };
+          } else {
+            corsSummary = { status: 'configured', rulesCount: rules.length, hasWildcardOrigin: false };
+            frontendCorsReady = true;
+          }
+        } else {
+          corsSummary = { status: cors.status, http: cors.http || null };
+        }
+
+        return {
+          status: privacyProvedByApi ? 'connected_private_verified' : 'connected_privacy_unverified',
+          provider: 'tigris',
+          addressing: 'virtual-hosted-style',
+          connectivityVerified: true,
+          privacyProvedByApi,
+          frontendCorsReady,
+          ready: privacyProvedByApi && frontendCorsReady,
+          probes: {
+            policyStatus: policyStatus.ok
+              ? { status: 'supported_ok', isPublic: Boolean(policyStatus.res?.PolicyStatus?.IsPublic) }
+              : { status: policyStatus.status, http: policyStatus.http || null },
+            bucketAcl: acl.ok
+              ? { status: 'supported_ok', hasPublicGrant }
+              : { status: acl.status, http: acl.http || null },
+            cors: corsSummary,
+            publicAccessBlock: pab.ok
+              ? { status: 'supported_ok' }
+              : { status: pab.status, http: pab.http || null },
+            encryption: encryption.ok
+              ? { status: 'supported_ok' }
+              : { status: encryption.status, http: encryption.http || null },
+          },
+          note:
+            'Read-only connectivity and privacy check only. Unsupported 501 APIs are never treated as proof of security.',
+        };
+      } finally {
+        client.destroy();
+      }
+    },
+
     async close() {
       if (prismaInstance) {
         try {
@@ -442,7 +654,20 @@ export function createDiagServer(rawEnv = process.env, deps = createDefaultDepen
         return;
       }
 
-      const [database, redis] = await Promise.all([
+      const storageConfigured = evaluateObjectStorageConfig(rawEnv).configured;
+      const runStorageCheck =
+        typeof deps.checkStorage === 'function'
+          ? withTimeout(deps.checkStorage(timeoutMs), timeoutMs + 1000, 'diag_storage').catch((err) => ({
+              status: 'connectivity_failed',
+              ready: false,
+              connectivityVerified: false,
+              privacyProvedByApi: false,
+              frontendCorsReady: false,
+              reason: classifySafeErrorReason(err),
+            }))
+          : Promise.resolve(evaluateObjectStorageStatus());
+
+      const [database, redis, storage] = await Promise.all([
         withTimeout(deps.checkDatabase(timeoutMs), timeoutMs + 500, 'diag_db').catch((err) => ({
           ok: false,
           reason: classifySafeErrorReason(err),
@@ -454,16 +679,18 @@ export function createDiagServer(rawEnv = process.env, deps = createDefaultDepen
           tls: false,
           reason: classifySafeErrorReason(err),
         })),
+        runStorageCheck,
       ]);
 
-      const storage = evaluateObjectStorageStatus();
       const email = evaluateBrevoConfigStatus(rawEnv);
-      const coreOk = Boolean(database?.ok) && Boolean(redis?.ok);
+      const storageOk = !storageConfigured || (Boolean(storage?.connectivityVerified) && Boolean(storage?.privacyProvedByApi));
+      const coreOk = Boolean(database?.ok) && Boolean(redis?.ok) && storageOk;
 
       writeJson(res, coreOk ? 200 : 503, {
         service: SERVICE_NAME,
         mode: SERVICE_MODE,
         overall: coreOk ? 'diagnostics_ok' : 'diagnostics_degraded',
+        applicationReady: false,
         timestamp: new Date().toISOString(),
         notice:
           'Infrastructure connectivity diagnostics only. Not the live Agree2Met application API.',
