@@ -9,6 +9,7 @@ coverage/
 # Production builds
 dist/
 dist-demo/
+dist-gateway/
 build/
 
 # Environment and secrets

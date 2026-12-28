@@ -1,42 +1,36 @@
-# Agree2Met — Netlify Free Public Demonstration Configuration
+# Agree2Met — Netlify Free Public Marketing Gateway Configuration
 #
-# TARGET: Isolated synthetic-data PUBLIC DEMONSTRATION ONLY (never real user documents).
-# Real-mode production SSR builds remain in client/vite.config.ts + docker/Dockerfile.client.
-# See docs/deployment/FREE_MANAGED_CLOUD_DEPLOYMENT.md for full setup and upgrade steps.
+# TARGET: Pure public marketing website only (zero secrets, zero auth forms, zero mock demo).
+# Real authentication and document vault run same-origin on https://agree2met.onrender.com.
+# The original isolated synthetic demo branch remains preserved on feat/free-managed-cloud-deployment.
 
 [build]
-  command = "npm ci --prefix client && npm --prefix client run build:demo"
-  publish = "client/dist-demo/client"
+  command = "npm ci --prefix client && npm --prefix client run build:gateway"
+  publish = "client/dist-gateway"
 
 [build.environment]
   NODE_VERSION = "24"
-  VITE_PUBLIC_DEMO_BUILD = "true"
-  VITE_APP_MODE = "demo"
+  VITE_MARKETING_GATEWAY_BUILD = "true"
+  VITE_PUBLIC_BETA_URL = "https://agree2met.onrender.com"
 
-# Strict SPA fallback — serves the static TanStack Start shell for client-side routes.
-# Do NOT proxy real /api/* traffic to Render Free from this public demo site.
+# Strict SPA fallback — serves the static marketing shell only.
+# Do NOT proxy /api/* traffic to Render from this marketing site.
 [[redirects]]
   from = "/*"
   to = "/index.html"
   status = 200
 
-# Strict security headers (zero 'unsafe-inline' in script-src; externalized via prepare-demo-static.mjs)
+# Strict security headers (zero 'unsafe-inline' in script-src; connect-src 'self')
 [[headers]]
   for = "/*"
   [headers.values]
-    X-Robots-Tag = "noindex, nofollow"
     Strict-Transport-Security = "max-age=31536000; includeSubDomains"
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "camera=(), microphone=(), geolocation=()"
-    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' blob:; object-src 'self' blob:; worker-src 'self' blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 
 [[headers]]
   for = "/assets/*"
-  [headers.values]
-    Cache-Control = "public, max-age=31536000, immutable"
-
-[[headers]]
-  for = "/_demo-script/*"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
