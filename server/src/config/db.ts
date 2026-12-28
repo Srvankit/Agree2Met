@@ -1,6 +1,6 @@
 import './env.js';
 import { PrismaClient } from '@prisma/client';
-import { logger } from '../utils/logger.js';
+import { logger, sanitizeErrorForLog } from '../utils/logger.js';
 
 declare global {
   // eslint-disable-next-line no-var
@@ -49,7 +49,7 @@ export async function checkDatabaseHealth(): Promise<boolean> {
     await prisma.$queryRaw`SELECT 1`;
     return true;
   } catch (error) {
-    logger.error({ error }, 'Database health check query failed');
+    logger.error({ err: sanitizeErrorForLog(error) }, 'Database health check query failed');
     return false;
   }
 }

@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { AppError } from '../../errors/app-error.js';
 import { sendError } from '../../utils/response.js';
-import { logger } from '../../utils/logger.js';
+import { logger, sanitizeErrorForLog, stripUrlQuery } from '../../utils/logger.js';
 import { ZodError } from 'zod';
 
 const PRISMA_AVAILABILITY_CODES = new Set(['P1001', 'P1002', 'P1008', 'P1017', 'P2024', '57P01', 'E57P01']);
@@ -29,7 +29,14 @@ export function errorHandlerMiddleware(
   // Log all non-operational / unexpected errors with high severity
   if (err instanceof AppError) {
     if (!err.isOperational) {
-      logger.error({ err, reqId: req.id, url: req.url }, 'Critical operational error');
+      logger.error(
+        {
+          err: sanitizeErrorForLog(err),
+          reqId: req.id,
+          url: stripUrlQuery(req.originalUrl || req.url),
+        },
+        'Critical operational error',
+      );
     }
     if (typeof err.retryAfterSeconds === 'number' && err.retryAfterSeconds > 0) {
       res.setHeader('Retry-After', String(Math.ceil(err.retryAfterSeconds)));
@@ -68,7 +75,14 @@ export function errorHandlerMiddleware(
   // Handle Database connection / pool / availability errors cleanly without leaking connection strings
   const errCode = (err as any)?.code;
   if (isDatabaseAvailabilityError(err)) {
-    logger.error({ err, reqId: req.id, url: req.url }, 'Database availability failure');
+    logger.error(
+      {
+        err: sanitizeErrorForLog(err),
+        reqId: req.id,
+        url: stripUrlQuery(req.originalUrl || req.url),
+      },
+      'Database availability failure',
+    );
     sendError(res, 'SERVICE_UNAVAILABLE', 'Database service is temporarily unavailable. Please try again shortly.', 503);
     return;
   }
@@ -80,13 +94,27 @@ export function errorHandlerMiddleware(
     err.name === 'TimeoutError' ||
     /S3ServiceException|UnknownEndpoint|NetworkingError/i.test(err.name || '')
   ) {
-    logger.error({ err, reqId: req.id, url: req.url }, 'Storage/upstream dependency failure');
+    logger.error(
+      {
+        err: sanitizeErrorForLog(err),
+        reqId: req.id,
+        url: stripUrlQuery(req.originalUrl || req.url),
+      },
+      'Storage/upstream dependency failure',
+    );
     sendError(res, 'SERVICE_UNAVAILABLE', 'Storage service is temporarily unavailable. Please try again shortly.', 503);
     return;
   }
 
   // Unhandled / Generic server errors
-  logger.error({ err, reqId: req.id, url: req.url }, 'Unhandled server exception');
+  logger.error(
+    {
+      err: sanitizeErrorForLog(err),
+      reqId: req.id,
+      url: stripUrlQuery(req.originalUrl || req.url),
+    },
+    'Unhandled server exception',
+  );
   sendError(
     res,
     'INTERNAL_SERVER_ERROR',

@@ -14,7 +14,7 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { createHash } from 'crypto';
 import { env } from '../config/env.js';
-import { logger } from '../utils/logger.js';
+import { logger, sanitizeErrorForLog } from '../utils/logger.js';
 import { Readable } from 'stream';
 
 export function buildS3EndpointUrl(endpoint: string, useSsl: boolean, port: number): string {
@@ -105,11 +105,11 @@ export class StorageService {
           this.bucketChecked = true;
           logger.info(`Private bucket '${this.bucket}' created successfully.`);
         } catch (createErr) {
-          logger.error({ createErr }, `Failed to create bucket '${this.bucket}'`);
+          logger.error({ err: sanitizeErrorForLog(createErr) }, `Failed to create bucket '${this.bucket}'`);
           throw createErr;
         }
       } else {
-        logger.error({ err }, `Error checking bucket '${this.bucket}'`);
+        logger.error({ err: sanitizeErrorForLog(err) }, `Error checking bucket '${this.bucket}'`);
       }
     }
   }
@@ -245,7 +245,7 @@ export class StorageService {
       );
       await this.client.send(corsCmd);
     } catch (corsErr) {
-      logger.debug({ corsErr }, 'Best-effort S3 bucket CORS configuration skipped');
+      logger.debug({ err: sanitizeErrorForLog(corsErr) }, 'Best-effort S3 bucket CORS configuration skipped');
     }
   }
 
@@ -358,7 +358,7 @@ export class StorageService {
       await this.client.send(new HeadBucketCommand({ Bucket: this.bucket }));
       return true;
     } catch (error) {
-      logger.error({ error }, 'Storage health check failed');
+      logger.error({ err: sanitizeErrorForLog(error) }, 'Storage health check failed');
       return false;
     }
   }

@@ -1,6 +1,6 @@
 import { env } from './config/env.js';
 import { prisma, checkDatabaseHealth } from './config/db.js';
-import { logger } from './utils/logger.js';
+import { logger, sanitizeErrorForLog } from './utils/logger.js';
 import { createBetaApp } from './beta-app.js';
 import { APPROVED_BREVO_API_URL, isApprovedBrevoApiUrl } from './services/email.service.js';
 
@@ -90,6 +90,6 @@ async function bootstrap() {
 }
 
 bootstrap().catch((err) => {
-  logger.error({ err }, 'Public Beta server failed to start');
+  logger.error({ err: sanitizeErrorForLog(err) }, 'Public Beta server failed to start');
   process.exit(1);
 });

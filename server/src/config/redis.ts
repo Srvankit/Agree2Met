@@ -1,6 +1,6 @@
 import { Redis } from 'ioredis';
 import { env } from './env.js';
-import { logger } from '../utils/logger.js';
+import { logger, sanitizeErrorForLog } from '../utils/logger.js';
 
 declare global {
   // eslint-disable-next-line no-var
@@ -19,7 +19,7 @@ export function createRedisClient(): Redis {
     });
 
     global.__redisClient.on('error', (err) => {
-      logger.error({ err }, 'Redis client connection error');
+      logger.error({ err: sanitizeErrorForLog(err) }, 'Redis client connection error');
     });
   }
   return global.__redisClient;
@@ -66,7 +66,7 @@ export async function checkRedisHealth(): Promise<boolean> {
     ]);
     return pong === 'PONG';
   } catch (error) {
-    logger.error({ error }, 'Redis ping check failed');
+    logger.error({ err: sanitizeErrorForLog(error) }, 'Redis ping check failed');
     return false;
   }
 }

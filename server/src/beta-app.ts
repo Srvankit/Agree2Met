@@ -1,12 +1,21 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import express, { type Express } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
-import pinoHttp from 'pino-http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import pinoHttp, { type Options as PinoHttpOptions } from 'pino-http';
 import { env, parseTrustProxy } from './config/env.js';
-import { logger } from './utils/logger.js';
+import {
+  logger,
+  isValidRequestId,
+  stripUrlQuery,
+  safeReqSerializer,
+  safeResSerializer,
+  sanitizeErrorForLog,
+} from './utils/logger.js';
 import { requestIdMiddleware } from './api/middlewares/request-id.middleware.js';
 import { globalRateLimiter } from './api/middlewares/rate-limiter.middleware.js';
 import { csrfMiddleware } from './api/middlewares/csrf.middleware.js';
@@ -33,6 +42,38 @@ import { betaOpsRouter } from './api/routes/beta-ops.routes.js';
  *
  * Explicitly EXCLUDES signing, execution, PDF generation, reminders, AI, and team invites.
  */
+export function createBetaHttpLoggingOptions(
+  targetLogger = logger,
+): PinoHttpOptions<IncomingMessage, ServerResponse> {
+  return {
+    logger: targetLogger,
+    wrapSerializers: false,
+    quietReqLogger: true,
+    quietResLogger: true,
+    genReqId(req) {
+      return isValidRequestId(req.id) ? req.id : crypto.randomUUID();
+    },
+    autoLogging: {
+      ignore(req) {
+        const raw = (req as { originalUrl?: unknown; url?: unknown }).originalUrl ?? req.url;
+        const pathname = stripUrlQuery(raw);
+        return pathname === '/health/live' || pathname === '/health/ready';
+      },
+    },
+    serializers: {
+      req: safeReqSerializer,
+      res: safeResSerializer,
+      err: sanitizeErrorForLog,
+    },
+    customSuccessObject(req, _res, val) {
+      return { ...val, req: safeReqSerializer(req) };
+    },
+    customErrorObject(req, _res, _error, val) {
+      return { ...val, req: safeReqSerializer(req) };
+    },
+  };
+}
+
 export function createBetaApp(options?: { clientDistDir?: string }): Express {
   const app = express();
   app.set('trust proxy', parseTrustProxy(env.TRUST_PROXY));
@@ -83,14 +124,7 @@ export function createBetaApp(options?: { clientDistDir?: string }): Express {
   app.use(express.urlencoded({ extended: true, limit: '256kb' }));
   app.use(cookieParser());
   app.use(requestIdMiddleware);
-  app.use(
-    pinoHttp({
-      logger,
-      autoLogging: {
-        ignore: (req) => req.url === '/health/live' || req.url === '/health/ready',
-      },
-    }),
-  );
+  app.use(pinoHttp(createBetaHttpLoggingOptions(logger)));
   app.use(globalRateLimiter);
   app.use(csrfMiddleware);
 
