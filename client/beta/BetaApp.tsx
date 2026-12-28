@@ -1,58 +1,34 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Loader2, RefreshCw } from 'lucide-react';
+import { BrandLogo } from '@/components/brand/BrandLogo';
+import { Button } from '@/components/ui/button';
+import {
+  applyThemeToDocument,
+  persistThemePreference,
+  readStoredThemePreference,
+  type ThemePreference,
+} from '@/lib/theme';
 import {
   betaFetch,
   BetaApiError,
   type BetaUser,
+  type LinkedIdentities,
   type RegistrationConfig,
+  type SessionItem,
   type VaultDocument,
   type VaultUsage,
-  type SessionItem,
-  type LinkedIdentities,
 } from './betaApi';
-
-type View =
-  | 'landing'
-  | 'login'
-  | 'register'
-  | 'verify'
-  | 'forgot'
-  | 'reset'
-  | 'app'
-  | 'settings';
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
-}
-
-function getInitialView(): View {
-  const p = window.location.pathname;
-  if (p.startsWith('/verify-email')) return 'verify';
-  if (p.startsWith('/reset-password')) return 'reset';
-  if (p.startsWith('/forgot-password')) return 'forgot';
-  if (p.startsWith('/login')) return 'login';
-  if (p.startsWith('/register')) return 'register';
-  if (p.startsWith('/app/settings')) return 'settings';
-  if (p.startsWith('/app')) return 'app';
-  return 'landing';
-}
-
-function scanBadgeClass(status: VaultDocument['scanStatus']): string {
-  if (status === 'CLEAN') return 'bg-emerald-50 text-emerald-700 border-emerald-200';
-  if (status === 'PENDING_SCAN') return 'bg-amber-50 text-amber-800 border-amber-200';
-  return 'bg-rose-50 text-rose-700 border-rose-200';
-}
-
-function scanLabel(status: VaultDocument['scanStatus']): string {
-  if (status === 'CLEAN') return 'Clean — Available';
-  if (status === 'PENDING_SCAN') return 'Pending Security Scan';
-  if (status === 'INFECTED') return 'Blocked — Malware Detected';
-  return 'Scan Error — Blocked';
-}
+import { getInitialView, type BetaView } from './utils';
+import { BetaAuthShell } from './components/BetaAuthShell';
+import { BetaAuthViews, BetaStatusBanner } from './components/BetaAuthViews';
+import { BetaWorkspaceShell } from './components/BetaWorkspaceShell';
+import { BetaDashboardView } from './components/BetaDashboardView';
+import { BetaVaultView } from './components/BetaVaultView';
+import { BetaSettingsView } from './components/BetaSettingsView';
 
 export function BetaApp() {
-  const [view, setView] = useState<View>(getInitialView);
+  const [view, setView] = useState<BetaView>(getInitialView);
+  const [theme, setTheme] = useState<ThemePreference>(() => readStoredThemePreference());
   const [loading, setLoading] = useState(true);
   const [backendError, setBackendError] = useState<string | null>(null);
   const [regConfig, setRegConfig] = useState<RegistrationConfig | null>(null);
@@ -60,6 +36,7 @@ export function BetaApp() {
 
   const [notice, setNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   // Forms
   const [email, setEmail] = useState('');
@@ -67,20 +44,36 @@ export function BetaApp() {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [newPassword, setNewPassword] = useState('');
-  const [deletePassword, setDeletePassword] = useState('');
-  const [busy, setBusy] = useState(false);
 
   // Vault state (strictly real backend responses — empty by default)
+  const [vaultLoading, setVaultLoading] = useState(false);
   const [usage, setUsage] = useState<VaultUsage | null>(null);
   const [documents, setDocuments] = useState<VaultDocument[]>([]);
   const [sessions, setSessions] = useState<SessionItem[]>([]);
   const [identities, setIdentities] = useState<LinkedIdentities | null>(null);
 
-  const navigate = useCallback((next: View, path: string) => {
+  // Apply theme preference to document root + listen to OS changes in system mode
+  useEffect(() => {
+    applyThemeToDocument(theme);
+    persistThemePreference(theme);
+    if (theme !== 'system' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = () => applyThemeToDocument('system');
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, [theme]);
+
+  const navigate = useCallback((next: BetaView, path: string) => {
     window.history.pushState({}, '', path);
     setView(next);
     setErrorMsg(null);
     setNotice(null);
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => setView(getInitialView());
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
   const loadBootstrap = useCallback(async () => {
@@ -93,19 +86,26 @@ export function BetaApp() {
         const me = await betaFetch<{ user?: BetaUser } & BetaUser>('/api/v1/auth/me');
         const resolved = me.user ?? me;
         setUser(resolved);
-        if (window.location.pathname === '/' || window.location.pathname === '/login' || window.location.pathname === '/register') {
+        const p = window.location.pathname;
+        if (p === '/' || p === '/login' || p === '/register') {
           window.history.replaceState({}, '', '/app');
           setView('app');
         }
       } catch (err) {
         if (err instanceof BetaApiError && err.status === 401) {
           setUser(null);
+          if (window.location.pathname.startsWith('/app')) {
+            window.history.replaceState({}, '', '/login');
+            setView('login');
+          }
         } else {
           throw err;
         }
       }
     } catch {
-      setBackendError('Unable to reach the Agree2Met server right now. No fallback or mock data is used.');
+      setBackendError(
+        'Unable to reach the Agree2Met server right now. No fallback or mock data is used.',
+      );
     } finally {
       setLoading(false);
     }
@@ -113,6 +113,7 @@ export function BetaApp() {
 
   const loadVault = useCallback(async () => {
     if (!user || !user.isEmailVerified) return;
+    setVaultLoading(true);
     try {
       const [u, d] = await Promise.all([
         betaFetch<VaultUsage>('/api/v1/vault/usage'),
@@ -122,6 +123,8 @@ export function BetaApp() {
       setDocuments(d.documents);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to load workspace documents.');
+    } finally {
+      setVaultLoading(false);
     }
   }, [user]);
 
@@ -144,11 +147,13 @@ export function BetaApp() {
     const reason = params.get('reason');
     const google = params.get('google');
     if (reason === 'link_required') {
-      setNotice('An account already exists with this email. Sign in with your password first, then link Google from Settings.');
+      setNotice(
+        'An account already exists with this email. Sign in with your password first, then link Google from Settings.',
+      );
     } else if (reason === 'oauth_failed') {
       setErrorMsg('Google sign-in could not be completed. Please try again.');
     } else if (reason === 'enrollment_closed') {
-      setNotice('Beta enrollment is currently full or closed.');
+      setNotice('Beta enrollment is currently paused or full.');
     } else if (google === 'linked') {
       setNotice('Google account linked successfully.');
     }
@@ -156,8 +161,12 @@ export function BetaApp() {
   }, [loadBootstrap]);
 
   useEffect(() => {
-    if (user && view === 'app') void loadVault();
-    if (user && view === 'settings') void loadSettingsData();
+    if (!user) return;
+    if (view === 'app' || view === 'vault') {
+      void loadVault();
+    } else if (view === 'settings') {
+      void loadSettingsData();
+    }
   }, [user, view, loadVault, loadSettingsData]);
 
   // Auto-verify email when visiting /verify-email?token=...
@@ -187,6 +196,7 @@ export function BetaApp() {
         method: 'POST',
         body: JSON.stringify({ email, password }),
       });
+      setPassword('');
       await loadBootstrap();
       navigate('app', '/app');
     } catch (err) {
@@ -216,12 +226,17 @@ export function BetaApp() {
   }
 
   async function handleResend() {
+    const targetEmail = (email || user?.email || '').trim();
+    if (!targetEmail) {
+      setErrorMsg('Enter your email address first to resend verification.');
+      return;
+    }
     setBusy(true);
     setErrorMsg(null);
     try {
       const res = await betaFetch<{ message: string }>('/api/v1/auth/resend-verification', {
         method: 'POST',
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email: targetEmail }),
       });
       setNotice(res.message);
     } catch (err) {
@@ -272,13 +287,12 @@ export function BetaApp() {
     setUser(null);
     setDocuments([]);
     setUsage(null);
-    navigate('landing', '/');
+    setSessions([]);
+    setIdentities(null);
+    navigate('login', '/login');
   }
 
-  async function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
+  async function handleUploadFile(file: File) {
     setBusy(true);
     setErrorMsg(null);
     setNotice(null);
@@ -286,8 +300,13 @@ export function BetaApp() {
       const form = new FormData();
       form.append('file', file);
       await betaFetch('/api/v1/vault/documents', { method: 'POST', body: form });
-      setNotice('Uploaded to quarantine. File remains blocked from download until local ClamAV scan clears it.');
+      setNotice(
+        'Uploaded to quarantine. The file remains blocked from download until ClamAV scanning clears it.',
+      );
       await loadVault();
+      if (view === 'app') {
+        // Stay on dashboard so user immediately sees updated real counts
+      }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Upload failed.');
     } finally {
@@ -316,6 +335,7 @@ export function BetaApp() {
     setErrorMsg(null);
     try {
       await betaFetch(`/api/v1/vault/documents/${docId}`, { method: 'DELETE' });
+      setNotice('Document removed from your vault.');
       await loadVault();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Delete failed.');
@@ -325,6 +345,7 @@ export function BetaApp() {
   }
 
   async function handleLinkGoogle() {
+    setErrorMsg(null);
     try {
       const res = await betaFetch<{ authUrl: string }>('/api/v1/auth/oauth/google/link/start', {
         method: 'POST',
@@ -336,6 +357,7 @@ export function BetaApp() {
   }
 
   async function handleUnlinkGoogle() {
+    setErrorMsg(null);
     try {
       await betaFetch('/api/v1/auth/oauth/google/link', { method: 'DELETE' });
       setNotice('Google account unlinked.');
@@ -345,18 +367,15 @@ export function BetaApp() {
     }
   }
 
-  async function handleSetPassword(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSetPassword(currentPw: string, nextPw: string) {
     setBusy(true);
     setErrorMsg(null);
     try {
       await betaFetch('/api/v1/auth/password', {
         method: 'PUT',
-        body: JSON.stringify({ currentPassword: password || undefined, newPassword }),
+        body: JSON.stringify({ currentPassword: currentPw || undefined, newPassword: nextPw }),
       });
       setNotice('Password saved.');
-      setPassword('');
-      setNewPassword('');
       await loadSettingsData();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not update password.');
@@ -366,28 +385,32 @@ export function BetaApp() {
   }
 
   async function handleRevokeSession(sessionId: string) {
+    setErrorMsg(null);
     try {
       await betaFetch(`/api/v1/auth/sessions/${sessionId}`, { method: 'DELETE' });
+      setNotice('Session revoked.');
       await loadSettingsData();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to revoke session.');
     }
   }
 
-  async function handleDeleteAccount(e: React.FormEvent) {
-    e.preventDefault();
-    if (!window.confirm('Permanently delete your account and all uploaded documents?')) return;
+  async function handleDeleteAccount(confirmPassword: string) {
     setBusy(true);
     setErrorMsg(null);
     try {
       await betaFetch('/api/v1/auth/account', {
         method: 'DELETE',
-        body: JSON.stringify({ password: deletePassword || undefined }),
+        body: JSON.stringify({ password: confirmPassword || undefined }),
       });
       setUser(null);
-      setDeletePassword('');
-      navigate('landing', '/');
-      setNotice('Account deleted.');
+      setDocuments([]);
+      setUsage(null);
+      setSessions([]);
+      setIdentities(null);
+      window.history.pushState({}, '', '/');
+      setView('landing');
+      setNotice('Your account and uploaded documents have been permanently deleted.');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Account deletion failed.');
     } finally {
@@ -397,445 +420,135 @@ export function BetaApp() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-6">
-        <p className="text-sm text-slate-600">Connecting to Agree2Met Public Beta…</p>
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-background px-6 text-foreground">
+        <BrandLogo variant="horizontal" size="md" alt="Agree2Met" />
+        <div className="inline-flex items-center gap-2 text-xs text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin text-[var(--primary)]" aria-hidden="true" />
+          Connecting to Agree2Met…
+        </div>
       </div>
     );
   }
 
   if (backendError) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-4">
-          <h1 className="text-lg font-semibold text-slate-900">Service Temporarily Unavailable</h1>
-          <p className="text-sm text-slate-600">{backendError}</p>
-          <button
-            onClick={() => void loadBootstrap()}
-            className="w-full rounded-lg bg-slate-900 text-white py-2 text-sm font-medium"
-          >
-            Retry Connection
-          </button>
+      <div className="flex min-h-dvh items-center justify-center bg-background px-4 py-12">
+        <div className="w-full max-w-md space-y-5 rounded-xl border border-border bg-surface p-8 text-center shadow-[var(--shadow-sm)]">
+          <div className="flex justify-center">
+            <BrandLogo variant="horizontal" size="md" alt="Agree2Met" />
+          </div>
+          <div className="space-y-2">
+            <h1 className="text-lg font-semibold tracking-[-0.02em] text-foreground">
+              Service temporarily unavailable
+            </h1>
+            <p className="text-[13px] leading-relaxed text-muted-foreground">{backendError}</p>
+          </div>
+          <Button type="button" className="w-full" onClick={() => void loadBootstrap()}>
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            Retry connection
+          </Button>
         </div>
       </div>
     );
   }
 
+  const isWorkspaceView = Boolean(user) && (view === 'app' || view === 'vault' || view === 'settings');
+
+  if (!isWorkspaceView) {
+    return (
+      <BetaAuthShell
+        theme={theme}
+        onSelectTheme={setTheme}
+        onHomeClick={() => navigate(user ? 'app' : 'landing', user ? '/app' : '/')}
+      >
+        <BetaAuthViews
+          view={view}
+          regConfig={regConfig}
+          busy={busy}
+          notice={notice}
+          errorMsg={errorMsg}
+          email={email}
+          setEmail={setEmail}
+          password={password}
+          setPassword={setPassword}
+          firstName={firstName}
+          setFirstName={setFirstName}
+          lastName={lastName}
+          setLastName={setLastName}
+          newPassword={newPassword}
+          setNewPassword={setNewPassword}
+          onNavigate={navigate}
+          onLogin={(e) => void handleLogin(e)}
+          onRegister={(e) => void handleRegister(e)}
+          onResend={() => void handleResend()}
+          onForgot={(e) => void handleForgot(e)}
+          onReset={(e) => void handleReset(e)}
+        />
+      </BetaAuthShell>
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="bg-white border-b border-slate-200">
-        <div className="max-w-5xl mx-auto px-6 h-14 flex items-center justify-between">
-          <button
-            onClick={() => navigate(user ? 'app' : 'landing', user ? '/app' : '/')}
-            className="font-semibold text-slate-900 flex items-center gap-2"
-          >
-            <span>Agree2Met</span>
-            <span className="text-xs px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-              Public Beta v1.0
-            </span>
-          </button>
-          <nav className="flex items-center gap-4 text-sm">
-            {user ? (
-              <>
-                <button onClick={() => navigate('app', '/app')} className="text-slate-700 hover:text-slate-900">
-                  Vault
-                </button>
-                <button onClick={() => navigate('settings', '/app/settings')} className="text-slate-700 hover:text-slate-900">
-                  Account
-                </button>
-                <button onClick={() => void handleLogout()} className="text-slate-600 hover:text-slate-900">
-                  Sign out
-                </button>
-              </>
-            ) : (
-              <>
-                <button onClick={() => navigate('login', '/login')} className="text-slate-700 hover:text-slate-900">
-                  Sign in
-                </button>
-                <button
-                  onClick={() => navigate('register', '/register')}
-                  className="rounded-lg bg-slate-900 text-white px-3 py-1.5 font-medium"
-                >
-                  Create account
-                </button>
-              </>
-            )}
-          </nav>
-        </div>
-      </header>
+    <BetaWorkspaceShell
+      view={view}
+      user={user!}
+      documentCount={usage?.documentCount ?? (user?.isEmailVerified ? 0 : null)}
+      theme={theme}
+      onSelectTheme={setTheme}
+      onNavigate={navigate}
+      onLogout={() => void handleLogout()}
+      onQuickUpload={(file) => void handleUploadFile(file)}
+      uploadBusy={busy}
+    >
+      <div className="space-y-5">
+        <BetaStatusBanner notice={notice} errorMsg={errorMsg} />
 
-      <main className="max-w-5xl mx-auto px-6 py-8 space-y-6">
-        {notice && (
-          <div className="rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 px-4 py-3 text-sm">
-            {notice}
-          </div>
-        )}
-        {errorMsg && (
-          <div className="rounded-lg border border-rose-200 bg-rose-50 text-rose-800 px-4 py-3 text-sm">
-            {errorMsg}
-          </div>
+        {view === 'app' && (
+          <BetaDashboardView
+            user={user!}
+            usage={usage}
+            documents={documents}
+            loading={vaultLoading}
+            busy={busy}
+            onRefresh={() => void loadVault()}
+            onResendVerification={() => void handleResend()}
+            onUpload={(file) => void handleUploadFile(file)}
+            onDownload={(docId) => void handleDownload(docId)}
+            onNavigate={navigate}
+          />
         )}
 
-        {view === 'landing' && (
-          <div className="bg-white border border-slate-200 rounded-2xl p-10 shadow-sm space-y-6 max-w-2xl mx-auto">
-            <h1 className="text-3xl font-semibold tracking-tight text-slate-900">
-              Private Personal Document Workspace
-            </h1>
-            <p className="text-slate-600 text-sm leading-relaxed">
-              Create a real Agree2Met account to store private documents with SHA-256 integrity
-              verification and fail-closed malware quarantine. New accounts always start empty —
-              zero mock data or demo records.
-            </p>
-            <div className="flex flex-wrap gap-3">
-              <button
-                onClick={() => navigate('register', '/register')}
-                className="rounded-lg bg-slate-900 text-white px-5 py-2.5 text-sm font-medium"
-              >
-                Create real account
-              </button>
-              <button
-                onClick={() => navigate('login', '/login')}
-                className="rounded-lg border border-slate-300 bg-white text-slate-900 px-5 py-2.5 text-sm font-medium"
-              >
-                Sign in
-              </button>
-              <a
-                href="https://agree-2-met.netlify.app/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="rounded-lg border border-slate-200 text-slate-600 px-5 py-2.5 text-sm"
-              >
-                Explore separate synthetic demo
-              </a>
-            </div>
-            <p className="text-xs text-slate-500">
-              Note: Agreement execution, signing, reminders, AI assistant, and PDF generation are not part of Public Beta v1.0.
-            </p>
-          </div>
+        {view === 'vault' && (
+          <BetaVaultView
+            user={user!}
+            usage={usage}
+            documents={documents}
+            loading={vaultLoading}
+            busy={busy}
+            onRefresh={() => void loadVault()}
+            onUpload={(file) => void handleUploadFile(file)}
+            onDownload={(docId) => void handleDownload(docId)}
+            onDelete={handleDelete}
+          />
         )}
 
-        {view === 'login' && (
-          <div className="max-w-md mx-auto bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-4">
-            <h2 className="text-xl font-semibold">Sign in</h2>
-            <form onSubmit={handleLogin} className="space-y-3">
-              <input
-                type="email"
-                required
-                placeholder="Email address"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-              <input
-                type="password"
-                required
-                placeholder="Password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-              <button disabled={busy} className="w-full rounded-lg bg-slate-900 text-white py-2 text-sm font-medium disabled:opacity-50">
-                Sign in
-              </button>
-            </form>
-            {regConfig?.googleOAuthEnabled && (
-              <a
-                href="/api/v1/auth/oauth/google/start"
-                className="block w-full text-center rounded-lg border border-slate-300 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50"
-              >
-                Continue with Google
-              </a>
-            )}
-            <div className="flex justify-between text-xs text-slate-600">
-              <button onClick={() => navigate('forgot', '/forgot-password')}>Forgot password?</button>
-              <button onClick={() => void handleResend()}>Resend verification</button>
-            </div>
-          </div>
+        {view === 'settings' && (
+          <BetaSettingsView
+            user={user!}
+            regConfig={regConfig}
+            identities={identities}
+            sessions={sessions}
+            theme={theme}
+            busy={busy}
+            onSelectTheme={setTheme}
+            onLinkGoogle={() => void handleLinkGoogle()}
+            onUnlinkGoogle={() => void handleUnlinkGoogle()}
+            onSetPassword={handleSetPassword}
+            onRevokeSession={(id) => void handleRevokeSession(id)}
+            onDeleteAccount={handleDeleteAccount}
+          />
         )}
-
-        {view === 'register' && (
-          <div className="max-w-md mx-auto bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-4">
-            <h2 className="text-xl font-semibold">Create account</h2>
-            <form onSubmit={handleRegister} className="space-y-3">
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  required
-                  placeholder="First name"
-                  value={firstName}
-                  onChange={(e) => setFirstName(e.target.value)}
-                  className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-                <input
-                  required
-                  placeholder="Last name"
-                  value={lastName}
-                  onChange={(e) => setLastName(e.target.value)}
-                  className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <input
-                type="email"
-                required
-                placeholder="Email address"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-              <input
-                type="password"
-                required
-                minLength={12}
-                placeholder="Password (min 12 chars)"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-              <button disabled={busy} className="w-full rounded-lg bg-slate-900 text-white py-2 text-sm font-medium disabled:opacity-50">
-                Create account
-              </button>
-            </form>
-            {regConfig?.googleOAuthEnabled && (
-              <a
-                href="/api/v1/auth/oauth/google/start"
-                className="block w-full text-center rounded-lg border border-slate-300 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50"
-              >
-                Sign up with Google
-              </a>
-            )}
-          </div>
-        )}
-
-        {view === 'verify' && (
-          <div className="max-w-md mx-auto bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-4">
-            <h2 className="text-xl font-semibold">Email verification</h2>
-            <p className="text-sm text-slate-600">{busy ? 'Verifying token…' : 'Complete verification to access your vault.'}</p>
-            <button onClick={() => navigate('login', '/login')} className="rounded-lg bg-slate-900 text-white px-4 py-2 text-sm">
-              Go to Sign in
-            </button>
-          </div>
-        )}
-
-        {view === 'forgot' && (
-          <div className="max-w-md mx-auto bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-4">
-            <h2 className="text-xl font-semibold">Reset password</h2>
-            <form onSubmit={handleForgot} className="space-y-3">
-              <input
-                type="email"
-                required
-                placeholder="Email address"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-              <button disabled={busy} className="w-full rounded-lg bg-slate-900 text-white py-2 text-sm font-medium">
-                Send reset link
-              </button>
-            </form>
-          </div>
-        )}
-
-        {view === 'reset' && (
-          <div className="max-w-md mx-auto bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-4">
-            <h2 className="text-xl font-semibold">Choose a new password</h2>
-            <form onSubmit={handleReset} className="space-y-3">
-              <input
-                type="password"
-                required
-                minLength={12}
-                placeholder="New password (min 12 chars)"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-              <button disabled={busy} className="w-full rounded-lg bg-slate-900 text-white py-2 text-sm font-medium">
-                Save new password
-              </button>
-            </form>
-          </div>
-        )}
-
-        {view === 'app' && user && (
-          <div className="space-y-6">
-            {!user.isEmailVerified ? (
-              <div className="bg-amber-50 border border-amber-200 rounded-xl p-6 text-amber-900 space-y-2">
-                <h2 className="font-semibold">Verify your email to unlock uploads</h2>
-                <p className="text-sm">Check your inbox for the verification link sent to {user.email}.</p>
-              </div>
-            ) : (
-              <>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                  <div className="bg-white border border-slate-200 rounded-xl p-4">
-                    <p className="text-xs text-slate-500">Documents</p>
-                    <p className="text-2xl font-semibold">{usage?.documentCount ?? 0}</p>
-                  </div>
-                  <div className="bg-white border border-slate-200 rounded-xl p-4">
-                    <p className="text-xs text-slate-500">Pending scan</p>
-                    <p className="text-2xl font-semibold text-amber-700">{usage?.pendingScanCount ?? 0}</p>
-                  </div>
-                  <div className="bg-white border border-slate-200 rounded-xl p-4">
-                    <p className="text-xs text-slate-500">Clean</p>
-                    <p className="text-2xl font-semibold text-emerald-700">{usage?.cleanCount ?? 0}</p>
-                  </div>
-                  <div className="bg-white border border-slate-200 rounded-xl p-4">
-                    <p className="text-xs text-slate-500">Storage used</p>
-                    <p className="text-lg font-semibold">
-                      {formatBytes(usage?.usedBytes ?? 0)} / {formatBytes(usage?.quotaBytes ?? 26214400)}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <h2 className="text-lg font-semibold">Personal Document Vault</h2>
-                      <p className="text-xs text-slate-500">
-                        Max {formatBytes(usage?.maxUploadBytes ?? 10485760)} per file. Unscanned files remain quarantined and cannot be downloaded.
-                      </p>
-                    </div>
-                    <label className="cursor-pointer rounded-lg bg-slate-900 text-white px-4 py-2 text-sm font-medium">
-                      {busy ? 'Uploading…' : 'Upload document'}
-                      <input type="file" className="hidden" disabled={busy} onChange={(e) => void handleUpload(e)} />
-                    </label>
-                  </div>
-
-                  {documents.length === 0 ? (
-                    <div className="border border-dashed border-slate-300 rounded-xl p-10 text-center text-sm text-slate-500">
-                      Your personal workspace is empty. Upload your first document above.
-                    </div>
-                  ) : (
-                    <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl">
-                      {documents.map((doc) => (
-                        <div key={doc.id} className="p-4 flex flex-wrap items-center justify-between gap-3">
-                          <div className="space-y-1 min-w-0">
-                            <p className="font-medium text-sm text-slate-900 truncate">{doc.sanitizedFilename}</p>
-                            <p className="text-xs text-slate-500 font-mono truncate">
-                              {formatBytes(doc.fileSizeBytes)} · SHA-256: {doc.sha256.slice(0, 16)}…
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <span className={`text-xs px-2.5 py-1 rounded-full border ${scanBadgeClass(doc.scanStatus)}`}>
-                              {scanLabel(doc.scanStatus)}
-                            </span>
-                            {doc.scanStatus === 'CLEAN' && (
-                              <button
-                                onClick={() => void handleDownload(doc.id)}
-                                className="rounded-lg border border-slate-300 px-3 py-1 text-xs font-medium"
-                              >
-                                Download
-                              </button>
-                            )}
-                            <button
-                              onClick={() => void handleDelete(doc.id)}
-                              className="rounded-lg border border-rose-200 text-rose-700 px-3 py-1 text-xs"
-                            >
-                              Delete
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </>
-            )}
-          </div>
-        )}
-
-        {view === 'settings' && user && (
-          <div className="max-w-2xl space-y-6">
-            <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-3">
-              <h2 className="text-lg font-semibold">Linked Sign-in Methods</h2>
-              <p className="text-sm text-slate-600">Account: {user.email}</p>
-              <div className="text-sm space-y-1">
-                <p>Local password: {identities?.hasPassword ? 'Configured' : 'Not set'}</p>
-                <p>
-                  Google:{' '}
-                  {identities?.identities.some((i) => i.provider === 'GOOGLE')
-                    ? `Linked (${identities.identities.find((i) => i.provider === 'GOOGLE')?.providerEmail})`
-                    : 'Not linked'}
-                </p>
-              </div>
-              <div className="flex gap-2">
-                {regConfig?.googleOAuthEnabled &&
-                  !identities?.identities.some((i) => i.provider === 'GOOGLE') && (
-                    <button onClick={() => void handleLinkGoogle()} className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm">
-                      Link Google account
-                    </button>
-                  )}
-                {identities?.identities.some((i) => i.provider === 'GOOGLE') && identities.hasPassword && (
-                  <button onClick={() => void handleUnlinkGoogle()} className="rounded-lg border border-rose-200 text-rose-700 px-3 py-1.5 text-sm">
-                    Unlink Google
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-3">
-              <h2 className="text-lg font-semibold">{identities?.hasPassword ? 'Change password' : 'Set local password'}</h2>
-              <form onSubmit={handleSetPassword} className="space-y-2 max-w-sm">
-                {identities?.hasPassword && (
-                  <input
-                    type="password"
-                    required
-                    placeholder="Current password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                )}
-                <input
-                  type="password"
-                  required
-                  minLength={12}
-                  placeholder="New password (min 12 chars)"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-                <button disabled={busy} className="rounded-lg bg-slate-900 text-white px-4 py-2 text-sm">
-                  Save password
-                </button>
-              </form>
-            </div>
-
-            <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-3">
-              <h2 className="text-lg font-semibold">Active Sessions</h2>
-              {sessions.length === 0 ? (
-                <p className="text-sm text-slate-500">No active sessions returned.</p>
-              ) : (
-                <div className="divide-y divide-slate-200">
-                  {sessions.map((s) => (
-                    <div key={s.id} className="py-2 flex items-center justify-between text-xs gap-3">
-                      <span className="truncate text-slate-600">{s.userAgent || 'Unknown device'} ({s.ipAddress || 'n/a'})</span>
-                      <button onClick={() => void handleRevokeSession(s.id)} className="text-rose-700 shrink-0">
-                        Revoke
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="bg-white border border-rose-200 rounded-xl p-6 space-y-3">
-              <h2 className="text-lg font-semibold text-rose-800">Delete Account</h2>
-              <form onSubmit={handleDeleteAccount} className="space-y-2 max-w-sm">
-                {identities?.hasPassword && (
-                  <input
-                    type="password"
-                    required
-                    placeholder="Confirm current password"
-                    value={deletePassword}
-                    onChange={(e) => setDeletePassword(e.target.value)}
-                    className="w-full rounded-lg border border-rose-300 px-3 py-2 text-sm"
-                  />
-                )}
-                <button disabled={busy} className="rounded-lg bg-rose-700 text-white px-4 py-2 text-sm">
-                  Permanently delete account
-                </button>
-              </form>
-            </div>
-          </div>
-        )}
-      </main>
-    </div>
+      </div>
+    </BetaWorkspaceShell>
   );
 }

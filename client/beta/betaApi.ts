@@ -17,7 +17,7 @@ export class BetaApiError extends Error {
 
 function readCsrfCookie(): string {
   const match = document.cookie.match(/(?:^|;\s*)csrf_token=([^;]+)/);
-  return match ? decodeURIComponent(match[1]) : '';
+  return match?.[1] ? decodeURIComponent(match[1]) : '';
 }
 
 export async function betaFetch<T>(
@@ -55,16 +55,16 @@ export async function betaFetch<T>(
   }
 
   if (!res.ok) {
-    const errObj = payload?.error;
+    const errObj = payload?.['error'];
     const message =
       (typeof errObj?.message === 'string' && errObj.message) ||
-      (typeof payload?.message === 'string' && payload.message) ||
+      (typeof payload?.['message'] === 'string' && payload['message']) ||
       `Request failed (HTTP ${res.status}).`;
     const code = (typeof errObj?.code === 'string' && errObj.code) || `HTTP_${res.status}`;
     throw new BetaApiError(message, res.status, code);
   }
 
-  return (payload?.data ?? payload) as T;
+  return (payload?.['data'] ?? payload) as T;
 }
 
 export interface BetaUser {
