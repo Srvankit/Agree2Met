@@ -31,8 +31,13 @@ describe('Netlify Marketing Gateway', () => {
       expect(link).toHaveAttribute('href', 'https://agree2met.onrender.com/login');
     }
 
-    expect(screen.getByText(/available now in public beta v1\.0/i)).toBeInTheDocument();
-    expect(screen.getByText(/planned for upcoming releases/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /available now in public beta v2\.0/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^current beta limitations$/i })).toBeInTheDocument();
+    expect(screen.queryByText(/public beta v1\.0/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/planned for upcoming releases/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/multi-party review & consent-first electronic signing/i)).toBeInTheDocument();
+    expect(screen.getByText(/personal document vault preserved from v1\.0/i)).toBeInTheDocument();
+    expect(screen.getByText(/winansi character set/i)).toBeInTheDocument();
     expect(fetchSpy).not.toHaveBeenCalled();
 
     // Theme toggle works cleanly

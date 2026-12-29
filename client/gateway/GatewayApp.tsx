@@ -101,21 +101,27 @@ const SOLUTIONS_ITEMS = [
 ] as const;
 
 const LIVE_IN_BETA = [
-  'Real email & password registration with email verification',
+  'Real email & password authentication with verification, password reset & session revocation',
   'Google OAuth 2.0 sign-in & authenticated account linking',
-  'Forgot / reset password with full session revocation',
-  'Private encrypted document vault (PDF, DOCX, XLSX, TXT, PNG, JPEG)',
-  'SHA-256 checksums & fail-closed ClamAV malware quarantine',
-  'Active session inspection, revocation & full account deletion',
+  'Agreement creation, drafting wizard & full lifecycle management',
+  'Agreement version history, diffs & SHA-256 tamper-evident audit trails',
+  'Multi-party review & consent-first electronic signing',
+  'Draft & executed PDF generation with completion certificates',
+  'Personal document vault preserved from v1.0 with SHA-256 checksums',
+  'Agreement attachments behind private storage & short-lived signed URLs',
+  'Categories & reusable starter clauses library',
+  'Team management, organization invitations & role-based permissions',
+  'Workspace dashboard & live agreement analytics',
+  'Deadlines calendar, reminders & in-app notifications',
 ] as const;
 
-const COMING_LATER = [
-  'Guided agreement drafting wizard & clause library',
-  'Multi-party review & consent-first electronic signing',
-  'Generated draft & executed PDF bundles',
-  'Automated expiration tracking & email reminders',
-  'Team roles, organization invitations & analytics',
-  'Optional admin-controlled AI agreement assistant',
+const BETA_LIMITATIONS = [
+  'AI Assistant is disabled by default until configured by the server operator and explicitly enabled by an organization admin.',
+  'Uploaded vault files and agreement attachments remain quarantined (non-downloadable) until malware scanning completes.',
+  'Background reminder dispatch, email retries, and recovery sweeps depend on scheduled or manual processing rather than 24/7 workers.',
+  'PDF generation currently supports the WinAnsi character set (including €, £, ¥, em-dashes, smart quotes & Latin-1); unsupported glyphs are rejected rather than silently altered.',
+  'Public beta enrollment is limited and may be paused temporarily during live checks or capacity limits.',
+  'The templates library provides categories and reusable starter clauses only — no separate full-document template store.',
 ] as const;
 
 function BetaAvailabilitySection() {
@@ -128,16 +134,16 @@ function BetaAvailabilitySection() {
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 space-y-10">
         <SectionHeading
           id="availability-heading"
-          eyebrow="Public Beta v1.0"
-          title="Honest roadmap: what’s live today vs. coming next."
-          description="Your real Agree2Met account runs on our dedicated application service with zero synthetic workspace data."
+          eyebrow="Public Beta v2.0"
+          title="What’s live today — and current beta limitations."
+          description="Your real Agree2Met workspace runs on our dedicated application service with zero synthetic data and transparent operational disclosures."
         />
 
         <div className="grid gap-5 md:grid-cols-2">
           <article className="rounded-xl border border-[color-mix(in_oklch,var(--success),transparent_70%)] bg-surface p-6 shadow-[var(--shadow-xs)] space-y-4">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-[16px] font-semibold text-foreground">
-                Available now in Public Beta v1.0
+                Available now in Public Beta v2.0
               </h3>
               <span className="inline-flex items-center gap-1 rounded-full border border-[color-mix(in_oklch,var(--success),transparent_72%)] bg-[var(--success-bg)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--success)]">
                 Live
@@ -159,14 +165,14 @@ function BetaAvailabilitySection() {
           <article className="rounded-xl border border-border bg-surface p-6 shadow-[var(--shadow-xs)] space-y-4">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-[16px] font-semibold text-foreground">
-                Planned for upcoming releases
+                Current beta limitations
               </h3>
               <span className="inline-flex items-center gap-1 rounded-full border border-border bg-subtle px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
-                Coming later
+                Disclosed
               </span>
             </div>
             <ul className="m-0 list-none space-y-2.5 p-0 text-[13px] text-muted-foreground">
-              {COMING_LATER.map((item) => (
+              {BETA_LIMITATIONS.map((item) => (
                 <li key={item} className="flex items-start gap-2.5">
                   <Clock3 className="mt-0.5 h-4 w-4 shrink-0 opacity-75" aria-hidden="true" />
                   <span>{item}</span>
@@ -177,8 +183,8 @@ function BetaAvailabilitySection() {
         </div>
 
         <p className="text-center text-xs text-muted-foreground">
-          Free during Public Beta v1.0. No payment card required. Enrollment may be paused briefly
-          during capacity checks.
+          Free during Public Beta v2.0. No payment card required. Enrollment is capped and may be
+          paused briefly during live testing or capacity checks.
         </p>
       </div>
     </section>
@@ -463,8 +469,9 @@ export function GatewayApp() {
               <BrandLogo variant="horizontal" size="md" decorative />
             </a>
             <p className="max-w-sm text-[13px] leading-relaxed text-muted-foreground">
-              Agree2Met · Public Beta v1.0 — private verified document storage today, expanding
-              into structured agreement workflows, review, and signing.
+              Agree2Met · Public Beta v2.0 — structured agreement drafting, version history,
+              multi-party signing, PDF completion certificates, and private verified document
+              storage.
             </p>
             <p className="max-w-sm text-xs leading-relaxed text-muted-foreground">
               Agree2Met does not provide legal advice. Consult qualified counsel for legal validity
@@ -479,12 +486,12 @@ export function GatewayApp() {
             <ul className="m-0 list-none space-y-2 p-0 text-[13px] text-muted-foreground">
               <li>
                 <a href="/#availability" className="transition-colors hover:text-foreground">
-                  Public Beta scope
+                  Public Beta v2.0 scope
                 </a>
               </li>
               <li>
                 <a href="/#features" className="transition-colors hover:text-foreground">
-                  Roadmap features
+                  Features
                 </a>
               </li>
               <li>
@@ -558,7 +565,7 @@ export function GatewayApp() {
 
         <div className="mt-12 flex flex-col gap-3 border-t border-border pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
           <p>© {new Date().getFullYear()} Agree2Met. All rights reserved.</p>
-          <p className="font-mono text-[11px]">Agree2Met · Public Beta v1.0</p>
+          <p className="font-mono text-[11px]">Agree2Met · Public Beta v2.0</p>
         </div>
       </div>
     </footer>
@@ -584,8 +591,8 @@ export function GatewayApp() {
             <div className="space-y-4 rounded-xl border border-border bg-surface p-6 text-[15px] leading-[1.75] text-muted-foreground sm:p-8">
               <p>
                 {page === 'terms'
-                  ? 'Agree2Met is currently offered as Public Beta v1.0 with real accounts and private document storage. Agreement execution and signing workflows are planned for later releases. Consult qualified counsel for legal requirements in your jurisdiction.'
-                  : 'Real Public Beta accounts authenticate directly on our application domain using HttpOnly session cookies, CSRF protection, and Google OAuth 2.0/OIDC. Uploaded documents are stored privately behind SHA-256 verification and fail-closed malware quarantine. This marketing site collects no passwords and stores no user documents.'}
+                  ? 'Agree2Met is offered as Public Beta v2.0 with real accounts, agreement lifecycle workflows, basic multi-party electronic signing, PDF completion certificates, and private document storage. Enrollment is limited and features operate with disclosed beta constraints (including fail-closed malware quarantine and WinAnsi PDF character support). Legal validity depends on jurisdiction and document type — consult qualified counsel.'
+                  : 'Real Public Beta v2.0 accounts authenticate directly on our application domain using HttpOnly session cookies, CSRF protection, and Google OAuth 2.0/OIDC. Agreement PDFs, attachments, and personal vault documents are stored privately behind SHA-256 verification and fail-closed malware quarantine. AI Assistant processing is disabled unless explicitly configured and enabled. This marketing site collects no passwords and stores no user documents.'}
               </p>
             </div>
           </div>
@@ -673,7 +680,7 @@ export function GatewayApp() {
             <div className="mx-auto mb-14 max-w-3xl space-y-6 text-center sm:mb-16">
               <div className="inline-flex items-center gap-2 rounded-full border border-border bg-surface/90 px-3 py-1 font-mono text-[11px] font-normal text-muted-foreground shadow-[var(--shadow-xs)]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[var(--primary)]" aria-hidden="true" />
-                Agree2Met · Public Beta v1.0 · Private workspace now open
+                Agree2Met · Public Beta v2.0 · Full workspace now live
               </div>
 
               <h1
@@ -684,8 +691,9 @@ export function GatewayApp() {
               </h1>
 
               <p className="text-pretty mx-auto max-w-2xl text-[16px] leading-[1.6] text-muted-foreground sm:text-[18px]">
-                Start today with real accounts, Google sign-in, and a private quarantined document
-                vault — built toward full multi-party drafting, signing, and SHA-256 audit records.
+                Draft agreements with starter clauses, track version history, collect consent-first
+                multi-party signatures, generate PDF completion certificates, and manage your
+                private document vault in one workspace.
               </p>
 
               <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
@@ -703,7 +711,7 @@ export function GatewayApp() {
               <p className="text-xs text-muted-foreground">
                 Illustrative interface preview below ·{' '}
                 <a href="#availability" className="font-medium text-primary hover:underline">
-                  See what’s live in Public Beta v1.0
+                  See what’s live &amp; beta limitations in v2.0
                 </a>
               </p>
             </div>
@@ -740,14 +748,15 @@ export function GatewayApp() {
               />
               <div className="relative mx-auto max-w-2xl space-y-5">
                 <p className="font-mono text-[11px] uppercase tracking-[0.1em] text-[var(--primary)]">
-                  Agree2Met · Public Beta v1.0
+                  Agree2Met · Public Beta v2.0
                 </p>
                 <h2 className="text-balance text-[28px] font-semibold leading-[1.12] tracking-[-0.03em] text-foreground sm:text-[38px]">
                   Create your private Agree2Met workspace today.
                 </h2>
                 <p className="text-[15px] leading-relaxed text-muted-foreground">
-                  Free during Public Beta. Real email/password or Google sign-in, encrypted storage,
-                  and fail-closed malware scanning — zero mock data.
+                  Free during limited Public Beta. Real email/password or Google sign-in, full
+                  agreement lifecycle, multi-party signing, PDF completion certificates, and
+                  fail-closed document quarantine — zero mock data.
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                   <Button asChild size="lg">

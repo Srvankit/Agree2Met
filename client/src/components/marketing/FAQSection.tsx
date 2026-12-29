@@ -17,11 +17,19 @@ const FAQS = [
   },
   {
     q: 'Can we export agreements and audit trails?',
-    a: 'Yes. Workspaces support generated draft PDFs, executed PDFs with signing evidence, CSV analytics exports, and private document attachments stored behind short-lived signed URLs.',
+    a: 'Yes. Workspaces support generated draft PDFs, executed PDFs with completion certificates and signing evidence, CSV analytics exports, and private document attachments stored behind short-lived signed URLs. PDF generation currently supports the WinAnsi character set (including €, £, ¥, em-dashes, smart quotes, and Latin-1); unsupported characters are rejected rather than silently altered.',
+  },
+  {
+    q: 'Why do uploaded documents show as pending scan?',
+    a: 'Both personal vault files and agreement attachments remain quarantined and non-downloadable until malware scanning completes. This fail-closed safeguard ensures unscanned files are never served for download.',
   },
   {
     q: 'Is the AI assistant enabled by default?',
-    a: 'No. The AI assistant is optional and only active when configured by the server operator and explicitly enabled by an organization owner or administrator. Contact details are redacted prior to processing.',
+    a: 'No. The AI assistant is disabled by default until configured by the server operator and explicitly enabled by an organization owner or administrator. Contact details are redacted prior to processing.',
+  },
+  {
+    q: 'How are email reminders and background recovery processed?',
+    a: 'In-app deadlines, reminders, and notifications update immediately inside the workspace. During Public Beta, scheduled email reminder dispatch and recovery sweeps run via bounded scheduled or manual operator processing rather than continuous 24/7 background workers.',
   },
   {
     q: 'How do team roles and collaboration work?',
@@ -33,7 +41,7 @@ const FAQS = [
   },
   {
     q: 'How do I get started?',
-    a: 'Create an account (when registration is open or with an invitation link), verify your email address, and launch your first agreement draft from the guided builder.',
+    a: 'Public beta enrollment is limited and may be paused during live checks. When open (or with an invitation), create an account with email/password or Google sign-in, verify your email address, and launch your first agreement draft from the guided builder.',
   },
 ] as const;
 
