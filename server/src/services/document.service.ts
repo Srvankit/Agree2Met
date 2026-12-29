@@ -118,7 +118,22 @@ export class DocumentService {
         return { document: this.formatDoc(existingDoc), isReplay: true, status: 200 };
       }
       if (existingDoc.status === 'PENDING' || existingDoc.status === 'PROCESSING') {
-        return { document: this.formatDoc(existingDoc), isReplay: false, status: 202 };
+        const staleThresholdMs = 2 * 60 * 1000;
+        const isStaleInline =
+          Date.now() - new Date(existingDoc.createdAt).getTime() >= staleThresholdMs;
+        if (!isStaleInline) {
+          return { document: this.formatDoc(existingDoc), isReplay: false, status: 202 };
+        }
+        // Reset interrupted in-process job so it can be cleanly regenerated below.
+        await prisma.agreementDocument.update({
+          where: { id: existingDoc.id },
+          data: {
+            status: 'FAILED',
+            errorCode: 'PDF_INTERRUPTED',
+            errorMessage: 'Previous PDF generation was interrupted and reset for retry.',
+          },
+        });
+        existingDoc.status = 'FAILED';
       }
       // If FAILED, we reset to PENDING and re-enqueue below
     }
@@ -133,6 +148,7 @@ export class DocumentService {
           errorCode: null,
           errorMessage: null,
           requestedBy: userId,
+          createdAt: new Date(),
         },
       });
     } else {
@@ -168,6 +184,9 @@ export class DocumentService {
         },
       );
     } catch (queueErr) {
+      if (queueErr instanceof AppError && queueErr.code === 'PDF_UNSUPPORTED_CHARACTERS') {
+        throw queueErr;
+      }
       logger.error({ err: queueErr, documentId: docRecord.id }, 'Failed to enqueue PDF generation job');
       await prisma.agreementDocument
         .update({
@@ -208,6 +227,39 @@ export class DocumentService {
     }
 
     return { document: formatted, isReplay: false, status: 202 };
+  }
+
+  /**
+   * Marks interrupted in-process PENDING/PROCESSING PDF rows older than staleAfterMs as FAILED
+   * so users or retries can cleanly regenerate them after a container restart or crash.
+   */
+  public async recoverStalePdfJobs(staleAfterMs: number = 2 * 60 * 1000): Promise<{
+    recoveredCount: number;
+    documentIds: string[];
+  }> {
+    const safeMs = Math.max(staleAfterMs, 10_000);
+    const cutoff = new Date(Date.now() - safeMs);
+    const stale = await prisma.agreementDocument.findMany({
+      where: {
+        status: { in: ['PENDING', 'PROCESSING'] },
+        createdAt: { lte: cutoff },
+      },
+      select: { id: true },
+      take: 50,
+    });
+    if (stale.length === 0) {
+      return { recoveredCount: 0, documentIds: [] };
+    }
+    const ids = stale.map((s) => s.id);
+    await prisma.agreementDocument.updateMany({
+      where: { id: { in: ids }, status: { in: ['PENDING', 'PROCESSING'] } },
+      data: {
+        status: 'FAILED',
+        errorCode: 'PDF_INTERRUPTED',
+        errorMessage: 'Previous PDF generation was interrupted before completion. Please retry.',
+      },
+    });
+    return { recoveredCount: ids.length, documentIds: ids };
   }
 
   /**

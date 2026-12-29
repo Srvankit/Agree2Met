@@ -731,7 +731,7 @@ export class AttachmentService {
       throw new NotFoundError('Attachment not found.');
     }
 
-    if (attachment.scanStatus !== 'CLEAN' && attachment.scanStatus !== 'SKIPPED') {
+    if (env.BETA_PROFILE ? attachment.scanStatus !== 'CLEAN' : attachment.scanStatus !== 'CLEAN' && attachment.scanStatus !== 'SKIPPED') {
       throw new ForbiddenError('Attachment is quarantined and cannot be downloaded.');
     }
 
@@ -802,7 +802,7 @@ export class AttachmentService {
       throw new NotFoundError('Attachment not found.');
     }
 
-    if (attachment.scanStatus !== 'CLEAN' && attachment.scanStatus !== 'SKIPPED') {
+    if (env.BETA_PROFILE ? attachment.scanStatus !== 'CLEAN' : attachment.scanStatus !== 'CLEAN' && attachment.scanStatus !== 'SKIPPED') {
       throw new ForbiddenError('Attachment is quarantined and unavailable.');
     }
 
@@ -1136,20 +1136,25 @@ export class AttachmentService {
     if (!row || row.deletedAt !== null) {
       throw new NotFoundError('Attachment not found.');
     }
+    if (row.scanStatus !== 'PENDING_SCAN') {
+      throw new AppError('Attachment is no longer pending scan.', 409, 'SCAN_ALREADY_FINALIZED');
+    }
 
     if (payload.status === 'CLEAN') {
-      if (payload.sha256 && payload.sha256.toLowerCase() !== row.sha256.toLowerCase()) {
-        throw new AppError('SHA-256 mismatch during scan promotion.', 409, 'HASH_MISMATCH');
+      if (!payload.sha256 || payload.sha256.toLowerCase() !== row.sha256.toLowerCase()) {
+        throw new AppError('SHA-256 verification failed during scan promotion.', 409, 'HASH_MISMATCH');
       }
       const expectedClean = row.storageKey.startsWith('quarantine/')
         ? row.storageKey.slice('quarantine/'.length)
         : row.storageKey;
-      const nextKey = payload.cleanKey && payload.cleanKey === expectedClean ? expectedClean : expectedClean;
+      if (payload.cleanKey && payload.cleanKey !== expectedClean) {
+        throw new AppError('Clean storage key does not match server expectation.', 400, 'INVALID_CLEAN_KEY');
+      }
 
       const updated = await prisma.agreementAttachment.update({
         where: { id: row.id },
         data: {
-          storageKey: nextKey,
+          storageKey: expectedClean,
           scanStatus: 'CLEAN',
           scannedAt: new Date(),
         },

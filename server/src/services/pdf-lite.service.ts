@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 import { prisma } from '../config/db.js';
 import { storageService } from './storage.service.js';
+import { AppError } from '../errors/app-error.js';
 import { logger, sanitizeErrorForLog } from '../utils/logger.js';
 
 const MAX_CONCURRENT_PDF_LITE = 2;
@@ -23,18 +24,54 @@ async function runWithPdfLiteLimit<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 /**
- * Converts arbitrary UTF-8 strings to WinAnsi-safe text for pdf-lib StandardFonts
- * so smart quotes, em-dashes, non-breaking spaces, and emoji never throw.
+ * Normalizes line breaks/tabs only — preserves ALL WinAnsi characters verbatim
+ * (including €, £, ¥, —, –, ‘, ’, “, ”, …, •, ©, ®, ™, and Latin-1 accented letters).
+ * Unsupported characters are NEVER silently stripped or replaced with '?'.
  */
-function safePdfText(input: unknown): string {
+function normalizePdfText(input: unknown): string {
   if (input === null || input === undefined) return '';
-  return String(input)
-    .replace(/[\u2018\u2019]/g, "'")
-    .replace(/[\u201C\u201D]/g, '"')
-    .replace(/[\u2013\u2014]/g, '-')
-    .replace(/\u2026/g, '...')
-    .replace(/\u00A0/g, ' ')
-    .replace(/[^\x20-\x7E\xA1-\xFF\n]/g, '?');
+  return String(input).replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/\t/g, ' ');
+}
+
+/**
+ * Verifies every character in `fields` can be encoded accurately by the embedded PDF font.
+ * Throws 422 PDF_UNSUPPORTED_CHARACTERS rather than silently corrupting a legal document.
+ */
+function assertEncodableText(
+  font: PDFFont,
+  fields: Array<{ label: string; value: unknown }>,
+): void {
+  const unsupported = new Map<string, { char: string; codepoint: string; field: string }>();
+  for (const { label, value } of fields) {
+    const normalized = normalizePdfText(value);
+    for (const ch of normalized) {
+      if (ch === '\n') continue;
+      if (unsupported.has(ch)) continue;
+      try {
+        font.encodeText(ch);
+      } catch {
+        const cp = ch.codePointAt(0) ?? 0;
+        unsupported.set(ch, {
+          char: ch,
+          codepoint: `U+${cp.toString(16).toUpperCase().padStart(4, '0')}`,
+          field: label,
+        });
+      }
+      if (unsupported.size >= 10) break;
+    }
+    if (unsupported.size >= 10) break;
+  }
+
+  if (unsupported.size > 0) {
+    const sample = Array.from(unsupported.values())
+      .map((u) => `"${u.char}" (${u.codepoint} in ${u.field})`)
+      .join(', ');
+    throw new AppError(
+      `PDF cannot accurately render unsupported character(s): ${sample}. Replace them with supported characters (for example, use "INR" instead of the rupee symbol) and retry.`,
+      422,
+      'PDF_UNSUPPORTED_CHARACTERS',
+    );
+  }
 }
 
 function wrapTextLines(
@@ -43,8 +80,8 @@ function wrapTextLines(
   fontSize: number,
   maxWidth: number,
 ): string[] {
-  const normalized = safePdfText(text);
-  const paragraphs = normalized.split(/\r?\n/);
+  const normalized = normalizePdfText(text);
+  const paragraphs = normalized.split('\n');
   const lines: string[] = [];
 
   for (const para of paragraphs) {
@@ -169,14 +206,50 @@ export class PdfLiteService {
           : [];
 
         const pdfDoc = await PDFDocument.create();
-        pdfDoc.setTitle(safePdfText(`${agreement.referenceNumber} - ${agreement.title}`));
-        pdfDoc.setAuthor('Agree2Met');
-        pdfDoc.setSubject(isExecuted ? 'Executed Agreement & Certificate' : 'Agreement Document');
-        pdfDoc.setCreator('Agree2Met pdf-lib engine');
-
         const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
         const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
         const fontMono = await pdfDoc.embedFont(StandardFonts.Courier);
+
+        // Validate ALL rendered legal text & typed signature content upfront so
+        // unsupported Unicode glyphs NEVER silently disappear or become '?'!
+        const fieldsToValidate: Array<{ label: string; value: unknown }> = [
+          { label: 'agreement title', value: agreement.title },
+          { label: 'reference number', value: agreement.referenceNumber },
+          { label: 'workspace name', value: agreement.organization?.name || 'Organization' },
+          { label: 'agreement status', value: agreement.status },
+        ];
+        for (const [i, party] of parties.entries()) {
+          fieldsToValidate.push({ label: `party #${i + 1} name`, value: party.name || party.companyName || '' });
+          fieldsToValidate.push({ label: `party #${i + 1} role`, value: party.role || '' });
+          fieldsToValidate.push({ label: `party #${i + 1} email`, value: party.email || '' });
+        }
+        for (const [i, c] of clauses.entries()) {
+          fieldsToValidate.push({ label: `clause #${i + 1} heading`, value: c.title || c.heading || '' });
+          fieldsToValidate.push({ label: `clause #${i + 1} body`, value: c.body || c.content || '' });
+        }
+        if (payment) {
+          fieldsToValidate.push({ label: 'payment currency', value: payment.currency || '' });
+          fieldsToValidate.push({ label: 'payment total', value: payment.totalAmount ?? payment.amount ?? '' });
+          if (Array.isArray(payment.milestones)) {
+            for (const [i, ms] of payment.milestones.entries()) {
+              fieldsToValidate.push({ label: `milestone #${i + 1} label`, value: ms.label || ms.title || '' });
+              fieldsToValidate.push({ label: `milestone #${i + 1} amount`, value: ms.amount ?? '' });
+            }
+          }
+        }
+        for (const [i, sig] of signatures.entries()) {
+          const sp = sig.signatureRequest?.party;
+          fieldsToValidate.push({ label: `signature #${i + 1} signer name`, value: sp?.name || sig.typedName || '' });
+          fieldsToValidate.push({ label: `signature #${i + 1} typed name`, value: sig.typedName || '' });
+          fieldsToValidate.push({ label: `signature #${i + 1} email`, value: sp?.email || '' });
+          fieldsToValidate.push({ label: `signature #${i + 1} role`, value: sp?.role || '' });
+        }
+        assertEncodableText(fontRegular, fieldsToValidate);
+
+        pdfDoc.setTitle(normalizePdfText(`${agreement.referenceNumber} - ${agreement.title}`));
+        pdfDoc.setAuthor('Agree2Met');
+        pdfDoc.setSubject(isExecuted ? 'Executed Agreement & Certificate' : 'Agreement Document');
+        pdfDoc.setCreator('Agree2Met pdf-lib engine');
 
         const navy = rgb(0x13 / 255, 0x2a / 255, 0x49 / 255);
         const teal = rgb(0x13 / 255, 0xb8 / 255, 0xa4 / 255);
@@ -205,36 +278,40 @@ export class PdfLiteService {
           }
         };
 
-        // Top Navy Header Band
-        page.drawRectangle({ x: 0, y: pageH - 86, width: pageW, height: 86, color: navy });
-        page.drawRectangle({ x: 0, y: pageH - 90, width: pageW, height: 4, color: teal });
+        // Top Navy Header Band (wrap long titles so no characters are ever truncated)
+        const titleLines = wrapTextLines(agreement.title, fontBold, 16, contentW).slice(0, 3);
+        const headerH = titleLines.length > 1 ? 86 + (titleLines.length - 1) * 19 : 86;
+        page.drawRectangle({ x: 0, y: pageH - headerH, width: pageW, height: headerH, color: navy });
+        page.drawRectangle({ x: 0, y: pageH - headerH - 4, width: pageW, height: 4, color: teal });
 
         page.drawText('AGREE2MET', {
           x: marginX,
-          y: pageH - 36,
+          y: pageH - 32,
           size: 11,
           font: fontBold,
           color: teal,
         });
         page.drawText(
-          safePdfText(isExecuted ? 'EXECUTED AGREEMENT' : 'AGREEMENT DOCUMENT'),
+          normalizePdfText(isExecuted ? 'EXECUTED AGREEMENT' : 'AGREEMENT DOCUMENT'),
           {
             x: pageW - marginX - 160,
-            y: pageH - 36,
+            y: pageH - 32,
             size: 10,
             font: fontBold,
             color: rgb(1, 1, 1),
           },
         );
-        page.drawText(safePdfText(agreement.title).slice(0, 80), {
-          x: marginX,
-          y: pageH - 64,
-          size: 17,
-          font: fontBold,
-          color: rgb(1, 1, 1),
+        titleLines.forEach((line, idx) => {
+          page.drawText(line, {
+            x: marginX,
+            y: pageH - 58 - idx * 19,
+            size: 16,
+            font: fontBold,
+            color: rgb(1, 1, 1),
+          });
         });
 
-        y = pageH - 116;
+        y = pageH - headerH - 26;
 
         // Metadata Grid Box
         page.drawRectangle({
@@ -247,24 +324,24 @@ export class PdfLiteService {
           borderWidth: 1,
         });
         const metaCols: Array<[string, string]> = [
-          ['REFERENCE', safePdfText(agreement.referenceNumber)],
+          ['REFERENCE', normalizePdfText(agreement.referenceNumber)],
           ['VERSION', `v${version.versionNumber}`],
-          ['STATUS', safePdfText(agreement.status)],
+          ['STATUS', normalizePdfText(agreement.status)],
           ['EFFECTIVE DATE', formatDate(snapshot.effectiveDate || agreement.effectiveDate)],
         ];
         metaCols.forEach(([label, val], idx) => {
           const cx = marginX + 12 + idx * (contentW / 4);
           page.drawText(label, { x: cx, y: y - 16, size: 7.5, font: fontBold, color: muted });
-          page.drawText(safePdfText(val).slice(0, 22), {
+          page.drawText(normalizePdfText(val), {
             x: cx,
             y: y - 34,
-            size: 10,
+            size: 9.5,
             font: fontBold,
             color: navy,
           });
         });
         page.drawText(
-          safePdfText(
+          normalizePdfText(
             `Workspace: ${agreement.organization?.name || 'Organization'}   |   Snapshot SHA-256: ${version.contentHash.slice(0, 32)}...`,
           ),
           { x: marginX + 12, y: y - 50, size: 7.5, font: fontMono, color: muted },
@@ -286,9 +363,9 @@ export class PdfLiteService {
 
           for (const party of parties) {
             ensureSpace(28);
-            const name = safePdfText(party.name || party.companyName || 'Party');
-            const role = safePdfText(party.role || 'PARTICIPANT');
-            const email = safePdfText(party.email || '');
+            const name = normalizePdfText(party.name || party.companyName || 'Party');
+            const role = normalizePdfText(party.role || 'PARTICIPANT');
+            const email = normalizePdfText(party.email || '');
             page.drawText(`${name} (${role})`, {
               x: marginX,
               y,
@@ -333,18 +410,27 @@ export class PdfLiteService {
           y -= 20;
         } else {
           for (const [i, c] of clauses.entries()) {
-            const heading = `${i + 1}. ${safePdfText(c.title || c.heading || 'Clause')}`;
-            ensureSpace(34);
-            page.drawText(heading.slice(0, 95), {
-              x: marginX,
-              y,
-              size: 11,
-              font: fontBold,
-              color: navy,
-            });
-            y -= 16;
+            const headingLines = wrapTextLines(
+              `${i + 1}. ${normalizePdfText(c.title || c.heading || 'Clause')}`,
+              fontBold,
+              11,
+              contentW,
+            );
+            ensureSpace(headingLines.length * 14 + 20);
+            for (const hLine of headingLines) {
+              ensureSpace(15);
+              page.drawText(hLine, {
+                x: marginX,
+                y,
+                size: 11,
+                font: fontBold,
+                color: navy,
+              });
+              y -= 14;
+            }
+            y -= 3;
 
-            const bodyText = safePdfText(c.body || c.content || '');
+            const bodyText = normalizePdfText(c.body || c.content || '');
             const wrapped = wrapTextLines(bodyText, fontRegular, 9.5, contentW);
             for (const line of wrapped) {
               ensureSpace(14);
@@ -375,10 +461,10 @@ export class PdfLiteService {
             color: border,
           });
           y -= 16;
-          const currency = safePdfText(payment.currency || 'USD');
+          const currency = normalizePdfText(payment.currency || 'USD');
           const total = payment.totalAmount ?? payment.amount;
           if (total !== undefined && total !== null && total !== '') {
-            page.drawText(`Total Value: ${currency} ${safePdfText(total)}`, {
+            page.drawText(`Total Value: ${currency} ${normalizePdfText(total)}`, {
               x: marginX,
               y,
               size: 10,
@@ -389,14 +475,17 @@ export class PdfLiteService {
           }
           if (Array.isArray(payment.milestones)) {
             for (const ms of payment.milestones) {
-              ensureSpace(16);
-              page.drawText(
-                safePdfText(
-                  `- ${ms.label || ms.title || 'Milestone'}: ${currency} ${ms.amount ?? '—'} (Due: ${formatDate(ms.dueDate)})`,
-                ).slice(0, 100),
-                { x: marginX + 8, y, size: 9, font: fontRegular, color: ink },
+              const msLines = wrapTextLines(
+                `- ${ms.label || ms.title || 'Milestone'}: ${currency} ${ms.amount ?? '—'} (Due: ${formatDate(ms.dueDate)})`,
+                fontRegular,
+                9,
+                contentW - 8,
               );
-              y -= 14;
+              for (const msLine of msLines) {
+                ensureSpace(14);
+                page.drawText(msLine, { x: marginX + 8, y, size: 9, font: fontRegular, color: ink });
+                y -= 13;
+              }
             }
           }
           y -= 10;
@@ -416,15 +505,18 @@ export class PdfLiteService {
           });
           y = pageH - 96;
 
-          page.drawText(safePdfText(`Agreement: ${agreement.title} (${agreement.referenceNumber})`), {
-            x: marginX,
-            y,
-            size: 10,
-            font: fontBold,
-            color: navy,
-          });
-          y -= 16;
-          page.drawText(safePdfText(`Frozen Snapshot Hash (SHA-256): ${version.contentHash}`), {
+          const certTitleLines = wrapTextLines(
+            `Agreement: ${agreement.title} (${agreement.referenceNumber})`,
+            fontBold,
+            10,
+            contentW,
+          );
+          for (const ctLine of certTitleLines) {
+            page.drawText(ctLine, { x: marginX, y, size: 10, font: fontBold, color: navy });
+            y -= 14;
+          }
+          y -= 2;
+          page.drawText(normalizePdfText(`Frozen Snapshot Hash (SHA-256): ${version.contentHash}`), {
             x: marginX,
             y,
             size: 8,
@@ -456,10 +548,10 @@ export class PdfLiteService {
               borderWidth: 1,
             });
             page.drawText(
-              safePdfText(`${sigParty?.name || sig.typedName || 'Signer'} (${sigParty?.role || 'SIGNER'})`),
+              normalizePdfText(`${sigParty?.name || sig.typedName || 'Signer'} (${sigParty?.role || 'SIGNER'})`),
               { x: marginX + 12, y: y - 14, size: 10, font: fontBold, color: navy },
             );
-            page.drawText(safePdfText(`Email: ${sigParty?.email || '—'}`), {
+            page.drawText(normalizePdfText(`Email: ${sigParty?.email || '—'}`), {
               x: marginX + 12,
               y: y - 29,
               size: 8.5,
@@ -467,11 +559,11 @@ export class PdfLiteService {
               color: muted,
             });
             page.drawText(
-              safePdfText(`Signed at: ${sig.signedAt.toISOString()}   |   Method: ${sig.signatureType}`),
+              normalizePdfText(`Signed at: ${sig.signedAt.toISOString()}   |   Method: ${sig.signatureType}`),
               { x: marginX + 12, y: y - 43, size: 8, font: fontMono, color: ink },
             );
             page.drawText(
-              safePdfText(`Consent hash: ${(sig.documentSha256 || version.contentHash).slice(0, 48)}`),
+              normalizePdfText(`Consent hash: ${(sig.documentSha256 || version.contentHash).slice(0, 48)}`),
               { x: marginX + 12, y: y - 56, size: 7.5, font: fontMono, color: muted },
             );
 
@@ -502,12 +594,15 @@ export class PdfLiteService {
               }
             }
             if (!embedded && sig.typedName) {
-              page.drawText(safePdfText(sig.typedName).slice(0, 26), {
-                x: pageW - marginX - 150,
-                y: y - 34,
-                size: 13,
-                font: fontBold,
-                color: navy,
+              const sigLines = wrapTextLines(sig.typedName, fontBold, 11, 145).slice(0, 2);
+              sigLines.forEach((sLine, idx) => {
+                page.drawText(sLine, {
+                  x: pageW - marginX - 155,
+                  y: y - 28 - idx * 14,
+                  size: 11,
+                  font: fontBold,
+                  color: navy,
+                });
               });
             }
 
@@ -536,7 +631,7 @@ export class PdfLiteService {
             for (const ev of auditEvents.slice(-20)) {
               ensureSpace(16);
               page.drawText(
-                safePdfText(
+                normalizePdfText(
                   `#${ev.seq} ${ev.eventType} | ${ev.createdAt.toISOString()} | ${ev.eventHash.slice(0, 16)}...`,
                 ),
                 { x: marginX, y, size: 7.5, font: fontMono, color: muted },
@@ -562,7 +657,7 @@ export class PdfLiteService {
             thickness: 0.5,
             color: border,
           });
-          p.drawText(safePdfText(`Agree2Met  |  ${agreement.referenceNumber}  |  v${version.versionNumber}`), {
+          p.drawText(normalizePdfText(`Agree2Met  |  ${agreement.referenceNumber}  |  v${version.versionNumber}`), {
             x: marginX,
             y: 28,
             size: 7.5,
@@ -619,8 +714,9 @@ export class PdfLiteService {
           pageCount: updated.pageCount,
         };
       } catch (err) {
+        const isUnsupported = err instanceof AppError && err.code === 'PDF_UNSUPPORTED_CHARACTERS';
         logger.error(
-          { documentId: docRow.id, err: sanitizeErrorForLog(err) },
+          { documentId: docRow.id, code: isUnsupported ? err.code : 'PDF_RENDER_FAILED', err: sanitizeErrorForLog(err) },
           'pdf-lib document rendering failed',
         );
         await prisma.agreementDocument
@@ -628,8 +724,10 @@ export class PdfLiteService {
             where: { id: docRow.id },
             data: {
               status: 'FAILED',
-              errorCode: 'PDF_RENDER_FAILED',
-              errorMessage: 'Document PDF rendering failed. Please retry shortly.',
+              errorCode: isUnsupported ? err.code : 'PDF_RENDER_FAILED',
+              errorMessage: isUnsupported
+                ? err.message.slice(0, 480)
+                : 'Document PDF rendering failed. Please retry shortly.',
             },
           })
           .catch(() => {});

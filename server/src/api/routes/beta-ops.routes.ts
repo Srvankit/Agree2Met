@@ -7,6 +7,7 @@ import { attachmentService } from '../../services/attachment.service.js';
 import { securityEmailOutboxService } from '../../services/security-email-outbox.service.js';
 import { reminderService } from '../../services/reminder.service.js';
 import { notificationService } from '../../services/notification.service.js';
+import { documentService } from '../../services/document.service.js';
 import { sendSuccess, sendError } from '../../utils/response.js';
 
 function timingSafeBearerCheck(req: Request, configuredToken: string): boolean {
@@ -126,6 +127,30 @@ betaOpsRouter.post('/notifications/drain-outbox', requireOpsToken, async (_req, 
   try {
     const summary = await notificationService.sweepDueDeferredEmails({ includeRecentPending: true });
     sendSuccess(res, summary, 'Notification delivery outbox swept.');
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Bounded recovery for interrupted in-process PDF renders (PENDING/PROCESSING stuck after restart)
+betaOpsRouter.post('/documents/recover-stale', requireOpsToken, async (req, res, next) => {
+  try {
+    const rawMs = Number(req.body?.staleAfterMs || 120_000);
+    const staleAfterMs = Number.isFinite(rawMs) ? Math.min(Math.max(Math.floor(rawMs), 10_000), 3_600_000) : 120_000;
+    const summary = await documentService.recoverStalePdfJobs(staleAfterMs);
+    sendSuccess(res, summary, 'Stale PDF generation records recovered.');
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Bounded drain for deferred Tigris/S3 object deletions recorded by vault/account cleanup
+betaOpsRouter.post('/storage-deletions/drain', requireOpsToken, async (req, res, next) => {
+  try {
+    const rawLimit = Number(req.body?.limit || 25);
+    const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(Math.floor(rawLimit), 1), 50) : 25;
+    const summary = await vaultService.drainStorageDeletionOutbox(limit);
+    sendSuccess(res, summary, 'Storage deletion outbox processed.');
   } catch (err) {
     next(err);
   }

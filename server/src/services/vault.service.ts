@@ -635,6 +635,69 @@ export class VaultService {
       }
     }
   }
+  /**
+   * Bounded drain for storage_deletion_outbox rows whose S3 deletes failed earlier.
+   * Treats 404/NoSuchKey as already deleted and marks exhausted items FAILED after 10 attempts.
+   */
+  public async drainStorageDeletionOutbox(maxItems = 25): Promise<{
+    processed: number;
+    deleted: number;
+    retried: number;
+    failed: number;
+  }> {
+    const limit = Math.min(Math.max(Math.floor(maxItems), 1), 50);
+    const pending = await prisma.storageDeletionOutbox.findMany({
+      where: { status: 'PENDING', deletedAt: null },
+      orderBy: { createdAt: 'asc' },
+      take: limit,
+    });
+
+    const summary = { processed: 0, deleted: 0, retried: 0, failed: 0 };
+    for (const item of pending) {
+      summary.processed += 1;
+      try {
+        await storageService.deleteObject(item.storageKey);
+        await prisma.storageDeletionOutbox.update({
+          where: { id: item.id },
+          data: {
+            status: 'DELETED',
+            deletedAt: new Date(),
+            attemptCount: { increment: 1 },
+            lastError: null,
+          },
+        });
+        summary.deleted += 1;
+      } catch (err: any) {
+        const isMissing = err?.name === 'NoSuchKey' || err?.$metadata?.httpStatusCode === 404;
+        if (isMissing) {
+          await prisma.storageDeletionOutbox.update({
+            where: { id: item.id },
+            data: {
+              status: 'DELETED',
+              deletedAt: new Date(),
+              attemptCount: { increment: 1 },
+              lastError: null,
+            },
+          });
+          summary.deleted += 1;
+        } else {
+          const nextAttempt = item.attemptCount + 1;
+          const terminal = nextAttempt >= 10;
+          await prisma.storageDeletionOutbox.update({
+            where: { id: item.id },
+            data: {
+              status: terminal ? 'FAILED' : 'PENDING',
+              attemptCount: nextAttempt,
+              lastError: String(err instanceof Error ? err.message : 'delete_failed').slice(0, 190),
+            },
+          });
+          if (terminal) summary.failed += 1;
+          else summary.retried += 1;
+        }
+      }
+    }
+    return summary;
+  }
 }
 
 export const vaultService = new VaultService();
