@@ -40,17 +40,19 @@ import { vaultRouter } from './api/routes/vault.routes.js';
 import { betaOpsRouter } from './api/routes/beta-ops.routes.js';
 
 /**
- * Isolated Public Beta v1.0 Express application.
+ * Public Beta v2.0 Express application (free-tier profile).
  *
- * Mounts ONLY:
+ * Mounts:
  *   - /health/live, /health/ready
  *   - /api/v1/auth/* (beta auth + Google OAuth 2.0/OIDC + account linking)
- *   - /api/v1/users/* (profile management)
+ *   - /api/v1/users/*, /api/v1/organizations/*, /api/v1/dashboard/*, /api/v1/analytics/*
+ *   - /api/v1/agreements/*, /api/v1/agreement-categories/*, /api/v1/categories/*
+ *   - /api/v1/documents/* (pure-Node pdf-lib engine when PDF_ENGINE=pdf-lib)
+ *   - /api/v1/signing/*, /api/v1/notifications/*, /api/v1/reminders/*
+ *   - /api/v1/ai/* (disabled/off by default unless AI_PROVIDER=gemini with AI_API_KEY)
  *   - /api/v1/vault/* (private Tigris quarantine document vault)
- *   - /api/v1/ops/vault/* & /api/v1/ops/email-outbox/drain (token-authenticated)
- *   - Optional same-origin built real-mode SPA static files
- *
- * Explicitly EXCLUDES signing, execution, PDF generation, reminders, AI, and team invites.
+ *   - /api/v1/ops/* (token-authenticated drains & scan-worker queues)
+ *   - Optional same-origin built real-mode SPA static files (served before /api rate limiter)
  */
 export function createBetaHttpLoggingOptions(
   targetLogger = logger,
@@ -139,7 +141,16 @@ export function createBetaApp(options?: { clientDistDir?: string }): Express {
   app.use(cookieParser());
   app.use(requestIdMiddleware);
   app.use(pinoHttp(createBetaHttpLoggingOptions(logger)));
-  app.use(globalRateLimiter);
+
+  // Serve immutable static SPA assets BEFORE globalRateLimiter so loading ~30 lazy JS/CSS/font
+  // chunks never consumes a user's API rate-limit budget (all /api/* routes stay rate-limited & CSRF-gated).
+  const clientDistDir = (options?.clientDistDir || env.CLIENT_DIST_DIR || '').trim();
+  const resolvedDist = clientDistDir && fs.existsSync(clientDistDir) ? path.resolve(clientDistDir) : '';
+  if (resolvedDist) {
+    app.use(express.static(resolvedDist, { index: false, maxAge: '1d' }));
+  }
+
+  app.use('/api', globalRateLimiter);
   app.use(csrfMiddleware);
 
   // Health endpoints
@@ -166,12 +177,9 @@ export function createBetaApp(options?: { clientDistDir?: string }): Express {
   app.use('/api/v1/vault', vaultRouter);
   app.use('/api/v1/ops', betaOpsRouter);
 
-  // Optional same-origin real-mode frontend static serving
-  const clientDistDir = (options?.clientDistDir || env.CLIENT_DIST_DIR || '').trim();
-  if (clientDistDir && fs.existsSync(clientDistDir)) {
-    const resolvedDist = path.resolve(clientDistDir);
+  // Optional same-origin real-mode frontend SPA fallback (static files mounted above)
+  if (resolvedDist) {
     const indexHtml = path.join(resolvedDist, 'index.html');
-    app.use(express.static(resolvedDist, { index: false, maxAge: '1d' }));
     app.get('*', (req, res, next) => {
       if (req.path.startsWith('/api/') || req.path.startsWith('/health/')) {
         next();
