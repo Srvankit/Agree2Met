@@ -3,6 +3,7 @@ import { prisma, checkDatabaseHealth } from './config/db.js';
 import { logger, sanitizeErrorForLog } from './utils/logger.js';
 import { createBetaApp } from './beta-app.js';
 import { APPROVED_BREVO_API_URL, isApprovedBrevoApiUrl } from './services/email.service.js';
+import { ensureSystemCategories } from './services/system-categories.service.js';
 
 /**
  * Isolated Public Beta v1.0 startup entrypoint.
@@ -56,6 +57,17 @@ async function assertBetaStartupReady(): Promise<void> {
 
 async function bootstrap() {
   await assertBetaStartupReady();
+  try {
+    const catResult = await ensureSystemCategories(prisma);
+    if (catResult.categoriesCreated > 0 || catResult.clausesCreated > 0) {
+      logger.info(catResult, 'Initialized missing system default agreement categories');
+    }
+  } catch (err) {
+    logger.warn(
+      { err: sanitizeErrorForLog(err) },
+      'Unable to auto-initialize system default agreement categories on startup; run dist/ops/seed-system-categories.js if missing',
+    );
+  }
   const app = createBetaApp();
   const server = app.listen(env.PORT, () => {
     logger.info(

@@ -12,6 +12,10 @@ import crypto from 'crypto';
 import { auditService, canonicalStringify } from '../src/services/audit.service.js';
 import { storageService } from '../src/services/storage.service.js';
 import { DEFAULT_CATEGORY_CHECKLISTS } from '../src/constants/ai-checklists.js';
+import {
+  SYSTEM_DEFAULT_CATEGORIES,
+  SYSTEM_DEFAULT_STARTER_CLAUSES,
+} from '../src/constants/system-categories.js';
 
 const prisma = new PrismaClient();
 
@@ -33,21 +37,9 @@ export async function main() {
     },
   });
 
-  // Seed 9 System Default Agreement Categories
-  const systemCategories = [
-    { slug: 'nda', name: 'Non-Disclosure Agreement', iconName: 'Shield', description: 'Protects proprietary and confidential information between parties.' },
-    { slug: 'msa', name: 'Master Services Agreement', iconName: 'FileText', description: 'Governs recurring service relationships, warranties, and liability.' },
-    { slug: 'sow', name: 'Statement of Work', iconName: 'FileCode', description: 'Defines deliverables, milestones, and project timelines under an MSA.' },
-    { slug: 'freelance-contract', name: 'Freelance Contract', iconName: 'Briefcase', description: 'Independent contractor agreement for defined scope and IP.' },
-    { slug: 'employment-offer', name: 'Employment Offer', iconName: 'UserCheck', description: 'Standard employment offer letter detailing role, compensation, and benefits.' },
-    { slug: 'commercial-lease', name: 'Commercial Lease', iconName: 'Home', description: 'Commercial property tenancy terms, rent schedules, and facility rules.' },
-    { slug: 'partnership-agreement', name: 'Partnership Agreement', iconName: 'Handshake', description: 'Strategic joint venture, revenue share, or distribution terms.' },
-    { slug: 'sales-agreement', name: 'Sales Agreement', iconName: 'TrendingUp', description: 'Product purchase, delivery schedules, payment terms, and inspection.' },
-    { slug: 'consulting-agreement', name: 'Consulting Agreement', iconName: 'Award', description: 'Professional advisory services, intellectual property, and billing rates.' },
-  ];
-
+  // Seed 9 System Default Agreement Categories (canonical shared definitions)
   const categoryMap = new Map<string, string>();
-  for (const cat of systemCategories) {
+  for (const cat of SYSTEM_DEFAULT_CATEGORIES) {
     const existing = await prisma.agreementCategory.findFirst({
       where: { slug: cat.slug, organizationId: null },
     });
@@ -77,48 +69,14 @@ export async function main() {
     const existingClauses = await prisma.agreementCategoryClause.count({ where: { categoryId } });
     if (existingClauses === 0) {
       await prisma.agreementCategoryClause.createMany({
-        data: [
-          {
-            categoryId,
-            sectionNumber: '1.0',
-            title: 'Scope of Agreement',
-            content: 'The parties agree to the terms, obligations, and deliverables set forth in this agreement and any attached exhibits.',
-            isMandatory: true,
-            displayOrder: 1,
-          },
-          {
-            categoryId,
-            sectionNumber: '2.0',
-            title: 'Confidentiality & Non-Disclosure',
-            content: 'Each party agrees to maintain strict confidentiality regarding all proprietary information disclosed during the term of this agreement.',
-            isMandatory: true,
-            displayOrder: 2,
-          },
-          {
-            categoryId,
-            sectionNumber: '3.0',
-            title: 'Term and Termination',
-            content: 'This agreement shall commence on the effective date and remain in full force until the expiration date or until terminated by mutual written consent.',
-            isMandatory: false,
-            displayOrder: 3,
-          },
-          {
-            categoryId,
-            sectionNumber: '4.0',
-            title: 'Limitation of Liability',
-            content: 'In no event shall either party be liable for any indirect, incidental, special, or consequential damages arising out of or related to this agreement.',
-            isMandatory: true,
-            displayOrder: 4,
-          },
-          {
-            categoryId,
-            sectionNumber: '5.0',
-            title: 'Governing Law and Dispute Resolution',
-            content: 'This agreement shall be governed by and construed in accordance with the laws of Delaware. Any disputes shall be submitted to confidential binding arbitration.',
-            isMandatory: true,
-            displayOrder: 5,
-          },
-        ],
+        data: SYSTEM_DEFAULT_STARTER_CLAUSES.map((clause) => ({
+          categoryId,
+          sectionNumber: clause.sectionNumber,
+          title: clause.title,
+          content: clause.content,
+          isMandatory: clause.isMandatory,
+          displayOrder: clause.displayOrder,
+        })),
       });
     }
   }

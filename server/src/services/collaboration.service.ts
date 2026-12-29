@@ -69,6 +69,14 @@ export class CollaborationService {
       );
     }
 
+    if (agreement.expirationDate && agreement.expirationDate.getTime() <= Date.now()) {
+      throw new AppError(
+        'Agreement deadline/expiration date has already passed. Update it to a future date before sending for signature.',
+        422,
+        'EXPIRED_DEADLINE'
+      );
+    }
+
     const signers = agreement.parties.filter((p) => p.role === 'SIGNER' || p.role === 'APPROVER');
     if (signers.length === 0) {
       throw new AppError(
