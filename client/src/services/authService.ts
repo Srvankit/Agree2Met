@@ -107,6 +107,9 @@ export const authService = {
     mode: 'open' | 'invite-only' | 'closed';
     signupEnabled: boolean;
     inviteRequired: boolean;
+    betaProfile?: boolean;
+    betaEnrollmentEnabled?: boolean;
+    googleOAuthEnabled?: boolean;
   }> {
     if (!isServiceReal('auth')) {
       return { mode: 'open', signupEnabled: true, inviteRequired: false };
@@ -214,6 +217,33 @@ export const authService = {
       return { message: 'Session revoked.' };
     }
     const res = await apiClient.delete(`/auth/sessions/${sessionId}`);
+    return res.data;
+  },
+
+  async getIdentities(): Promise<{
+    hasPassword: boolean;
+    identities: Array<{
+      provider: string;
+      providerEmail: string;
+      emailVerified: boolean;
+      linkedAt: string;
+      lastUsedAt: string | null;
+    }>;
+  }> {
+    if (!isServiceReal('auth')) {
+      return { hasPassword: true, identities: [] };
+    }
+    const res = await apiClient.get('/auth/identities');
+    return res.data;
+  },
+
+  async startGoogleLink(): Promise<{ authUrl: string }> {
+    const res = await apiClient.post('/auth/oauth/google/link/start');
+    return res.data;
+  },
+
+  async unlinkGoogle(): Promise<{ unlinked: boolean }> {
+    const res = await apiClient.delete('/auth/oauth/google/link');
     return res.data;
   },
 

@@ -10,6 +10,7 @@ coverage/
 dist/
 dist-demo/
 dist-beta/
+dist-beta-v2/
 build/
 
 # Environment and secrets

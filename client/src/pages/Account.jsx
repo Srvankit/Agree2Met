@@ -54,6 +54,22 @@ export function Account() {
   const [sessions, setSessions] = useState([]);
   const [sessionsLoading, setSessionsLoading] = useState(false);
   const [revokeTarget, setRevokeTarget] = useState(null);
+  const [identities, setIdentities] = useState(null);
+  const [googleOAuthEnabled, setGoogleOAuthEnabled] = useState(false);
+
+  const loadIdentities = async () => {
+    if (!real) return;
+    try {
+      const [idRes, cfgRes] = await Promise.all([
+        authService.getIdentities().catch(() => null),
+        authService.getRegistrationConfig().catch(() => null),
+      ]);
+      if (idRes) setIdentities(idRes);
+      if (cfgRes) setGoogleOAuthEnabled(Boolean(cfgRes.googleOAuthEnabled));
+    } catch {
+      // Optional section gracefully ignored if unavailable
+    }
+  };
 
   const loadSessions = async () => {
     setSessionsLoading(true);
@@ -70,6 +86,7 @@ export function Account() {
   useEffect(() => {
     let active = true;
     loadSessions();
+    loadIdentities();
     async function loadRealProfile() {
       try {
         const res = await userService.getProfile();
@@ -307,6 +324,78 @@ export function Account() {
       </div>
 
       {/* Active Sessions */}
+      {real && identities && (
+        <section className="overflow-hidden rounded-xl border border-border bg-surface shadow-[var(--shadow-xs)]">
+          <div className="flex items-center justify-between border-b border-border bg-subtle/40 px-5 py-3.5">
+            <div className="flex items-center gap-2">
+              <KeyRound className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+              <h2 className="text-[14px] font-semibold text-foreground">Linked sign-in methods</h2>
+            </div>
+          </div>
+          <div className="divide-y divide-border">
+            <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-[13px]">
+              <div>
+                <p className="font-semibold text-foreground">Email &amp; password</p>
+                <p className="text-xs text-muted-foreground">
+                  {identities.hasPassword ? 'Configured' : 'Not set yet'}
+                </p>
+              </div>
+              <span className="text-xs font-medium text-muted-foreground">
+                {identities.hasPassword ? 'Active' : 'Optional'}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-[13px]">
+              <div>
+                <p className="font-semibold text-foreground">Google account</p>
+                <p className="text-xs text-muted-foreground">
+                  {identities.identities?.some((i) => i.provider === 'GOOGLE')
+                    ? `Linked (${identities.identities.find((i) => i.provider === 'GOOGLE')?.providerEmail})`
+                    : 'Not linked'}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                {googleOAuthEnabled && !identities.identities?.some((i) => i.provider === 'GOOGLE') && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={async () => {
+                      try {
+                        const res = await authService.startGoogleLink();
+                        window.location.href = res.authUrl;
+                      } catch (err) {
+                        setError(err?.message || 'Could not start Google account linking.');
+                      }
+                    }}
+                  >
+                    Link Google
+                  </Button>
+                )}
+                {identities.identities?.some((i) => i.provider === 'GOOGLE') && identities.hasPassword && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="text-[var(--danger)] hover:text-[var(--danger)]"
+                    onClick={async () => {
+                      try {
+                        await authService.unlinkGoogle();
+                        toast('Google account unlinked');
+                        await loadIdentities();
+                      } catch (err) {
+                        setError(err?.message || 'Could not unlink Google account.');
+                      }
+                    }}
+                  >
+                    Unlink Google
+                  </Button>
+                )}
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
       <section className="overflow-hidden rounded-xl border border-border bg-surface shadow-[var(--shadow-xs)]">
         <div className="flex items-center justify-between border-b border-border bg-subtle/40 px-5 py-3.5">
           <div className="flex items-center gap-2">

@@ -14,6 +14,7 @@
     "dev:client": "vite dev --port 5173",
     "build": "vite build && node scripts/precompress-assets.mjs",
     "build:beta": "vite build --config vite.beta.config.ts",
+    "build:beta-v2": "vite build --config vite.beta-v2.config.ts && node scripts/prepare-beta-v2-static.mjs",
     "build:demo": "vite build --config vite.demo.config.ts && node scripts/prepare-demo-static.mjs",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview --port 5173",

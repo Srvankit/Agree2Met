@@ -82,6 +82,15 @@ export function getAuthReasonMessage(reason: string | null | undefined): string 
   if (reason === 'auth_required') {
     return 'Please log in to continue.';
   }
+  if (reason === 'link_required') {
+    return 'An account already exists with this email. Sign in with your password first, then link Google from My Account.';
+  }
+  if (reason === 'oauth_failed') {
+    return 'Google sign-in could not be completed. Please try again.';
+  }
+  if (reason === 'enrollment_closed') {
+    return 'Beta enrollment is currently paused or full. Existing accounts can still sign in.';
+  }
   return '';
 }
 

@@ -6,8 +6,8 @@ import { sanitizeAuthErrorMessage } from '../lib/redirect';
 
 export function resolveApiBaseUrl(): string {
   const configured =
-    import.meta.env?.['VITE_API_URL'] ||
-    import.meta.env?.['VITE_API_BASE_URL'];
+    import.meta.env.VITE_API_URL ||
+    import.meta.env.VITE_API_BASE_URL;
   if (configured) return configured;
 
   if (typeof window !== 'undefined' && window.location) {
@@ -15,8 +15,11 @@ export function resolveApiBaseUrl(): string {
     if (hostname.startsWith('app.')) {
       return `${protocol}//api.${hostname.slice(4)}/api/v1`;
     }
+    if (import.meta.env.PROD) {
+      return '/api/v1';
+    }
   }
-  return 'http://localhost:5000/api/v1';
+  return import.meta.env.PROD ? '/api/v1' : 'http://localhost:5000/api/v1';
 }
 
 export const BASE_URL = resolveApiBaseUrl();
