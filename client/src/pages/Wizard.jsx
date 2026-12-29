@@ -25,6 +25,7 @@ import { WizardConflictModal } from '../components/workflow/WizardConflictModal'
 import {
   validateWizardStep,
   hasUnsavedDraftContent,
+  getDefaultDeadline,
 } from '../components/workflow/wizardHelpers';
 import { ConfirmDialog } from '../components/shared/ConfirmDialog';
 import { canEdit, canWrite } from '../domain/lifecycle';
@@ -39,9 +40,9 @@ const steps = ['Details', 'Parties', 'Terms & conditions', 'Payment', 'Review', 
 const blank = () => ({
   title: '',
   categoryId: '',
-  category: 'Service Agreement',
+  category: isServiceReal('agreements-write') ? '' : 'Service Agreement',
   description: '',
-  deadline: '2026-12-15',
+  deadline: getDefaultDeadline(30),
   signingOrder: 'PARALLEL',
   parties: [
     isServiceReal('agreements-write')
@@ -161,8 +162,12 @@ export function Wizard({ edit = null, categoryId: requestedCategoryId = null }) 
     enableBeforeUnload: false,
   });
   const [categories, setCategories] = useState([]);
+  const [categoriesStatus, setCategoriesStatus] = useState(
+    isWriteReal ? 'loading' : 'ready',
+  ); // 'loading' | 'ready' | 'empty' | 'error'
   const [pendingCategoryApply, setPendingCategoryApply] = useState(null);
   const appliedRequestedCategoryRef = useRef('');
+  const createIdempotencyKeyRef = useRef(null);
   const [conflictModalOpen, setConflictModalOpen] = useState(false);
   const [conflictStep, setConflictStep] = useState('CHOICE'); // 'CHOICE' | 'CONFIRM_RELOAD' | 'CONFIRM_OVERWRITE' | 'NEW_DRAFT_CREATED'
   const [createdCopy, setCreatedCopy] = useState(null);
@@ -207,37 +212,45 @@ export function Wizard({ edit = null, categoryId: requestedCategoryId = null }) 
     clearPendingAiClause?.();
   }, [pendingAiClause, draft.id, clearPendingAiClause]);
 
-  // Load categories from API or mock
-  useEffect(() => {
+  // Load categories from API or mock (supports explicit Retry without fake fallback IDs)
+  const loadCategories = useCallback(async () => {
     if (isWriteReal && (!data.org || data.org === 'studio' || data.org === 'northstar')) return;
-    let active = true;
-    categoriesService
-      .getCategories(data.org)
-      .then((cats) => {
-        if (!active || !cats?.length) return;
-        setCategories(cats);
-        setDraft((d) => {
-          if (!d.categoryId) {
-            const matchedRequested = requestedCategoryId
-              ? cats.find((c) => c.id === requestedCategoryId)
-              : null;
-            const chosen = matchedRequested || cats[0];
-            return {
-              ...d,
-              categoryId: chosen.id,
-              category: chosen.name,
-            };
-          }
-          return d;
-        });
-      })
-      .catch((err) => {
-        console.warn('Failed to load categories:', err);
+    if (isWriteReal) setCategoriesStatus('loading');
+    try {
+      const cats = await categoriesService.getCategories(data.org);
+      if (!cats?.length) {
+        setCategories([]);
+        if (isWriteReal) {
+          setCategoriesStatus('empty');
+          setDraft((d) => (d.categoryId ? d : { ...d, category: '' }));
+        }
+        return;
+      }
+      setCategories(cats);
+      setCategoriesStatus('ready');
+      setDraft((d) => {
+        if (!d.categoryId) {
+          const matchedRequested = requestedCategoryId
+            ? cats.find((c) => c.id === requestedCategoryId)
+            : null;
+          const chosen = matchedRequested || cats[0];
+          return {
+            ...d,
+            categoryId: chosen.id,
+            category: chosen.name,
+          };
+        }
+        return d;
       });
-    return () => {
-      active = false;
-    };
-  }, [data.org]);
+    } catch (err) {
+      console.warn('Failed to load categories:', err);
+      if (isWriteReal) setCategoriesStatus('error');
+    }
+  }, [data.org, isWriteReal, requestedCategoryId]);
+
+  useEffect(() => {
+    void loadCategories();
+  }, [loadCategories]);
 
   // Load agreement if editing in real mode or from localStorage if new
   useEffect(() => {
@@ -255,7 +268,7 @@ export function Wizard({ edit = null, categoryId: requestedCategoryId = null }) 
                 categoryId: real.category?.id || '',
                 category: real.category?.name || 'General Agreement',
                 description: real.description || '',
-                deadline: real.expirationDate ? String(real.expirationDate).split('T')[0] : '2026-12-31',
+                deadline: real.expirationDate ? String(real.expirationDate).split('T')[0] : getDefaultDeadline(30),
                 signingOrder: real.signingOrder || 'PARALLEL',
                 parties: (real.parties || []).map((p, idx) => ({
                   name: p.name,
@@ -477,6 +490,17 @@ export function Wizard({ edit = null, categoryId: requestedCategoryId = null }) 
   }
 
   function validate(index) {
+    if (
+      index === 0 &&
+      isWriteReal &&
+      !draft.categoryId &&
+      categories.length === 0 &&
+      (categoriesStatus === 'empty' || categoriesStatus === 'error')
+    ) {
+      return categoriesStatus === 'error'
+        ? 'Could not load agreement categories. Click Retry below before continuing.'
+        : 'No agreement categories are available yet. Create one in Templates & Categories or click Retry.';
+    }
     return validateWizardStep(draft, index);
   }
 
@@ -688,9 +712,28 @@ export function Wizard({ edit = null, categoryId: requestedCategoryId = null }) 
             data.org
           );
         } else {
-          const idempotencyKey = crypto.randomUUID();
-          const created = await agreementsService.createAgreement(payload, idempotencyKey, data.org);
+          if (!createIdempotencyKeyRef.current) {
+            createIdempotencyKeyRef.current = crypto.randomUUID();
+          }
+          const created = await agreementsService.createAgreement(
+            payload,
+            createIdempotencyKeyRef.current,
+            data.org
+          );
           targetId = created.id;
+          // Persist created agreement ID + rowVersion immediately so retrying a failed
+          // send-for-signature never creates a duplicate agreement or duplicate emails.
+          draftRef.current = {
+            ...draftRef.current,
+            id: created.id,
+            rowVersion: created.rowVersion ?? 1,
+          };
+          setDraft((d) => ({
+            ...d,
+            id: created.id,
+            rowVersion: created.rowVersion ?? 1,
+          }));
+          createIdempotencyKeyRef.current = null;
         }
 
         if (actionType === 'REVIEW') {
@@ -724,6 +767,11 @@ export function Wizard({ edit = null, categoryId: requestedCategoryId = null }) 
           setConflictStep('CHOICE');
           setConflictModalOpen(true);
           setError('Conflict: This agreement was modified in another session.');
+        } else if (/no agreement categories found/i.test(String(err.message || ''))) {
+          setCategoriesStatus('empty');
+          setError(
+            'No agreement categories are available for this workspace yet. Visit Templates & Categories to create one, or click Retry after categories are initialized.',
+          );
         } else {
           setError(err.message || 'Failed to save agreement.');
         }
@@ -796,7 +844,9 @@ export function Wizard({ edit = null, categoryId: requestedCategoryId = null }) 
 
   const categoryOptions = categories.length
     ? categories.map((c) => ({ label: c.name, value: c.id }))
-    : data.categories || ['Service Agreement'];
+    : isWriteReal
+      ? [{ label: categoriesStatus === 'loading' ? 'Loading categories…' : 'No categories available', value: '' }]
+      : data.categories || ['Service Agreement'];
 
   return (
     <main className="mx-auto w-full min-w-0 max-w-[1440px] space-y-6 overflow-x-clip px-4 py-6 sm:px-6 lg:px-8">
@@ -871,13 +921,14 @@ export function Wizard({ edit = null, categoryId: requestedCategoryId = null }) 
                   <Select
                     label="Category"
                     options={categoryOptions}
-                    value={draft.categoryId || draft.category}
+                    value={draft.categoryId || (isWriteReal ? '' : draft.category)}
+                    disabled={isWriteReal && categories.length === 0}
                     onChange={(e) => {
                       const selectedCat = categories.find((c) => c.id === e.target.value);
                       if (selectedCat) {
                         change('categoryId', selectedCat.id);
                         change('category', selectedCat.name);
-                      } else {
+                      } else if (!isWriteReal) {
                         change('category', e.target.value);
                       }
                     }}
@@ -890,6 +941,36 @@ export function Wizard({ edit = null, categoryId: requestedCategoryId = null }) 
                     required
                   />
                 </div>
+                {isWriteReal && (categoriesStatus === 'empty' || categoriesStatus === 'error') && (
+                  <div
+                    role="alert"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200"
+                  >
+                    <span>
+                      {categoriesStatus === 'error'
+                        ? 'Unable to load agreement categories right now.'
+                        : 'No agreement categories found for this workspace yet. Create one in Templates & Categories or retry once defaults are initialized.'}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void loadCategories()}
+                      >
+                        Retry
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => navigate({ to: '/app/$page', params: { page: 'templates' } })}
+                      >
+                        Open Templates
+                      </Button>
+                    </div>
+                  </div>
+                )}
                 <div className={s.formGrid}>
                   <Select
                     label="Signing order"

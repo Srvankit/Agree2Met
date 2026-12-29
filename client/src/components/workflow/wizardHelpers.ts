@@ -39,9 +39,25 @@ export interface WizardDraft {
   rowVersion?: number;
 }
 
+export function getDefaultDeadline(daysFromNow = 30, now: Date = new Date()): string {
+  const target = new Date(now.getTime() + daysFromNow * 24 * 60 * 60 * 1000);
+  return target.toISOString().slice(0, 10);
+}
+
+export function isPastDeadline(dateStr: string, now: Date = new Date()): boolean {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
+  const todayUtc = now.toISOString().slice(0, 10);
+  return dateStr < todayUtc;
+}
+
 export function validateWizardStep(draft: WizardDraft, index: number): string {
-  if (index === 0 && (!String(draft.title || '').trim() || !draft.deadline)) {
-    return 'Add an agreement name and deadline.';
+  if (index === 0) {
+    if (!String(draft.title || '').trim() || !draft.deadline) {
+      return 'Add an agreement name and deadline.';
+    }
+    if (isPastDeadline(draft.deadline)) {
+      return 'Deadline must be today or a future date.';
+    }
   }
   if (
     index === 1 &&
