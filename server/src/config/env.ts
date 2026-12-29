@@ -125,6 +125,7 @@ const envSchema = z.object({
     .max(100 * 1024 * 1024 * 1024)
     .default(2684354560), // 2.5 GiB
   EMAIL_DISPATCH_MODE: z.enum(['queue', 'outbox_inline']).default('queue'),
+  PDF_ENGINE: z.enum(['puppeteer', 'pdf-lib']).optional(),
   GOOGLE_OAUTH_ENABLED: z
     .string()
     .transform((val) => val === 'true')

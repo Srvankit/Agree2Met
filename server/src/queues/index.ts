@@ -108,8 +108,26 @@ export async function enqueueTransactionalEmail(
   jobOpts?: JobsOptions,
 ) {
   const enriched = attachRequestId(options);
+
+  // Free-tier / workerless mode: dispatch directly via durable inline outbox (zero BullMQ polling)
+  if (env.EMAIL_DISPATCH_MODE === 'outbox_inline') {
+    logger.info(
+      { mode: 'outbox_inline', deliveryId: enriched.deliveryId, requestId: enriched.requestId },
+      'Dispatching transactional email inline',
+    );
+    if (enriched.deliveryId) {
+      const { notificationService } = await import('../services/notification.service.js');
+      // Quiet-hours deferred deliveries stay in DB until sweepDueDeferredEmails() or ops drain
+      const res = await notificationService.executeDeliveryById(enriched.deliveryId);
+      return { id: `inline-${enriched.deliveryId}`, ...res };
+    }
+    const { emailService } = await import('../services/email.service.js');
+    const info = await emailService.sendEmail(enriched);
+    return { id: `inline-${info?.messageId || 'sent'}` };
+  }
+
   logger.info(
-    { to: enriched.to, subject: enriched.subject, requestId: enriched.requestId },
+    { mode: 'queue', deliveryId: enriched.deliveryId, requestId: enriched.requestId },
     'Enqueuing transactional email',
   );
   return enqueueWithFastFail(transactionalEmailQueue, jobName, enriched, jobOpts);
@@ -121,8 +139,38 @@ export async function enqueuePdfGeneration<T extends Record<string, any>>(
   jobOpts?: JobsOptions,
 ) {
   const enriched = attachRequestId(payload);
+
+  // Low-memory / Render Free mode: render real PDFs via pure-Node pdf-lib (zero Chromium, zero BullMQ)
+  const usePdfLite =
+    env.PDF_ENGINE === 'pdf-lib' || (env.BETA_PROFILE && env.PDF_ENGINE !== 'puppeteer');
+  if (usePdfLite) {
+    logger.info(
+      {
+        mode: 'pdf-lib',
+        documentId: (enriched as any).documentId,
+        agreementId: (enriched as any).agreementId,
+        requestId: enriched.requestId,
+      },
+      'Rendering agreement PDF inline via pdf-lib',
+    );
+    const { pdfLiteService } = await import('../services/pdf-lite.service.js');
+    return pdfLiteService.renderDocument({
+      documentId: String((enriched as any).documentId),
+      organizationId: String((enriched as any).organizationId),
+      agreementId: String((enriched as any).agreementId),
+      agreementVersionId: String((enriched as any).agreementVersionId),
+      requestedBy: String((enriched as any).requestedBy),
+      templateVersion: (enriched as any).templateVersion,
+    });
+  }
+
   logger.info(
-    { documentId: (enriched as any).documentId, agreementId: (enriched as any).agreementId, requestId: enriched.requestId },
+    {
+      mode: 'queue',
+      documentId: (enriched as any).documentId,
+      agreementId: (enriched as any).agreementId,
+      requestId: enriched.requestId,
+    },
     'Enqueuing PDF generation job',
   );
   return enqueueWithFastFail(pdfGenerationQueue, jobName, enriched, jobOpts);
@@ -134,8 +182,19 @@ export async function enqueueIntegrityCheck(
   jobOpts?: JobsOptions,
 ) {
   const enriched = attachRequestId(payload);
+
+  // Low-memory / workerless mode: run SHA-256 chain check directly (pure DB/S3, zero BullMQ)
+  if (env.BETA_PROFILE) {
+    logger.info(
+      { mode: 'inline', checkId: enriched.checkId, agreementId: enriched.agreementId, requestId: enriched.requestId },
+      'Running cryptographic integrity check inline',
+    );
+    const { integrityService } = await import('../services/integrity.service.js');
+    return integrityService.processIntegrityCheck(enriched.checkId);
+  }
+
   logger.info(
-    { checkId: enriched.checkId, agreementId: enriched.agreementId, requestId: enriched.requestId },
+    { mode: 'queue', checkId: enriched.checkId, agreementId: enriched.agreementId, requestId: enriched.requestId },
     'Enqueuing integrity check job',
   );
   return enqueueWithFastFail(integrityCheckQueue, jobName, enriched, jobOpts);

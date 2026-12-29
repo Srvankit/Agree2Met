@@ -36,8 +36,8 @@ async function assertBetaStartupReady(): Promise<void> {
     if ((env.OPS_TOKEN ?? '').trim().length < 32) {
       failures.push('OPS_TOKEN must be at least 32 characters in production beta.');
     }
-    if (env.AI_PROVIDER !== 'off') {
-      failures.push('AI_PROVIDER must be "off" in Public Beta v1.0.');
+    if (env.AI_PROVIDER === 'gemini' && !(env.AI_API_KEY ?? '').trim()) {
+      failures.push('AI_API_KEY is required when AI_PROVIDER=gemini.');
     }
   }
 
@@ -60,7 +60,7 @@ async function bootstrap() {
   const server = app.listen(env.PORT, () => {
     logger.info(
       {
-        mode: 'public-beta-v1',
+        mode: 'public-beta-v2',
         port: env.PORT,
         registrationMode: env.REGISTRATION_MODE,
         betaEnrollmentEnabled: env.BETA_ENROLLMENT_ENABLED,
@@ -68,8 +68,11 @@ async function bootstrap() {
         maxSignupsPerHour: env.BETA_MAX_SIGNUPS_PER_HOUR,
         googleOAuthEnabled: env.GOOGLE_OAUTH_ENABLED,
         emailProvider: env.EMAIL_PROVIDER,
+        emailDispatchMode: env.EMAIL_DISPATCH_MODE,
+        pdfEngine: env.PDF_ENGINE ?? 'pdf-lib',
+        aiProvider: env.AI_PROVIDER,
       },
-      'Agree2Met Public Beta v1.0 server started (quarantine scanning handled by local ClamAV worker)',
+      'Agree2Met Public Beta v2.0 server started (inline outbox, pdf-lib engine, local ClamAV quarantine worker)',
     );
   });
 

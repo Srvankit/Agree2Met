@@ -8,6 +8,7 @@ import { pipeline } from 'node:stream/promises';
 import Busboy from 'busboy';
 import { Request, Response } from 'express';
 import { prisma } from '../config/db.js';
+import { env } from '../config/env.js';
 import { auditService } from './audit.service.js';
 import { storageService } from './storage.service.js';
 import { getMalwareScanner } from './scanner.service.js';
@@ -506,14 +507,19 @@ export class AttachmentService {
         throw new AppError('Upload aborted by client.', 499, 'CLIENT_ABORTED');
       }
 
-      // 1. Malware scan incoming file stream BEFORE processing/uploading
-      const scanResult = await getMalwareScanner().scan(fs.createReadStream(tmpRawPath));
+      // 1. Malware scan incoming file stream BEFORE processing/uploading.
+      // In BETA_PROFILE without a co-located ClamAV daemon, quarantine fail-closed as PENDING_SCAN
+      // so the owner-operated local Docker ClamAV worker scans and promotes CLEAN files out-of-band.
+      const deferToLocalClamWorker = env.BETA_PROFILE && env.SCANNER_MODE !== 'clamav';
+      const scanResult = deferToLocalClamWorker
+        ? { status: 'PENDING_SCAN' as const, scannedAt: null as Date | null }
+        : await getMalwareScanner().scan(fs.createReadStream(tmpRawPath));
       if (scanResult.status === 'INFECTED') {
         logger.warn(
           {
             organizationId: params.organizationId,
             agreementId: params.agreementId,
-            threatName: scanResult.threatName || 'unknown',
+            threatName: (scanResult as any).threatName || 'unknown',
           },
           'Blocked infected attachment upload',
         );
@@ -562,8 +568,9 @@ export class AttachmentService {
         );
       }
 
-      // 4. Stream final artifact directly to private S3 bucket
-      const storageKey = `attachments/${params.organizationId}/${params.agreementId}/${crypto.randomUUID()}-${streamedMeta.sanitizedFilename}`;
+      // 4. Stream final artifact directly to private S3 bucket (quarantine prefix when pending local scan)
+      const keyPrefix = deferToLocalClamWorker ? 'quarantine/attachments' : 'attachments';
+      const storageKey = `${keyPrefix}/${params.organizationId}/${params.agreementId}/${crypto.randomUUID()}-${streamedMeta.sanitizedFilename}`;
       s3KeyCreated = storageKey;
       await storageService.putStream(
         storageKey,
@@ -1084,6 +1091,80 @@ export class AttachmentService {
         totalPages: Math.ceil(total / query.limit) || 1,
       },
     };
+  }
+
+  /**
+   * Lists agreement attachments quarantined as PENDING_SCAN for the owner-operated
+   * local Docker ClamAV worker (authenticated via SCANNER_WORKER_TOKEN).
+   */
+  public async listPendingScans(limit = 10): Promise<
+    Array<{
+      id: string;
+      quarantineKey: string;
+      cleanKey: string;
+      sha256: string;
+      mimeType: string;
+      fileSizeBytes: number;
+    }>
+  > {
+    const safeLimit = Math.min(Math.max(Math.floor(limit), 1), 25);
+    const rows = await prisma.agreementAttachment.findMany({
+      where: { scanStatus: 'PENDING_SCAN', deletedAt: null },
+      orderBy: { createdAt: 'asc' },
+      take: safeLimit,
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      quarantineKey: row.storageKey,
+      cleanKey: row.storageKey.startsWith('quarantine/')
+        ? row.storageKey.slice('quarantine/'.length)
+        : row.storageKey,
+      sha256: row.sha256,
+      mimeType: row.mimeType,
+      fileSizeBytes: Number(row.fileSizeBytes),
+    }));
+  }
+
+  /**
+   * Records a fail-closed local ClamAV scan verdict for a quarantined agreement attachment.
+   */
+  public async recordScanResult(
+    attachmentId: string,
+    payload: { status: 'CLEAN' | 'INFECTED' | 'SCAN_ERROR'; sha256?: string; cleanKey?: string; detail?: string },
+  ) {
+    const row = await prisma.agreementAttachment.findUnique({ where: { id: attachmentId } });
+    if (!row || row.deletedAt !== null) {
+      throw new NotFoundError('Attachment not found.');
+    }
+
+    if (payload.status === 'CLEAN') {
+      if (payload.sha256 && payload.sha256.toLowerCase() !== row.sha256.toLowerCase()) {
+        throw new AppError('SHA-256 mismatch during scan promotion.', 409, 'HASH_MISMATCH');
+      }
+      const expectedClean = row.storageKey.startsWith('quarantine/')
+        ? row.storageKey.slice('quarantine/'.length)
+        : row.storageKey;
+      const nextKey = payload.cleanKey && payload.cleanKey === expectedClean ? expectedClean : expectedClean;
+
+      const updated = await prisma.agreementAttachment.update({
+        where: { id: row.id },
+        data: {
+          storageKey: nextKey,
+          scanStatus: 'CLEAN',
+          scannedAt: new Date(),
+        },
+      });
+      return this.formatAttachment(updated);
+    }
+
+    const updated = await prisma.agreementAttachment.update({
+      where: { id: row.id },
+      data: {
+        scanStatus: payload.status,
+        scannedAt: payload.status === 'INFECTED' ? new Date() : null,
+      },
+    });
+    return this.formatAttachment(updated);
   }
 }
 

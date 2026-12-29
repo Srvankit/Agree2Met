@@ -3,7 +3,10 @@ import { Router, type Request, type Response, type NextFunction } from 'express'
 import { z } from 'zod';
 import { env } from '../../config/env.js';
 import { vaultService } from '../../services/vault.service.js';
+import { attachmentService } from '../../services/attachment.service.js';
 import { securityEmailOutboxService } from '../../services/security-email-outbox.service.js';
+import { reminderService } from '../../services/reminder.service.js';
+import { notificationService } from '../../services/notification.service.js';
 import { sendSuccess, sendError } from '../../utils/response.js';
 
 function timingSafeBearerCheck(req: Request, configuredToken: string): boolean {
@@ -80,6 +83,49 @@ betaOpsRouter.post('/email-outbox/drain', requireOpsToken, async (req, res, next
       Number.isFinite(maxItems) ? maxItems : 10,
     );
     sendSuccess(res, summary, 'Security email outbox batch processed.');
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Agreement attachment quarantine scan endpoints (shared with local Docker ClamAV worker)
+betaOpsRouter.get('/attachments/pending-scans', requireScannerToken, async (req, res, next) => {
+  try {
+    const limit = Number(req.query.limit || 10);
+    const items = await attachmentService.listPendingScans(Number.isFinite(limit) ? limit : 10);
+    sendSuccess(res, { items }, 'Pending agreement attachment scans retrieved.');
+  } catch (err) {
+    next(err);
+  }
+});
+
+betaOpsRouter.post('/attachments/:id/scan-result', requireScannerToken, async (req, res, next) => {
+  try {
+    const parsed = scanResultSchema.parse(req.body);
+    const attachment = await attachmentService.recordScanResult(req.params.id, parsed);
+    sendSuccess(res, { attachment }, 'Attachment scan result recorded.');
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Bounded manual/scheduled ops drain for due reminders (replaces 24/7 BullMQ cron polling)
+betaOpsRouter.post('/reminders/process-due', requireOpsToken, async (req, res, next) => {
+  try {
+    const rawBatch = Number(req.body?.batchSize || 20);
+    const batchSize = Number.isFinite(rawBatch) ? Math.min(Math.max(Math.floor(rawBatch), 1), 25) : 20;
+    const summary = await reminderService.processDueReminders(batchSize);
+    sendSuccess(res, summary, 'Due reminders batch processed.');
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Bounded manual/scheduled ops drain for deferred or orphaned notification email deliveries
+betaOpsRouter.post('/notifications/drain-outbox', requireOpsToken, async (_req, res, next) => {
+  try {
+    const summary = await notificationService.sweepDueDeferredEmails({ includeRecentPending: true });
+    sendSuccess(res, summary, 'Notification delivery outbox swept.');
   } catch (err) {
     next(err);
   }

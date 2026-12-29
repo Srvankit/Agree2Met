@@ -26,6 +26,16 @@ import { betaAuthRouter } from './api/routes/beta-auth.routes.js';
 import { betaAuthController } from './api/controllers/beta-auth.controller.js';
 import { authenticate } from './api/middlewares/auth.middleware.js';
 import { userRouter } from './api/routes/user.routes.js';
+import { organizationRouter } from './api/routes/organization.routes.js';
+import { dashboardRouter } from './api/routes/dashboard.routes.js';
+import { analyticsRouter } from './api/routes/analytics.routes.js';
+import { agreementRouter } from './api/routes/agreement.routes.js';
+import { categoryRouter } from './api/routes/category.routes.js';
+import { documentRouter } from './api/routes/document.routes.js';
+import { signingRouter } from './api/routes/signing.routes.js';
+import { notificationRouter } from './api/routes/notification.routes.js';
+import { reminderRouter } from './api/routes/reminder.routes.js';
+import { aiRouter } from './api/routes/ai.routes.js';
 import { vaultRouter } from './api/routes/vault.routes.js';
 import { betaOpsRouter } from './api/routes/beta-ops.routes.js';
 
@@ -100,8 +110,8 @@ export function createBetaApp(options?: { clientDistDir?: string }): Express {
   );
 
   app.use((_req, res, next) => {
-    res.setHeader('X-API-Version', '1.0.0-beta');
-    res.setHeader('X-Agree2Met-Profile', 'public-beta-v1');
+    res.setHeader('X-API-Version', '2.0.0-beta');
+    res.setHeader('X-Agree2Met-Profile', 'public-beta-v2');
     next();
   });
 
@@ -116,12 +126,16 @@ export function createBetaApp(options?: { clientDistDir?: string }): Express {
         'X-Requested-With',
         'X-CSRF-Token',
         'X-Request-Id',
+        'X-Organization-ID',
+        'Idempotency-Key',
+        'X-Signing-Token',
       ],
+      exposedHeaders: ['Idempotent-Replay', 'X-API-Version'],
     }),
   );
 
-  app.use(express.json({ limit: '256kb' }));
-  app.use(express.urlencoded({ extended: true, limit: '256kb' }));
+  app.use(express.json({ limit: '1mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '1mb' }));
   app.use(cookieParser());
   app.use(requestIdMiddleware);
   app.use(pinoHttp(createBetaHttpLoggingOptions(logger)));
@@ -134,10 +148,21 @@ export function createBetaApp(options?: { clientDistDir?: string }): Express {
   app.get('/api/v1/health/live', livenessController);
   app.get('/api/v1/health/ready', readinessController);
 
-  // Beta API endpoints ONLY (no signing, execution, PDF, AI, reminders, or team invites)
+  // Full Public Beta v2.0 API endpoints (inline outbox, pdf-lib engine, fail-closed quarantine)
   app.use('/api/v1/auth', betaAuthRouter);
   app.delete('/api/v1/users/account', authenticate, betaAuthController.deleteAccountWithCleanup);
   app.use('/api/v1/users', userRouter);
+  app.use('/api/v1/organizations', organizationRouter);
+  app.use('/api/v1/dashboard', dashboardRouter);
+  app.use('/api/v1/analytics', analyticsRouter);
+  app.use('/api/v1/agreements', agreementRouter);
+  app.use('/api/v1/agreement-categories', categoryRouter);
+  app.use('/api/v1/categories', categoryRouter);
+  app.use('/api/v1/documents', documentRouter);
+  app.use('/api/v1/signing', signingRouter);
+  app.use('/api/v1/notifications', notificationRouter);
+  app.use('/api/v1/reminders', reminderRouter);
+  app.use('/api/v1/ai', aiRouter);
   app.use('/api/v1/vault', vaultRouter);
   app.use('/api/v1/ops', betaOpsRouter);
 

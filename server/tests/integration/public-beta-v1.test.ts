@@ -110,15 +110,15 @@ describe('Public Beta v1.0 — End-to-End Security, Isolation, OAuth, Outbox & Q
     vi.restoreAllMocks();
   });
 
-  it('excludes unsupported signing, execution, AI, reminder, and agreement routes on beta app', async () => {
+  it('enforces authentication on restored v2.0 routes instead of exposing them publicly', async () => {
     const app = createBetaApp();
-    for (const route of ['/api/v1/agreements', '/api/v1/signing', '/api/v1/ai', '/api/v1/reminders', '/api/v1/organizations']) {
+    for (const route of ['/api/v1/agreements', '/api/v1/reminders', '/api/v1/organizations', '/api/v1/dashboard/summary']) {
       const res = await request(app).get(route);
-      expect(res.status).toBe(404);
+      expect(res.status).toBe(401);
     }
     const live = await request(app).get('/health/live');
     expect(live.status).toBe(200);
-    expect(live.headers['x-agree2met-profile']).toBe('public-beta-v1');
+    expect(live.headers['x-agree2met-profile']).toBe('public-beta-v2');
   });
 
   it('enforces real two-account lifecycle, email verification, persistent sessions across restart, password reset revocation, and strict isolation', async () => {

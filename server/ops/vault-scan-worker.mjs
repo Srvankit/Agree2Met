@@ -162,39 +162,49 @@ export async function runOnce(rawEnv = process.env) {
   });
 
   try {
-    const listRes = await fetch(`${apiUrl}/api/v1/ops/vault/pending-scans?limit=10`, {
-      headers: { authorization: `Bearer ${workerToken}` },
-      redirect: 'error',
-    });
-    if (!listRes.ok) {
-      throw new Error(`Failed to fetch pending scans (HTTP ${listRes.status})`);
-    }
-    const listJson = await listRes.json();
-    const items = listJson?.data?.items ?? [];
     const results = [];
+    const scanQueues = [
+      { kind: 'vault', listPath: '/api/v1/ops/vault/pending-scans?limit=10', reportBase: '/api/v1/ops/vault' },
+      { kind: 'attachment', listPath: '/api/v1/ops/attachments/pending-scans?limit=10', reportBase: '/api/v1/ops/attachments' },
+    ];
 
-    for (const item of items) {
-      const outcome = await processPendingItem(item, {
-        s3,
-        bucket,
-        scanFn: (buf) => scanBufferWithClamAv(buf, { host: clamHost, port: clamPort }),
-        reportFn: async (docId, payload) => {
-          const rep = await fetch(`${apiUrl}/api/v1/ops/vault/${docId}/scan-result`, {
-            method: 'POST',
-            headers: {
-              authorization: `Bearer ${workerToken}`,
-              'content-type': 'application/json',
-              'x-requested-with': 'XMLHttpRequest',
-            },
-            body: JSON.stringify(payload),
-            redirect: 'error',
-          });
-          if (!rep.ok) {
-            throw new Error(`Failed to report scan result for ${docId} (HTTP ${rep.status})`);
-          }
-        },
+    for (const q of scanQueues) {
+      const listRes = await fetch(`${apiUrl}${q.listPath}`, {
+        headers: { authorization: `Bearer ${workerToken}` },
+        redirect: 'error',
       });
-      results.push(outcome);
+      if (!listRes.ok) {
+        if (q.kind === 'attachment' && listRes.status === 404) {
+          continue; // Backward compatible with v1.0 deployments
+        }
+        throw new Error(`Failed to fetch pending ${q.kind} scans (HTTP ${listRes.status})`);
+      }
+      const listJson = await listRes.json();
+      const items = listJson?.data?.items ?? [];
+
+      for (const item of items) {
+        const outcome = await processPendingItem(item, {
+          s3,
+          bucket,
+          scanFn: (buf) => scanBufferWithClamAv(buf, { host: clamHost, port: clamPort }),
+          reportFn: async (docId, payload) => {
+            const rep = await fetch(`${apiUrl}${q.reportBase}/${docId}/scan-result`, {
+              method: 'POST',
+              headers: {
+                authorization: `Bearer ${workerToken}`,
+                'content-type': 'application/json',
+                'x-requested-with': 'XMLHttpRequest',
+              },
+              body: JSON.stringify(payload),
+              redirect: 'error',
+            });
+            if (!rep.ok) {
+              throw new Error(`Failed to report ${q.kind} scan result for ${docId} (HTTP ${rep.status})`);
+            }
+          },
+        });
+        results.push({ kind: q.kind, ...outcome });
+      }
     }
 
     return results;
