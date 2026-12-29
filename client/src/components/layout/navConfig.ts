@@ -11,6 +11,7 @@ import {
   Sparkles,
   Settings,
   UserCircle2,
+  ShieldCheck,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -41,6 +42,9 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: 'Dashboard', key: 'dashboard', to: '/app', icon: LayoutDashboard, keywords: ['home', 'overview'] },
       { label: 'Agreements', key: 'agreements', to: '/app/$page', params: { page: 'agreements' }, icon: Files, keywords: ['contracts', 'deals'] },
       { label: 'Documents', key: 'documents', to: '/app/$page', params: { page: 'documents' }, icon: FileText, keywords: ['pdfs', 'attachments', 'library'] },
+      ...(import.meta.env.VITE_BETA_V2 === 'true'
+        ? [{ label: 'Personal Vault', key: 'vault', to: '/app/$page', params: { page: 'vault' }, icon: ShieldCheck, keywords: ['vault', 'quarantine', 'personal', 'uploads'] }]
+        : []),
       { label: 'Templates', key: 'templates', to: '/app/$page', params: { page: 'templates' }, icon: Layers3, keywords: ['categories', 'clauses'] },
       { label: 'Deadlines', key: 'deadlines', to: '/app/$page', params: { page: 'deadlines' }, icon: CalendarDays, keywords: ['calendar', 'reminders'] },
       { label: 'Notifications', key: 'notifications', to: '/app/$page', params: { page: 'notifications' }, icon: Bell, keywords: ['alerts', 'inbox'] },

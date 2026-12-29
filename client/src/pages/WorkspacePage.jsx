@@ -7,6 +7,7 @@ const Dashboard = lazy(() => import('./Dashboard').then((m) => ({ default: m.Das
 const Analytics = lazy(() => import('./Analytics').then((m) => ({ default: m.Analytics })));
 const Agreements = lazy(() => import('./Agreements').then((m) => ({ default: m.Agreements })));
 const Documents = lazy(() => import('./Documents').then((m) => ({ default: m.Documents })));
+const Vault = lazy(() => import('./Vault').then((m) => ({ default: m.Vault })));
 const Templates = lazy(() => import('./Templates').then((m) => ({ default: m.Templates })));
 const Deadlines = lazy(() => import('./Deadlines').then((m) => ({ default: m.Deadlines })));
 const Notifications = lazy(() => import('./Notifications').then((m) => ({ default: m.Notifications })));
@@ -39,6 +40,7 @@ export function WorkspacePage({ page = 'dashboard' }) {
   else if (page === 'analytics') view = <Analytics />;
   else if (page === 'agreements' || page === 'archive') view = <Agreements archive={page === 'archive'} />;
   else if (page === 'documents') view = <Documents />;
+  else if (page === 'vault' && import.meta.env.VITE_BETA_V2 === 'true') view = <Vault />;
   else if (page === 'templates') view = <Templates />;
   else if (page === 'deadlines') view = <Deadlines />;
   else if (page === 'notifications') view = <Notifications />;
